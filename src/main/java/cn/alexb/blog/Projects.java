@@ -1,0 +1,192 @@
+package cn.alexb.blog;
+
+import static cn.alexb.blog.Database.*;
+
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+
+/**
+ * 维护项目公开元数据与后台模型删除行为。
+ *
+ * <p>创建日期 2026-12-09。
+ *
+ * @author Codex
+ * @since 1.0.0
+ */
+@Service
+class Projects {
+    /** 沿用旧表结构的数据库访问对象。 */
+    private final Database db;
+
+    /** 保存或删除媒体和网盘磁盘文件的服务。 */
+    private final AssetStore assets;
+
+    /** 统一拦截后台媒体单删和批量删除中的残留引用。 */
+    private final MediaGovernance media;
+
+    /** 获取公开仓库元数据的 HTTP 客户端，不跟随重定向。 */
+    private final HttpClient client =
+            HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(6))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+
+    /**
+     * 管理项目同步结果和后台删除所关联的磁盘文件。
+     *
+     * @param db 站点业务数据的 JDBC 访问服务
+     * @param assets 管理媒体和网盘文件的存储服务
+     * @param media 媒体引用和安全清理服务
+     */
+    Projects(Database db, AssetStore assets, MediaGovernance media) {
+        this.db = db;
+        this.assets = assets;
+        this.media = media;
+    }
+
+    /**
+     * 从 GitHub 读取公开数据并更新指定项目。
+     *
+     * @param row 包含项目主键和仓库标识的项目记录
+     * @throws IllegalArgumentException 仓库标识无效或无法获取公开元数据时
+     */
+    void sync(Map<String, Object> row) {
+        String repository = string(row.get("repository"));
+        if (repository.isBlank()) {
+            throw new IllegalArgumentException("请填写 GitHub 仓库。");
+        }
+        if (!validRepository(repository)) {
+            throw new IllegalArgumentException("请输入 owner/repo。");
+        }
+        try {
+            var response =
+                    client.send(
+                            HttpRequest.newBuilder(
+                                            URI.create(
+                                                    "https://api.github.com/repos/" + repository))
+                                    .header("Accept", "application/vnd.github+json")
+                                    .header("X-GitHub-Api-Version", "2022-11-28")
+                                    .header("User-Agent", "AlexB-Blog")
+                                    .timeout(Duration.ofSeconds(6))
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofInputStream());
+            try (var body = response.body()) {
+                if (response.statusCode() != 200) {
+                    throw new IllegalArgumentException("无法读取公开仓库。请检查仓库地址、网络和 GitHub API 限额。");
+                }
+                var data = db.jsonMap(new String(body.readNBytes(250000), StandardCharsets.UTF_8));
+                if (flag(data.get("private")) || !"public".equals(data.get("visibility"))) {
+                    throw new IllegalArgumentException("只能同步公开仓库。");
+                }
+                db.update(
+                        "blog_project",
+                        number(row.get("id")),
+                        map(
+                                "synced",
+                                Instant.now(),
+                                "github",
+                                db.json(
+                                        map(
+                                                "description",
+                                                CatalogPages.limit(
+                                                        string(data.get("description")), 300),
+                                                "language",
+                                                CatalogPages.limit(
+                                                        string(data.get("language")), 50),
+                                                "stars",
+                                                data.getOrDefault("stargazers_count", 0),
+                                                "forks",
+                                                data.getOrDefault("forks_count", 0),
+                                                "archived",
+                                                flag(data.get("archived")),
+                                                "updated",
+                                                CatalogPages.limit(
+                                                        string(data.get("pushed_at")), 10)))));
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException("无法读取公开仓库。请检查仓库地址、网络和 GitHub API 限额。", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("仓库同步已取消。", e);
+        }
+    }
+
+    /**
+     * 校验 GitHub 仓库标识以限制请求目标。
+     *
+     * @param value 待验证的 owner/repo 字符串
+     * @return 是否符合 GitHub 所有者和仓库名的组合格式
+     */
+    static boolean validRepository(String value) {
+        return value.matches("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}");
+    }
+
+    /**
+     * 按模型清理关联再删除记录和适用的文件。
+     *
+     * @param model 后台登记的模型定义
+     * @param rows 调用方已经确认可删除的模型记录
+     */
+    void delete(Studio.Model model, List<Map<String, Object>> rows) {
+        if (model.key().equals("media")) {
+            var ids = new LinkedHashSet<Long>();
+            rows.forEach(row -> ids.add(number(row.get("id"))));
+            media.deleteUnused(ids);
+            return;
+        }
+        db.transaction(
+                () -> {
+                    for (var row : rows) {
+                        var id = row.get("id");
+                        switch (model.key()) {
+                            case "category" ->
+                                    db.execute(
+                                            "update blog_post set category_id=null where"
+                                                    + " category_id=?",
+                                            id);
+                            case "tag" ->
+                                    db.execute("delete from blog_post_tags where tag_id=?", id);
+                            case "librarybook" ->
+                                    db.execute(
+                                            "update blog_post set library_book_id=null where"
+                                                    + " library_book_id=?",
+                                            id);
+                            case "comment" ->
+                                    db.execute(
+                                            "delete from blog_comment where id in (with recursive"
+                                                    + " replies(id) as (select id from blog_comment"
+                                                    + " where parent_id=? union select c.id from"
+                                                    + " blog_comment c join replies r on"
+                                                    + " c.parent_id=r.id) select id from replies)",
+                                            id);
+                            case "user" -> {
+                                db.execute("delete from auth_user_groups where user_id=?", id);
+                                db.execute(
+                                        "delete from auth_user_user_permissions where user_id=?",
+                                        id);
+                                db.execute("delete from django_admin_log where user_id=?", id);
+                            }
+                            case "group" -> {
+                                db.execute(
+                                        "delete from auth_group_permissions where group_id=?", id);
+                                db.execute("delete from auth_user_groups where group_id=?", id);
+                            }
+                        }
+                        db.execute("delete from " + model.table() + " where id=?", id);
+                    }
+                    return null;
+                });
+        for (var row : rows) {
+            if (model.key().equals("drivefile")) {
+                assets.deleteDrive(row.get("blob"));
+            }
+        }
+    }
+}

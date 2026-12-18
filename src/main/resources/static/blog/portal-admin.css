@@ -1,0 +1,25 @@
+/* 设置表单允许在窄屏换行，后台原有的固定标签宽度只作用于普通编辑页。 */
+#home-tools-form .module{padding:18px;margin-bottom:22px}
+#home-tools-form .module h2{padding:0 0 12px;margin:0 0 18px}
+#home-tools-form .portal-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;align-items:end}
+#home-tools-form .portal-fields label{display:grid;gap:6px;width:auto;float:none;min-width:0;padding:0}
+#home-tools-form :is(select,input:not([type=submit])){max-width:100%;min-width:0;width:auto;box-sizing:border-box}
+#home-tools-form .portal-ops label{min-width:0;overflow-wrap:anywhere}
+#home-tools-form .portal-ops label input[type=file]{display:block;margin-top:6px}
+#home-tools-form img{width:120px;height:72px;object-fit:cover}
+#home-tools-form :is(.link-row,.portal-column){border-top:1px solid var(--fine);padding:18px 0}
+#home-tools-form .portal-ops{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 0}
+#home-tools-form .portal-ops strong{min-width:min(9em,100%);overflow-wrap:anywhere}
+#home-tools-form button{border-radius:4px;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);padding:8px 12px;cursor:pointer;font-size:14px}
+#home-tools-form button:hover{color:var(--btn-text);background:var(--btn)}
+#home-tools-form .portal-message{position:sticky;top:8px;background:var(--btn);color:var(--btn-text);z-index:2;padding:12px}
+#home-tools-form .series-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;margin-bottom:12px}
+#home-tools-form .series-settings label{display:grid;gap:6px;width:auto;float:none;padding:0}
+#home-tools-form .series-introduction{grid-column:1/-1}
+#home-tools-form .series-introduction textarea{box-sizing:border-box;width:100%}
+@media (max-width: 660px) {
+  #home-tools-form .portal-ops:has(>strong) { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,auto); gap:5px; }
+  #home-tools-form .portal-ops strong { min-width:0; }
+  #home-tools-form .portal-ops button { padding:8px; }
+  #home-tools-form .portal-column .portal-ops strong { grid-column:1/-1; }
+}

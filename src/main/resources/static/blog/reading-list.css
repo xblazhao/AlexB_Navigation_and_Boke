@@ -1,0 +1,47 @@
+/* 统一收藏、稍后读、最近阅读与续读控件的排版。 */
+.reading-shelves {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: clamp(1.5rem, 4vw, 3rem);
+}
+.reading-shelves[hidden] { display: none; }
+.reading-shelves h2 {
+  margin: 0;
+  padding-block: .8rem;
+  border-block-end: 1px solid var(--line-strong);
+  letter-spacing: .06em;
+  font-size: clamp(1.2rem, 2.6vw, 1.5rem);
+}
+.reading-shelves ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reading-list-item {
+  display: grid;
+  gap: .375rem;
+  padding: .9rem 1.2rem .55rem;
+  overflow-wrap: anywhere;
+}
+.reading-list-item + .reading-list-item { border-block-start: 0; }
+.reading-shelves section { min-width: 0; }
+.reading-shelves select { max-width: 100%; min-width: 0; }
+.reading-list-item > a { font-weight: 700; }
+.reading-list-actions { display: flex; flex-wrap: wrap; gap: 0 1.1rem; font-size: .85rem; }
+.reading-list-actions .text-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.reading-list-actions .text-button[hidden] { display: none; }
+.reading-list-actions button { color: var(--muted); }
+.reading-preference { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .5rem 1rem; }
+.reading-preference[hidden] { display: none; }
+.reading-group-form { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.reading-group-form input { width: min(100%, 10rem); }
+
+@media (max-width: 880px) {
+  .reading-shelves { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,5 @@
+# 保证跨平台检出后批处理可在 Windows 运行，二进制资源保持原样。
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf

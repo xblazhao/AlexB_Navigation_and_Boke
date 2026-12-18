@@ -1,0 +1,1707 @@
+package cn.alexb.blog;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.sql.DriverManager;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * 使用旧结构的临时库验证 Java 站点的业务和接口。
+ *
+ * <p>创建日期 2026-12-09。
+ *
+ * @author Codex
+ * @since 1.0.0
+ */
+class LegacyDatabaseTest {
+    /** 创建单个测试用例，共用的历史库由类级初始化方法启动。 */
+    LegacyDatabaseTest() {}
+
+    /** 容纳临时旧版数据库与测试上传文件的隔离目录。 */
+    @TempDir static Path data;
+
+    /** 承载测试请求的 Spring 容器。 */
+    private static ServletWebServerApplicationContext application;
+
+    /** 启动临时测试实例后按随机端口构造的站点根地址。 */
+    private static URI base;
+
+    /** 解析订阅文档和接口响应的 JSON 映射器。 */
+    private final ObjectMapper json = new ObjectMapper();
+
+    /**
+     * 热榜入口在访客首屏和普通栏目中可见，打开页面本身不等待上游网络。
+     *
+     * @throws Exception 测试站点请求或解析 SSR 页面失败时
+     */
+    @Test
+    void guestCanOpenTrendBoardsWithoutAnAccount() throws Exception {
+        var visitor = new Browser();
+        for (String path : List.of("/", "/articles/", "/moyu/")) {
+            var response = visitor.get(path);
+            assertEquals(200, response.statusCode());
+            var html = org.jsoup.Jsoup.parse(response.body());
+            assertEquals("摸鱼", html.select("#navigation a[href=/moyu/]").text());
+            if ("/moyu/".equals(path)) {
+                assertEquals("摸鱼热榜", html.select("main h1").text());
+                assertEquals(16, html.select("section[data-board]").size());
+                assertNotNull(html.selectFirst("section[data-board=zol]"));
+                assertNotNull(html.selectFirst("section[data-board=zhihu]"));
+                assertNotNull(html.selectFirst("section[data-board=weibo]"));
+                assertNotNull(html.selectFirst("section[data-board=bilibili]"));
+            }
+        }
+    }
+
+    /**
+     * 看剧页首屏与发布后的浏览器脚本使用同一版本，避免旧缓存接管页面时清空正文。
+     *
+     * @throws Exception 测试站点请求或读取浏览器脚本失败时
+     */
+    @Test
+    void watchPageUsesVersionedBrowserBundle() throws Exception {
+        var browser = new Browser();
+        var response = browser.get("/kanju/");
+        assertEquals(200, response.statusCode());
+        assertEquals("no-cache", response.headers().firstValue("cache-control").orElseThrow());
+        var html = org.jsoup.Jsoup.parse(response.body());
+        assertEquals("看剧", html.select("main h1").text());
+        var script = html.selectFirst("script[src^=/static/blog/vue-pages.js]");
+        assertNotNull(script);
+        var path = script.attr("src");
+        var bundle = browser.get(path);
+        assertEquals(200, bundle.statusCode());
+        var revision =
+                org.springframework.util.DigestUtils.md5DigestAsHex(
+                        bundle.body().getBytes(StandardCharsets.UTF_8));
+        assertEquals("/static/blog/vue-pages.js?v=" + revision, path);
+    }
+
+    /**
+     * 首页始终允许访客访问，普通账号可注册、退出并在新浏览器中读取自己的导航。
+     *
+     * @throws Exception 测试请求或读取导航快照失败时
+     */
+    @Test
+    void readersCanRegisterAndSyncWithoutStaffAccess() throws Exception {
+        var first = new Browser();
+        var other = new Browser();
+        assertEquals(200, first.get("/").statusCode());
+        assertEquals(401, first.get("/account/navigation/").statusCode());
+        var form =
+                Map.of(
+                        "username",
+                        "读者甲",
+                        "password",
+                        "testPass909",
+                        "confirmation",
+                        "testPass909",
+                        "is_staff",
+                        "true",
+                        "is_superuser",
+                        "true");
+        assertEquals(204, first.post("/account/register/", form).statusCode());
+        assertEquals(302, first.get("/admin/").statusCode());
+        assertTrue(first.get("/").body().contains("读者甲"));
+        var state = json.readTree(first.get("/account/navigation/").body());
+        String owner = state.get("owner").asText();
+        assertTrue(state.get("preferences").isNull());
+        String snapshot =
+                """
+                {"extra":[{"label":"甲的书房","group":"阅读","url":"https://example.org/reading/"}],
+                 "order":["https://example.org/reading/"],"hidden":["https://www.baidu.com/"]}
+                """;
+        var save = Map.of("owner", owner, "revision", "0", "preferences", snapshot);
+        assertEquals(200, first.post("/account/navigation/", save).statusCode());
+        assertEquals(409, first.post("/account/navigation/", save).statusCode());
+        assertEquals(204, first.post("/account/logout/", Map.of()).statusCode());
+        assertFalse(first.get("/").body().contains("甲的书房"));
+        assertEquals(401, first.post("/account/navigation/", save).statusCode());
+        other.get("/");
+        assertEquals(409, other.post("/account/register/", form).statusCode());
+        assertEquals(204, other.post("/account/login/", form).statusCode());
+        assertTrue(other.get("/").body().contains("甲的书房"));
+        var data = json.readTree(other.get("/account/navigation/").body());
+        assertEquals("1", data.get("revision").asText());
+        assertEquals(json.readTree(snapshot), data.get("preferences"));
+        var invalid =
+                Map.of(
+                        "owner",
+                        owner,
+                        "revision",
+                        "1",
+                        "preferences",
+                        snapshot.replace("https://example.org/", "file:///"));
+        assertEquals(400, other.post("/account/navigation/", invalid).statusCode());
+        var second =
+                Map.of("username", "读者乙", "password", "testPass808", "confirmation", "testPass808");
+        assertEquals(204, first.post("/account/register/", second).statusCode());
+        assertFalse(first.get("/").body().contains("甲的书房"));
+        assertEquals(409, first.post("/account/navigation/", save).statusCode());
+        assertEquals(302, first.get("/admin/blog/site/").statusCode());
+        assertTrue(other.get("/").body().contains("甲的书房"));
+        var revisionOne =
+                Map.of(
+                        "owner",
+                        owner,
+                        "revision",
+                        "1",
+                        "preferences",
+                        snapshot.replace("甲的书房", "我的新书房"));
+        assertEquals(200, other.post("/account/navigation/", revisionOne).statusCode());
+        assertEquals(409, other.post("/account/navigation/", revisionOne).statusCode());
+        assertTrue(other.get("/").body().contains("我的新书房"));
+        assertFalse(first.get("/").body().contains("我的新书房"));
+    }
+
+    /**
+     * 注册错误、重复提交和无效口令不会建立登录身份。
+     *
+     * @throws Exception 测试站点请求失败时
+     */
+    @Test
+    void accountValidationLeavesGuestNavigationAvailable() throws Exception {
+        var browser = new Browser();
+        browser.get("/");
+        assertEquals(
+                400,
+                browser.post(
+                                "/account/register/",
+                                Map.of(
+                                        "username",
+                                        "测试账号",
+                                        "password",
+                                        "12345678",
+                                        "confirmation",
+                                        "12345678"))
+                        .statusCode());
+        assertEquals(
+                400,
+                browser.post(
+                                "/account/register/",
+                                Map.of(
+                                        "username",
+                                        "测试账号",
+                                        "password",
+                                        "GoodPass888",
+                                        "confirmation",
+                                        "OtherPass888"))
+                        .statusCode());
+        assertEquals(
+                401,
+                browser.post(
+                                "/account/login/",
+                                Map.of("username", "测试账号", "password", "GoodPass888"))
+                        .statusCode());
+        assertEquals(401, browser.get("/account/navigation/").statusCode());
+        var home = org.jsoup.Jsoup.parse(browser.get("/").body());
+        assertEquals(1, home.select(".site-header a[href=/kanju/]").size());
+        assertEquals("看剧", home.select("#navigation a[href=/kanju/]").text());
+        assertNotNull(home.selectFirst(".quick-app a"));
+    }
+
+    /**
+     * 建测试数据库、放入历史格式的账号和文章再启动应用。
+     *
+     * @throws Exception 建立历史库、写入样例或启动测试站点失败时
+     */
+    @BeforeAll
+    static void start() throws Exception {
+        var schema = LegacyDatabaseTest.class.getResourceAsStream("/legacy-schema.sql");
+        assertNotNull(schema);
+        try (schema;
+                var db =
+                        DriverManager.getConnection("jdbc:sqlite:" + data.resolve("blog.sqlite3"));
+                var sql = db.createStatement()) {
+            for (String statement :
+                    new String(schema.readAllBytes(), StandardCharsets.UTF_8).split(";")) {
+                if (!statement.isBlank()) {
+                    sql.execute(statement);
+                }
+            }
+            sql.execute(
+                    "insert into"
+                            + " blog_site(id,name,author,description,introduction,navigation,social,footer)"
+                            + " values(1,'AlexB 手记','AlexB','博客简介','关于我','[]','[]','')");
+            sql.execute(
+                    """
+                    insert into blog_post(id,title,slug,excerpt,body,kind,status,pinned,allow_comments,\
+                    publish_at,updated)
+                    values(1,'历史文章','legacy-post','历史摘要','# 历史正文','article','published',false,true,
+                        '2024-01-02 00:00:00','2024-01-03 00:00:00'),
+                    (2,'草稿文章','draft','草稿摘要','草稿正文','article','draft',false,true,null,'2024-01-03 00:00:00'),
+                    (3,'已到定时发布时间','due','到期摘要','[引用旧别名](/post/previous-link/) [草稿](/post/draft/)',\
+                    'article','scheduled',false,true,
+                        '2024-01-02 00:00:00','2024-01-03 00:00:00'),
+                    (4,'未到定时发布时间','future','未到期摘要','未到发布时间','article','scheduled',false,true,
+                        '2099-01-02 00:00:00','2024-01-03 00:00:00')
+                    """);
+            sql.execute(
+                    """
+                    insert into blog_postslug(slug,post_id) values('legacy-post',1),('previous-link',1),
+                        ('draft',2),('due',3),('future',4),('java-ref-java-basics',1)
+                    """);
+            try (var user =
+                    db.prepareStatement(
+                            """
+                            insert into auth_user(username,password,is_staff,is_active,is_superuser,\
+                            first_name,last_name,email,date_joined)
+                            values(?,?,true,true,?,'','','','2024-01-03 00:00:00')
+                            """)) {
+                for (String name : List.of("writer", "viewer")) {
+                    user.setString(1, name);
+                    user.setString(
+                            2,
+                            "pbkdf2_sha256$100000$HistoricalFixture$LZM4Rspn8Ithg6OzanD/t5LnvKVJ5coMuqerajljvIA=");
+                    user.setBoolean(3, name.equals("writer"));
+                    user.executeUpdate();
+                }
+            }
+            sql.execute(
+                    "insert into django_content_type(id,app_label,model) values(1,'blog','post')");
+            sql.execute(
+                    "insert into auth_permission(id,content_type_id,codename,name)"
+                            + " values(1,1,'view_post','Can view post')");
+            sql.execute(
+                    "insert into auth_user_user_permissions(user_id,permission_id) values(2,1)");
+        }
+        application =
+                (ServletWebServerApplicationContext)
+                        SpringApplication.run(
+                                BlogApplication.class,
+                                "--server.port=0",
+                                "--blog.data=" + data,
+                                "--MONGO_ENABLED=0",
+                                "--blog.config=" + data.resolve("empty.env"),
+                                "--spring.main.banner-mode=off");
+        base = URI.create("http://127.0.0.1:" + application.getWebServer().getPort());
+    }
+
+    /** 关闭测试实例和它持有的资源。 */
+    @AfterAll
+    static void stop() {
+        if (application != null) {
+            application.close();
+        }
+    }
+
+    /** 各用例都从回环地址登录，独立测试之间不应累加同一来源的登录次数。 */
+    @BeforeEach
+    void isolateTestRateLimits() {
+        application.getBean(Database.class).execute("delete from blog_ratebucket");
+    }
+
+    /**
+     * 普通读者可同步进度，新账号和访客不会收到前一位读者的状态。
+     *
+     * @throws Exception 测试请求失败时
+     */
+    @Test
+    void syncsRegularReaderProgressAcrossDevices() throws Exception {
+        var reader = new Browser();
+        var second = new Browser();
+        var visitor = new Browser();
+        reader.get("/");
+        var credentials = Map.of("username", "阅读同步测试", "password", "testReader456",
+                "confirmation", "testReader456");
+        assertEquals(204, reader.post("/account/register/", credentials).statusCode());
+        var owner = json.readTree(reader.get("/account/navigation/").body()).path("owner").asText();
+        var payload = Map.of("owner", owner, "item", "star:1", "changed", "520",
+                "payload", "{\"title\":\"历史文章\",\"path\":\"/post/legacy-post/\",\"savedAt\":520}");
+        assertEquals(204, reader.post("/account/reader-progress/", payload).statusCode());
+        visitor.get("/");
+        assertEquals(403, visitor.post("/account/reader-progress/", payload).statusCode());
+        assertFalse(visitor.get("/").body().contains("star:1"));
+        second.get("/");
+        assertEquals(204, second.post("/account/login/", credentials).statusCode());
+        assertTrue(second.get("/").body().contains("star:1"));
+        assertFalse(second.get("/?mode=guest").body().contains("star:1"));
+        var wrongOwner = new HashMap<>(payload);
+        wrongOwner.put("owner", "2");
+        assertEquals(409, second.post("/account/reader-progress/", wrongOwner).statusCode());
+        assertTrue(application.getBean(ReaderSync.class).records(Long.parseLong(owner)).stream()
+                .anyMatch(row -> row.get("item").equals("star:1")));
+        var later = new HashMap<>(payload);
+        later.put("item", "later:1");
+        later.put("payload", "{\"title\":\"历史文章\",\"path\":\"/post/legacy-post/\",\"laterAt\":520}");
+        assertEquals(204, reader.post("/account/reader-progress/", later).statusCode());
+        assertTrue(second.get("/reading-list/").body().contains("later:1"));
+    }
+
+    /**
+     * 账号失败次数锁定两个入口，安全记录和备份只向超管开放。
+     *
+     * @throws Exception Spring MVC 请求失败时
+     */
+    @Test
+    void locksLoginAndRestrictsOperationsToTheSiteOwner() throws Exception {
+        var browser = new Browser();
+        browser.get("/");
+        var form = Map.of("username", "锁定测试", "password", "secretOnlyForTest");
+        for (int attempt = 0; attempt < 8; attempt++) {
+            assertEquals(401, browser.post("/account/login/", form).statusCode());
+        }
+        assertEquals(429, browser.post("/account/login/", form).statusCode());
+        assertTrue(browser.post("/admin/login/", form).body().contains("请 15 分钟后再试"));
+        var viewer = new Browser();
+        viewer.login("viewer");
+        assertEquals(403, viewer.get("/admin/operations/audit/").statusCode());
+        assertEquals(403, viewer.get("/admin/operations/backup/").statusCode());
+        var writer = new Browser();
+        writer.login("writer");
+        var audit = writer.get("/admin/operations/audit/?subject=security");
+        assertEquals(200, audit.statusCode());
+        assertTrue(audit.body().contains("登录失败"));
+        assertFalse(audit.body().contains("secretOnlyForTest"));
+        var backup = writer.get("/admin/operations/backup/");
+        assertEquals(200, backup.statusCode());
+        assertTrue(backup.body().contains("恢复演练"));
+        assertEquals(403, writer.send("/admin/operations/backup/export/", Map.of(), "incorrect").statusCode());
+    }
+
+    /**
+     * 校验包含遗留文章的便携包，并拒绝缺少清单的任意文件。
+     *
+     * @throws Exception 备份归档或验签失败时
+     */
+    @Test
+    void exportsAndVerifiesAnIsolatedContentBackup() throws Exception {
+        var backup = application.getBean(SiteBackup.class);
+        byte[] archive = backup.export();
+        assertTrue(Database.number(backup.verify(archive).get("articles")) >= 4);
+        assertThrows(java.io.IOException.class, () -> backup.verify(new byte[] {1, 2, 3}));
+    }
+
+    /**
+     * 公开静态包只包含已发布的内容，打开目录后可沿相对路径进入正文。
+     *
+     * @throws Exception 生成或读取 ZIP 失败时
+     */
+    @Test
+    void buildsStandalonePublicSiteWithoutDrafts() throws Exception {
+        var exporter = application.getBean(StaticSiteExport.class);
+        var bytes = exporter.archive();
+        var entries = new HashMap<String, String>();
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                entries.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        assertTrue(entries.get("index.html").contains("href=\"articles/1.html\""));
+        assertTrue(entries.get("articles/1.html").contains("历史正文"));
+        assertTrue(entries.get("articles/1.html").contains("../style.css"));
+        assertTrue(entries.get("articles/3.html").contains("href=\"../articles/1.html\""));
+        assertFalse(entries.get("articles/3.html").contains("href=\"../articles/2.html\""));
+        assertTrue(entries.containsKey("landscape.webp"));
+        assertFalse(entries.containsKey("articles/2.html"));
+        assertFalse(entries.containsKey("articles/4.html"));
+        assertFalse(entries.get("articles/1.html").contains("csrf"));
+    }
+
+    /**
+     * 站点公告与 SEO 需要超管操作并以转义后的纯文本展示。
+     *
+     * @throws Exception 设置表单或前台页面请求失败时
+     */
+    @Test
+    void visualSitePresentationUsesConfiguredMetadataAndEscapesNotice() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var viewer = new Browser();
+        viewer.login("viewer");
+        String path = "/admin/operations/presentation/";
+        assertEquals(403, viewer.get(path).statusCode());
+        assertTrue(writer.get(path).body().contains("默认分享图链接"));
+        try {
+            var values = Map.of("title_template", "{site} ｜ {title}", "description", "定制默认摘要",
+                    "image_path", "", "notice", "<script>secret-notice</script>");
+            assertEquals(302, writer.post(path, values).statusCode());
+            var result = new Browser().get("/privacy/").body();
+            assertTrue(result.contains("｜ 隐私与浏览器存储</title>"));
+            assertTrue(result.contains("定制默认摘要"));
+            assertTrue(result.contains("&lt;script&gt;secret-notice"));
+            assertFalse(result.contains("<script>secret-notice"));
+            var maintenance = new HashMap<>(values);
+            maintenance.put("maintenance", "on");
+            assertEquals(302, writer.post(path, maintenance).statusCode());
+            assertEquals(503, new Browser().get("/").statusCode());
+            assertEquals(200, writer.get("/").statusCode());
+            assertEquals(302, writer.post(path, values).statusCode());
+            assertEquals(200, new Browser().get("/").statusCode());
+        } finally {
+            application.getBean(Database.class).execute("delete from blog_site_presentation");
+        }
+    }
+
+    /** 验证六位动态验证码与 RFC 6238 附录 B 的 SHA-1 向量截断结果一致。 */
+    @Test
+    void matchesStandardTotpVectors() {
+        var key = "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
+        assertEquals("287082", LoginGuard.totp(key, 59 / 30));
+        assertEquals("081804", LoginGuard.totp(key, 1111111109L / 30));
+    }
+
+    /**
+     * 浏览器携带全局隐私控制信号时，正文可访问且本次浏览量不计入统计。
+     *
+     * @throws Exception 发送请求或读取临时站点失败时
+     */
+    @Test
+    void honorsBrowserPrivacySignalWhenReadingArticles() throws Exception {
+        var db = application.getBean(Database.class);
+        var sql = "select coalesce(sum(count),0) as total from blog_visit where post_id=1";
+        var before = db.optional(sql).get("total");
+        var request = HttpRequest.newBuilder(base.resolve("/post/legacy-post/")).header("Sec-GPC", "1").build();
+        assertEquals(200, HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(before, db.optional(sql).get("total"));
+        assertTrue(new Browser().get("/privacy/").body().contains("全局隐私控制"));
+    }
+
+    /** 读取 Obsidian 属性并保持站点 Markdown 导出可重新导入。 */
+    @Test
+    void importsMarkdownPropertiesWithoutChangingOrdinaryBody() {
+        var obsidian = EditorialPages.importMarkdown("""
+                ---
+                title: "学习记录"
+                category: "笔记"
+                tags:
+                  - Java
+                  - JDBC
+                pinned: true
+                ---
+
+                # 正文
+                """);
+        assertEquals("笔记", obsidian.metadata().get("topic"));
+        assertEquals(List.of("Java", "JDBC"), obsidian.metadata().get("tags"));
+        assertEquals(true, obsidian.metadata().get("pinned"));
+        assertEquals("# 正文\n", obsidian.source());
+        assertEquals("---\n\n# 正文", EditorialPages.importMarkdown("---\n\n# 正文").source());
+        assertThrows(IllegalArgumentException.class,
+                () -> EditorialPages.importMarkdown("---\n{not: { valid }\n---\n"));
+        var article = application.getBean(BlogContent.class).post(1);
+        var exported = application.getBean(PostEditing.class).export(article);
+        assertEquals(article.get("body"), EditorialPages.importMarkdown(exported).source());
+    }
+
+    /**
+     * 在临时旧库创建独立测试文章、别名与版本快照，不复用其他用例的文章。
+     *
+     * @param slug 本用例专用的文章别名
+     * @return 新增文章的主键
+     */
+    private long disposablePost(String slug) {
+        return application
+                .getBean(PostEditing.class)
+                .save(
+                        0,
+                        Database.map(
+                                "title",
+                                "删除测试 " + slug,
+                                "slug",
+                                slug,
+                                "body",
+                                "正文",
+                                "excerpt",
+                                "",
+                                "kind",
+                                "article",
+                                "status",
+                                "published",
+                                "pinned",
+                                false,
+                                "allow_comments",
+                                true,
+                                "publish_at",
+                                Instant.now(),
+                                "tag_ids",
+                                List.of()));
+    }
+
+    /**
+     * 验证离线副本只接受指定访客模式，正文和响应头均不带账号或评论表单。
+     *
+     * @throws Exception 写入隔离测试文章或请求离线路由失败时
+     */
+    @Test
+    void offlinePwaExportsOnlyAnonymousPublicSnapshots() throws Exception {
+        var db = application.getBean(Database.class);
+        long id = disposablePost("offline-public-fixture");
+        db.update("blog_post", id, Database.map("title", "可离线阅读", "body",
+                "# 离线正文\n\n[私密文件](/share/12345678-1234-1234-1234-123456789abc/)\n\n"
+                        + "![站内图](/media/12345678-1234-1234-1234-123456789abc/)"));
+        try {
+            var visitor = new Browser();
+            var staff = new Browser();
+            staff.login("writer");
+            String snapshot = "/offline/entry/offline-public-fixture/";
+            assertEquals(404, visitor.get(snapshot).statusCode());
+            assertEquals(404, staff.get("/offline/entry/draft/?mode=guest").statusCode());
+            var article = visitor.get(snapshot + "?mode=guest");
+            assertEquals(200, article.statusCode());
+            assertEquals("public-v1", article.headers().firstValue("X-AlexB-Offline").orElseThrow());
+            assertTrue(article.headers().firstValue("Set-Cookie").isEmpty());
+            assertEquals(article.body(), staff.get(snapshot + "?mode=guest").body());
+            assertTrue(article.body().contains("离线正文"));
+            assertFalse(article.body().contains("csrfmiddlewaretoken"));
+            assertFalse(article.body().contains("view-data"));
+            assertFalse(article.body().contains("123456789abc"));
+            assertEquals(200, visitor.get("/offline/").statusCode());
+            var worker = visitor.get("/offline-worker.js");
+            assertEquals(200, worker.statusCode());
+            assertTrue(worker.headers().firstValue("Content-Type").orElseThrow().contains("javascript"));
+            var manifest = visitor.get("/static/blog/pwa/app.webmanifest");
+            assertEquals(200, manifest.statusCode());
+            assertEquals("standalone", json.readTree(manifest.body()).path("display").asText());
+            var online = visitor.get("/post/offline-public-fixture/");
+            assertTrue(online.body().contains("data-save-offline"));
+        } finally {
+            db.execute("delete from blog_visit where post_id=?", id);
+            db.execute("delete from blog_postslug where post_id=?", id);
+            db.execute("delete from blog_version where post_id=?", id);
+            db.execute("delete from blog_post where id=?", id);
+        }
+    }
+
+    /**
+     * 验证媒体治理的后台入口、替代文本表单、引用保护、权限和清理确认。
+     *
+     * @throws Exception 测试站点请求或写入临时媒体失败时
+     */
+    @Test
+    void studioMediaGovernsLegacyUploads() throws Exception {
+        var db = application.getBean(Database.class);
+        var studio = new Browser();
+        studio.login("writer");
+        var viewer = new Browser();
+        viewer.login("viewer");
+        assertEquals(403, viewer.get(MediaPages.ROOT).statusCode());
+        var library = org.jsoup.Jsoup.parse(studio.get("/admin/blog/media/").body());
+        assertNotNull(library.selectFirst("a[href=" + MediaPages.ROOT + "]"));
+
+        String key = UUID.randomUUID().toString().replace("-", "");
+        String image = "images/" + key + ".webp";
+        var file = data.resolve("media").resolve(image);
+        Files.createDirectories(file.getParent());
+        Files.write(file, new byte[] {1, 2, 3});
+        long id = db.insert(
+                "blog_media",
+                Database.map("key", key, "image", image, "label", "测试媒资",
+                        "public", true, "created", Instant.now()));
+        long post = disposablePost("media-sample-cover");
+        db.update("blog_post", post, Database.map("cover_id", id));
+        String details = MediaPages.ROOT + id + "/";
+
+        var listing = studio.get(MediaPages.ROOT);
+        assertEquals(200, listing.statusCode());
+        assertTrue(listing.body().contains("文章封面 1 条"));
+        var edit = studio.get(details);
+        assertEquals(200, edit.statusCode());
+        var form = org.jsoup.Jsoup.parse(edit.body());
+        var csrf = form.selectFirst("form[enctype=multipart/form-data] input[name=csrfmiddlewaretoken]");
+        assertNotNull(csrf);
+        assertNotNull(form.selectFirst("textarea[name=alt]"));
+        var alt = Map.of("alt", "远山与松林", "original", image);
+        assertEquals(403, studio.send(details, alt, "invalid").statusCode());
+        String boundary = UUID.randomUUID().toString();
+        var multipart = new StringBuilder();
+        Map.of("alt", alt.get("alt"), "original", image, "csrfmiddlewaretoken", csrf.val())
+                .forEach((name, value) -> multipart
+                        .append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"")
+                        .append(name).append("\"\r\n\r\n").append(value).append("\r\n"));
+        multipart.append("--").append(boundary).append("--\r\n");
+        var update = HttpRequest.newBuilder(base.resolve(details))
+                .header("Origin", base.toString())
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofString(multipart.toString()))
+                .build();
+        assertEquals(302,
+                studio.client.send(update, HttpResponse.BodyHandlers.ofString()).statusCode());
+        var page = org.jsoup.Jsoup.parse(studio.get("/post/media-sample-cover/").body());
+        assertNotNull(page.selectFirst("main img[alt=远山与松林]"));
+
+        var delete = Map.of("selected", Long.toString(id), "confirm", "yes");
+        assertEquals(302, studio.post(MediaPages.ROOT, delete).statusCode());
+        assertTrue(studio.get(MediaPages.ROOT + "?unused=true").body().contains("仍被引用"));
+        assertTrue(Files.exists(file));
+        db.update("blog_post", post, Database.map("cover_id", null));
+        assertEquals(302, studio.post(MediaPages.ROOT, Map.of("selected", Long.toString(id))).statusCode());
+        assertTrue(Files.exists(file));
+        assertEquals(302, studio.post(MediaPages.ROOT, delete).statusCode());
+        assertFalse(Files.exists(file));
+        assertNull(db.optional("select id from blog_media where id=?", id));
+        db.execute("delete from blog_postslug where post_id=?", post);
+        db.execute("delete from blog_version where post_id=?", post);
+        db.execute("delete from blog_post where id=?", post);
+    }
+
+    /**
+     * 验证统一检索、筛选、排序和热词仅来自公开内容。
+     *
+     * @throws Exception 无法读写临时测试库或请求测试站点时
+     */
+    @Test
+    void searchesPublicPostsPagesAndProjectsWithFacets() throws Exception {
+        var db = application.getBean(Database.class);
+        long post = disposablePost("search-match-article");
+        long category = db.insert(
+                "blog_category", Database.map("name", "纸上地图", "slug", "paper-map"));
+        long tag = db.insert("blog_tag", Database.map("name", "索引", "slug", "index-topic"));
+        db.update("blog_post", post, Database.map("title", "Z 内容", "category_id", category));
+        db.execute("insert into blog_post_tags(post_id,tag_id) values(?,?)", post, tag);
+        long page = db.insert(
+                "blog_page",
+                Database.map("title", "A 内容", "slug", "search-match-page", "description", "独立说明",
+                        "body", "页面正文", "updated", Instant.now(), "public", true));
+        long hidden = db.insert(
+                "blog_page",
+                Database.map("title", "私页", "slug", "search-match-hidden", "description", "不可见",
+                        "body", "私页正文", "updated", Instant.now(), "public", false));
+        long project = db.insert(
+                "blog_project",
+                Database.map("name", "M 内容", "description", "工具项目",
+                        "repository", "sample/search-match-project", "demo_url", "",
+                        "technology", "Java Vue", "order", 0, "public", true, "github", "{}"));
+        try {
+            var browser = new Browser();
+            var initial = org.jsoup.Jsoup.parse(browser.get("/search/?q=search-match&sort=title").body());
+            var matches = initial.select(".search-result h2 a");
+            assertEquals(List.of("A 内容", "M 内容", "Z 内容"), matches.eachText());
+            assertEquals("/page/search-match-page/", matches.get(0).attr("href"));
+            assertEquals("/projects/#project-" + project, matches.get(1).attr("href"));
+            assertEquals("/post/search-match-article/", matches.get(2).attr("href"));
+
+            var filtered = org.jsoup.Jsoup.parse(browser.get(
+                    "/search/?q=index-topic&category=paper-map&tag=index-topic").body());
+            assertEquals(List.of("Z 内容"), filtered.select(".search-result h2 a").eachText());
+            assertEquals("paper-map", filtered.selectFirst("#search-category option[selected]").val());
+            assertEquals("index-topic", filtered.selectFirst("#search-tag option[selected]").val());
+            assertEquals(List.of("M 内容"), org.jsoup.Jsoup.parse(browser.get(
+                    "/search/?q=search-match&type=project").body()).select(".search-result h2 a").eachText());
+            var none = org.jsoup.Jsoup.parse(browser.get("/search/?q=inexistent-only").body());
+            assertTrue(none.select(".search-empty").text().contains("没有匹配的内容"));
+            assertFalse(none.select(".search-empty nav a").isEmpty());
+
+            String publicTopic = URLEncoder.encode("纸上地图", StandardCharsets.UTF_8);
+            assertFalse(browser.get("/search/?q=" + publicTopic).body().contains("aria-label=\"热门搜索\""));
+            assertFalse(browser.get("/search/?q=" + publicTopic).body().contains("aria-label=\"热门搜索\""));
+            var hot = org.jsoup.Jsoup.parse(browser.get("/search/?q=" + publicTopic).body());
+            assertEquals(List.of("纸上地图"), hot.select(".search-topics a").eachText());
+        } finally {
+            db.execute("delete from blog_post_tags where post_id=?", post);
+            db.execute("delete from blog_postslug where post_id=?", post);
+            db.execute("delete from blog_version where post_id=?", post);
+            db.execute("delete from blog_post where id=?", post);
+            db.execute("delete from blog_category where id=?", category);
+            db.execute("delete from blog_tag where id=?", tag);
+            db.execute("delete from blog_page where id in (?,?)", page, hidden);
+            db.execute("delete from blog_project where id=?", project);
+        }
+    }
+
+    /**
+     * 核对订阅过滤、兼容入口、全文绝对路径以及草稿隔离。
+     *
+     * @throws Exception 无法生成或解析测试订阅时
+     */
+    @Test
+    void filtersFeedsAndAddsReadableFullContent() throws Exception {
+        var db = application.getBean(Database.class);
+        long post = disposablePost("feed-full-article");
+        long draft = disposablePost("feed-full-draft");
+        long category = db.insert(
+                "blog_category", Database.map("name", "订阅分类", "slug", "feed-category"));
+        long tag = db.insert("blog_tag", Database.map("name", "订阅标签", "slug", "feed-tag"));
+        db.update("blog_post", post, Database.map("category_id", category, "excerpt", "订阅摘要",
+                "body", "# 订阅正文\n\n[返回归档](/archive/)\n\n![图](/static/blog/favicon.svg)"));
+        db.update("blog_post", draft, Database.map("category_id", category, "status", "draft"));
+        db.execute("insert into blog_post_tags(post_id,tag_id) values(?,?),(?,?)", post, tag, draft, tag);
+        try {
+            var browser = new Browser();
+            String filters = "?category=feed-category&tag=feed-tag";
+            var rss = browser.get("/feed.xml" + filters + "&full=true");
+            assertEquals(200, rss.statusCode());
+            assertTrue(rss.headers().firstValue("content-type").orElseThrow().contains("application/rss+xml"));
+            var doc = org.jsoup.Jsoup.parse(rss.body(), "", org.jsoup.parser.Parser.xmlParser());
+            var item = doc.select("item");
+            assertEquals(1, item.size());
+            assertEquals(base + "/post/feed-full-article/", item.select("guid").text());
+            assertEquals(List.of("订阅分类", "订阅标签"), item.select("category").eachText());
+            assertTrue(rss.body().contains("<content:encoded>"));
+            assertTrue(rss.body().contains(base + "/archive/"));
+
+            var response = browser.get("/feed.json" + filters + "&full=true");
+            var feed = json.readTree(response.body());
+            var row = feed.get("items").get(0);
+            assertEquals(1, feed.get("items").size());
+            assertTrue(row.get("content_html").asText().contains("订阅正文"));
+            assertTrue(row.get("content_html").asText().contains("src=\"" + base + "/static/blog/favicon.svg\""));
+            assertEquals("订阅标签", row.get("tags").get(1).asText());
+            assertFalse(json.readTree(browser.get("/feed.json?topic=feed-category").body())
+                    .get("items").get(0).has("content_html"));
+            assertEquals(0, json.readTree(browser.get("/feed.json?tag=unused-feed-tag").body())
+                    .get("items").size());
+            var taxonomy = org.jsoup.Jsoup.parse(browser.get("/tags/feed-tag/").body());
+            assertNotNull(taxonomy.selectFirst("a[href='/feed.xml?tag=feed-tag&full=true']"));
+        } finally {
+            db.execute("delete from blog_post_tags where tag_id=?", tag);
+            db.execute("delete from blog_postslug where post_id in (?,?)", post, draft);
+            db.execute("delete from blog_version where post_id in (?,?)", post, draft);
+            db.execute("delete from blog_post where id in (?,?)", post, draft);
+            db.execute("delete from blog_category where id=?", category);
+            db.execute("delete from blog_tag where id=?", tag);
+        }
+    }
+
+    /**
+     * 验证工作台显示实际的浏览趋势、文章链接和已有运维记录。
+     *
+     * @throws Exception 请求测试后台或读取页面失败时
+     */
+    @Test
+    void dashboardReportsCachedSourceAndBackupStatus() throws Exception {
+        var db = application.getBean(Database.class);
+        long post = disposablePost("dashboard-popular-post");
+        String day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString();
+        db.execute("insert into blog_visit(day,count,post_id) values(?,99,?)", day, post);
+        LoginGuard.event(db, 1, "writer", "导出站点备份", "临时测试");
+        try {
+            var admin = new Browser();
+            admin.login("writer");
+            var response = admin.get("/admin/");
+            assertEquals(200, response.statusCode());
+            var doc = org.jsoup.Jsoup.parse(response.body());
+            assertNotNull(doc.selectFirst(".studio-analytics ol a[href=/post/dashboard-popular-post/]"));
+            assertEquals(14, doc.select(".studio-chart > div").size());
+            assertTrue(doc.select(".studio-status").text().contains("SQLite · 可读"));
+            assertTrue(doc.select(".studio-status").text().contains("未检测"));
+            assertFalse(doc.select(".studio-status").text().contains("暂无导出记录"));
+            var editor = new Browser();
+            editor.login("viewer");
+            var restricted = org.jsoup.Jsoup.parse(editor.get("/admin/").body());
+            assertTrue(restricted.select(".studio-status").isEmpty());
+            assertNotNull(restricted.selectFirst(".studio-analytics"));
+        } finally {
+            db.execute("delete from blog_audit_event where action=? and detail=?", "导出站点备份", "临时测试");
+            db.execute("delete from blog_visit where post_id=?", post);
+            db.execute("delete from blog_postslug where post_id=?", post);
+            db.execute("delete from blog_version where post_id=?", post);
+            db.execute("delete from blog_post where id=?", post);
+        }
+    }
+
+    /**
+     * 检查单篇永久删除的权限和确认页，并验证历史链接、版本、评论、阅读记录及关联表清理。
+     *
+     * @throws Exception 从测试站点读取页面或提交表单失败时
+     */
+    @Test
+    void permanentlyDeletesOnlyConfirmedPostAndItsOwnData() throws Exception {
+        var db = application.getBean(Database.class);
+        long id = disposablePost("remove-article");
+        long tag = db.insert("blog_tag", Database.map("slug", "preserved-tag", "name", "保留的标签"));
+        db.execute("insert into blog_post_tags(post_id,tag_id) values(?,?)", id, tag);
+        db.execute(
+                "insert into blog_postslug(slug,post_id) values('former-address',?)", id);
+        db.execute(
+                "insert into blog_comment(name,email,body,status,created,post_id)"
+                        + " values('访客','','一条评论','approved',?,?)",
+                Instant.now(),
+                id);
+        db.execute("insert into blog_visit(day,count,post_id) values('2026-01-01',1,?)", id);
+        for (String key : List.of("star:" + id, "read:" + id, "later:" + id)) {
+            db.execute(
+                    "insert into blog_reader_progress(owner_id,item,changed,payload) values(1,?,1,'true')",
+                    key);
+        }
+        var writer = new Browser();
+        writer.login("writer");
+        var viewer = new Browser();
+        viewer.login("viewer");
+        String list = "/admin/blog/post/";
+        String edit = list + id + "/change/";
+        String deletion = list + id + "/delete/";
+        assertTrue(writer.get(list).body().contains("href=\"" + deletion + "\""));
+        assertTrue(writer.get(edit).body().contains("href=\"" + deletion + "\""));
+        assertFalse(viewer.get(list).body().contains("href=\"" + deletion + "\""));
+        assertFalse(viewer.get(edit).body().contains("href=\"" + deletion + "\""));
+        assertEquals(403, viewer.get(deletion).statusCode());
+        assertEquals(403, viewer.post(deletion, Map.of("post", "yes")).statusCode());
+        var confirmation = org.jsoup.Jsoup.parse(writer.get(deletion).body());
+        assertTrue(confirmation.text().contains("无法从回收站恢复"));
+        assertTrue(confirmation.text().contains("删除测试 remove-article"));
+        assertEquals(200, writer.get("/post/remove-article/").statusCode());
+        String token = confirmation.selectFirst("input[name=post_token]").val();
+        assertEquals(
+                302,
+                writer.post(deletion, Map.of("post", "yes", "post_token", token)).statusCode());
+        assertEquals(404, writer.get("/post/remove-article/").statusCode());
+        assertEquals(404, writer.get("/post/former-address/").statusCode());
+        assertNull(db.optional("select id from blog_post where id=?", id));
+        for (String table :
+                List.of(
+                        "blog_postslug",
+                        "blog_version",
+                        "blog_post_tags",
+                        "blog_comment",
+                        "blog_visit")) {
+            assertNull(db.optional("select post_id from " + table + " where post_id=?", id), table);
+        }
+        assertNull(
+                db.optional(
+                        "select item from blog_reader_progress where item in (?,?,?)",
+                        "star:" + id,
+                        "read:" + id,
+                        "later:" + id));
+        assertNotNull(db.optional("select id from blog_tag where id=?", tag));
+        db.execute("delete from blog_tag where id=?", tag);
+        assertEquals(200, writer.get("/post/legacy-post/").statusCode());
+    }
+
+    /**
+     * 回收和恢复保持可用。批量删除必须确认当前清单，旧确认页和部分写入都不能造成误删。
+     *
+     * @throws Exception 访问后台、生成测试内容或提交批量操作失败时
+     */
+    @Test
+    void confirmsBatchDeletionAndRollsBackWhenAnyPostChanges() throws Exception {
+        var db = application.getBean(Database.class);
+        long first = disposablePost("remove-batch-a");
+        long second = disposablePost("remove-batch-b");
+        var writer = new Browser();
+        writer.login("writer");
+        var viewer = new Browser();
+        viewer.login("viewer");
+        String url = "/admin/blog/post/";
+        String selected = "&_selected_action=" + first + "&_selected_action=" + second;
+        String action = "action=delete_selected" + selected;
+        assertTrue(writer.get(url).body().contains("永久删除所选文章"));
+        assertEquals(403, viewer.postForm(url, action).statusCode());
+        assertEquals(302, writer.postForm(url, "action=trash" + selected).statusCode());
+        assertEquals(404, writer.get("/post/remove-batch-a/").statusCode());
+        assertEquals(302, writer.postForm(url, "action=recover" + selected).statusCode());
+        assertEquals(
+                "draft",
+                db.optional("select status from blog_post where id=?", first).get("status"));
+        var review = org.jsoup.Jsoup.parse(writer.postForm(url, action).body());
+        assertEquals(2, review.select("input[name=_selected_action]").size());
+        assertFalse(review.text().contains("历史文章"));
+        String token = review.selectFirst("input[name=post_token]").val();
+        db.execute("update blog_post set updated='2030-01-01 00:00:00' where id=?", second);
+        assertEquals(
+                302, writer.postForm(url, action + "&post=yes&post_token=" + token).statusCode());
+        assertNotNull(db.optional("select id from blog_post where id=?", first));
+        assertNotNull(db.optional("select id from blog_post where id=?", second));
+        String retry =
+                org.jsoup.Jsoup.parse(writer.postForm(url, action).body())
+                        .selectFirst("input[name=post_token]")
+                        .val();
+        // 在第二篇落库时人为拒绝删除，核对整批修改和第一篇的别名是否一起回滚。
+        db.executeDdl(
+                "create trigger reject_post_delete before delete on blog_post when old.id="
+                        + second
+                        + " begin select raise(abort,'test'); end");
+        try {
+            assertEquals(
+                    302,
+                    writer.postForm(url, action + "&post=yes&post_token=" + retry).statusCode());
+            assertNotNull(db.optional("select id from blog_post where id=?", first));
+            assertNotNull(db.optional("select slug from blog_postslug where post_id=?", first));
+        } finally {
+            db.executeDdl("drop trigger reject_post_delete");
+        }
+        var profile = db.optional("select profile from blog_home_profile where id=1");
+        var column =
+                Database.map(
+                        "series",
+                        List.of(Database.map("name", "测试专栏", "posts", List.of(first, 1L, second))));
+        db.execute(
+                "insert into blog_home_profile(id,profile,mode_key,engine_key) values(1,?,'all','baidu')"
+                        + " on conflict(id) do update set profile=excluded.profile",
+                db.json(column));
+        try {
+            String current =
+                    org.jsoup.Jsoup.parse(writer.postForm(url, action).body())
+                            .selectFirst("input[name=post_token]")
+                            .val();
+            assertEquals(
+                    302,
+                    writer.postForm(url, action + "&post=yes&post_token=" + current).statusCode());
+            assertNull(db.optional("select id from blog_post where id in (?,?)", first, second));
+            assertNotNull(db.optional("select id from blog_post where id=1"));
+            var remaining =
+                    json.readTree(
+                            db.optional("select profile from blog_home_profile where id=1")
+                                    .get("profile")
+                                    .toString());
+            assertEquals("[1]", remaining.at("/series/0/posts").toString());
+        } finally {
+            if (profile == null) {
+                db.execute("delete from blog_home_profile where id=1");
+            } else {
+                db.execute(
+                        "update blog_home_profile set profile=? where id=1",
+                        profile.get("profile"));
+            }
+        }
+    }
+
+    /**
+     * 直接检查服务器首屏，避免改版后依赖浏览器脚本补全导航、标题或正文。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void rendersInkHomeAndReaderWithLegacyContent() throws Exception {
+        var browser = new Browser();
+        var home = org.jsoup.Jsoup.parse(browser.get("/").body());
+        assertNotNull(home.selectFirst(".ink-stage img[src=/static/blog/yunqi/lake.webp]"));
+        assertTrue(home.select(".ink-poem").text().contains("坐看云起时"));
+        assertNotNull(home.selectFirst(".portal-dock .quick-app a"));
+        assertNotNull(home.selectFirst(".module-resume a.resume-card"));
+        var recent = home.select(".module-news a[href=/post/legacy-post/]");
+        assertEquals(1, recent.size());
+        assertEquals("历史文章", recent.select("strong").text());
+
+        // 即使只有一个链接，也要防止同一行又输出了一遍纯文本标题。
+        assertEquals(1, recent.text().split("历史文章", -1).length - 1);
+        assertTrue(home.select(".module-news a[href=/post/draft/]").isEmpty());
+
+        var post = org.jsoup.Jsoup.parse(browser.get("/post/legacy-post/").body());
+        assertEquals("历史文章", post.select(".post-header h1").text());
+        assertNotNull(post.selectFirst(".reading-body #section-1"));
+        var actions = post.select(".reader-actions");
+        assertEquals(
+                "/post/legacy-post/",
+                actions.select("[data-reading-controls]").attr("data-reading-path"));
+        assertNotNull(actions.selectFirst("[data-reading-favorite]"));
+        assertNotNull(actions.selectFirst("[data-copy-link]"));
+        assertNotNull(actions.selectFirst("[data-reading-resume]"));
+    }
+
+    /**
+     * 验证历史正文、旧别名跳转与定时可见性。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void readsLegacyRowsAndPreservesVisibilityAndRedirect() throws Exception {
+        var web = new Browser();
+        assertTrue(web.get("/post/legacy-post/").body().contains("<h1 id=\"section-1\">历史正文</h1>"));
+        var old = web.get("/post/previous-link/");
+        assertEquals(301, old.statusCode());
+        assertEquals("/post/legacy-post/", old.headers().firstValue("location").orElseThrow());
+        assertEquals(404, web.get("/post/draft/").statusCode());
+        assertEquals(200, web.get("/post/due/").statusCode());
+        assertEquals(404, web.get("/post/future/").statusCode());
+        var feed = json.readTree(web.get("/feed.json").body());
+        assertTrue(feed.toString().contains("历史文章"));
+        assertFalse(feed.toString().contains("草稿文章"));
+        assertFalse(feed.toString().contains("未到定时发布时间"));
+    }
+
+    /**
+     * 验证旧密码可登录且作者只能访问已授权模型。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void acceptsHistoricalPasswordAndEnforcesModelPermission() throws Exception {
+        var guest = new Browser();
+        assertEquals(302, guest.get("/admin/blog/post/").statusCode());
+        var viewer = new Browser();
+        viewer.login("viewer");
+        assertEquals(200, viewer.get("/admin/blog/post/").statusCode());
+        assertEquals(403, viewer.get("/admin/blog/post/add/").statusCode());
+        assertEquals(
+                403, viewer.post("/admin/editor/markdown/", Map.of("body", "# 预览")).statusCode());
+    }
+
+    /**
+     * 验证编辑器接口、公式输出及 CSRF 校验。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void protectsEditorAndPreservesItsPreviewAndCheckContracts() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var preview = writer.post("/admin/editor/markdown/", Map.of("body", "# 预览\n\n**正文**"));
+        assertEquals(200, preview.statusCode());
+        assertEquals(
+                "<h1 id=\"section-1\">预览</h1>\n<p><strong>正文</strong></p>\n",
+                json.readTree(preview.body()).path("html").asText());
+        var math =
+                writer.post(
+                        "/admin/editor/markdown/",
+                        Map.of("body", "行内 $x^2$\n\n$$\n\\frac{a}{b}\n$$"));
+        assertEquals(200, math.statusCode());
+        var html = json.readTree(math.body()).path("html").asText();
+        assertTrue(html.contains("class=\"math inline\""));
+        assertTrue(html.contains("class=\"math block\""));
+        assertTrue(html.contains("<mfrac>"));
+        var check =
+                writer.post(
+                        "/admin/editor/check/",
+                        Map.of("body", "[文档](/post/unknown/)", "excerpt", ""));
+        assertEquals(200, check.statusCode());
+        assertEquals(
+                "找不到这篇文章。请更新地址。",
+                json.readTree(check.body()).path("issues").get(1).path("message").asText());
+        assertEquals(403, writer.send("/admin/editor/markdown/", Map.of(), "invalid").statusCode());
+    }
+
+    /**
+     * 验证访客评论经审核后公开。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void persistsCommentAsPendingUntilModeratorApproves() throws Exception {
+        var visitor = new Browser();
+        visitor.get("/post/legacy-post/");
+        var comment = "历史数据库评论流程";
+        var submitted = visitor.post("/post/legacy-post/", Map.of("name", "读者", "body", comment));
+        assertEquals(302, submitted.statusCode());
+        assertFalse(visitor.get("/post/legacy-post/").body().contains(comment));
+        var db = application.getBean(Database.class);
+        var row = db.optional("select id,status from blog_comment where body=?", comment);
+        assertEquals("pending", row.get("status"));
+        var writer = new Browser();
+        writer.login("writer");
+        var approved =
+                writer.post(
+                        "/admin/blog/comment/",
+                        Map.of(
+                                "action",
+                                "approve",
+                                "_selected_action",
+                                row.get("id").toString(),
+                                "index",
+                                "0"));
+        assertEquals(302, approved.statusCode());
+        assertTrue(visitor.get("/post/legacy-post/").body().contains(comment));
+    }
+
+    /**
+     * 验证公开网址仅影响对外链接，覆盖分享、更换域名、撤销、过期和本地表单操作。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void publishesDriveAndArticleLinksWithoutMovingTheAdmin() throws Exception {
+        // 使用独立的浏览器会话分别验证访客、普通工作人员和管理员权限。
+        var guest = new Browser();
+        var viewer = new Browser();
+        var owner = new Browser();
+        String page = PublicAddress.PATH;
+        String files = "/admin/blog/drivefile/";
+        viewer.login("viewer");
+        owner.login("writer");
+        assertEquals(302, guest.get(page).statusCode());
+        assertEquals(403, viewer.get(page).statusCode());
+        assertEquals(
+                403, viewer.post(page, Map.of("public_url", "https://other.example")).statusCode());
+        assertEquals(
+                403,
+                owner.send(page, Map.of("public_url", "https://other.example"), "invalid")
+                        .statusCode());
+        assertTrue(owner.get("/admin/blog/site/").body().contains("href=\"" + page + "\""));
+        assertTrue(owner.get(files).body().contains("href=\"" + page + "\""));
+
+        // 测试下载使用独立临时目录，避免读取任何真实网盘文件。
+        var db = application.getBean(Database.class);
+        String body = "文件内容验证";
+        Path blob = Files.createDirectories(data.resolve("drive")).resolve("public-address-test");
+        Files.writeString(blob, body);
+        long id =
+                db.insert(
+                        "blog_drivefile",
+                        Database.map(
+                                "name",
+                                "资料.txt",
+                                "blob",
+                                blob.getFileName().toString(),
+                                "size",
+                                Files.size(blob),
+                                "created",
+                                Instant.now()));
+        var create = Map.of("action", "create_share", "_selected_action", Long.toString(id));
+        assertEquals(302, owner.post(files, create).statusCode());
+        // 改地址前后的路径必须完全一致，避免旧令牌提前失效。
+        var html = org.jsoup.Jsoup.parse(owner.get(files).body());
+        String link = html.selectFirst(".field-share_link a").attr("href");
+        String path = URI.create(link).getPath();
+        assertEquals(base + path, link);
+        assertEquals(body, guest.get(path).body());
+        assertEquals(302, guest.get(files + id + "/download/").statusCode());
+        String domain = "https://share.example.org:9443";
+        try {
+            // 覆盖本机默认值后继续在原地址提交表单，验证来源检查不受影响。
+            assertEquals(
+                    page,
+                    owner.post(page, Map.of("public_url", domain + "/"))
+                            .headers()
+                            .firstValue("location")
+                            .orElseThrow());
+            assertTrue(owner.get(page).body().contains("value=\"" + domain + "\""));
+            assertTrue(owner.get(files).body().contains("href=\"" + domain + path + "\""));
+            assertTrue(
+                    owner.get(files + id + "/change/")
+                            .body()
+                            .contains("href=\"" + domain + path + "\""));
+            assertTrue(
+                    guest.get("/post/legacy-post/")
+                            .body()
+                            .contains(
+                                    "rel=\"canonical\" href=\"" + domain + "/post/legacy-post/\""));
+            assertTrue(guest.get("/feed.xml").body().contains(domain + "/post/legacy-post/"));
+            assertTrue(guest.get("/feed.json").body().contains(domain + "/feed.json"));
+            assertTrue(guest.get("/sitemap.xml").body().contains(domain + "/post/legacy-post/"));
+            assertTrue(guest.get("/robots.txt").body().contains(domain + "/sitemap.xml"));
+            assertEquals(
+                    200,
+                    owner.post(page, Map.of("public_url", "https://example.org/path"))
+                            .statusCode());
+            assertEquals(400, owner.post(page, Map.of()).statusCode());
+            assertTrue(owner.get(files).body().contains("href=\"" + domain + path + "\""));
+            assertEquals(body, guest.get(path).body());
+            // 主动更新分享时才轮换令牌，撤销和过期后下载均必须失败。
+            assertEquals(302, owner.post(files, create).statusCode());
+            assertEquals(404, guest.get(path).statusCode());
+            String renewed =
+                    URI.create(
+                                    org.jsoup.Jsoup.parse(owner.get(files).body())
+                                            .selectFirst(".field-share_link a")
+                                            .attr("href"))
+                            .getPath();
+            assertEquals(body, guest.get(renewed).body());
+            assertEquals(
+                    302,
+                    owner.post(
+                                    files,
+                                    Map.of(
+                                            "action",
+                                            "revoke_share",
+                                            "_selected_action",
+                                            Long.toString(id)))
+                            .statusCode());
+            assertEquals(404, guest.get(renewed).statusCode());
+            assertEquals(302, owner.post(files, create).statusCode());
+            String expired =
+                    URI.create(
+                                    org.jsoup.Jsoup.parse(owner.get(files).body())
+                                            .selectFirst(".field-share_link a")
+                                            .attr("href"))
+                            .getPath();
+            db.execute("update blog_drivefile set share_until=? where id=?", Instant.EPOCH, id);
+            assertEquals(404, guest.get(expired).statusCode());
+            assertTrue(owner.get(files).body().contains("已过期"));
+        } finally {
+            // 测试结束恢复默认根地址，其他历史站点测试不依赖执行顺序。
+            assertEquals(302, owner.post(page, Map.of("public_url", "")).statusCode());
+        }
+        assertTrue(guest.get("/robots.txt").body().contains(base + "/sitemap.xml"));
+    }
+
+    /** 公网地址必须是站点根地址，可使用 IP 和自定义端口。 */
+    @Test
+    void validatesPublicWebsiteRoot() {
+        assertEquals(
+                "http://192.0.2.1:52860", PublicAddress.normalize(" http://192.0.2.1:52860/ "));
+        assertEquals(
+                "https://blog.example.org", PublicAddress.normalize("HTTPS://BLOG.EXAMPLE.ORG/"));
+        for (String invalid :
+                List.of(
+                        "file:///C:/",
+                        "ftp://host",
+                        "https://name@host",
+                        "//host",
+                        "https://host:0",
+                        "https://host:65536",
+                        "https://host:",
+                        "http://127.0.0.1:8198",
+                        "http://localhost",
+                        "https://host/a",
+                        "https://host/?q=x",
+                        "https://host/#a")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> PublicAddress.normalize(invalid),
+                    invalid);
+        }
+    }
+
+    /**
+     * 验证首页工具保存、排序、搜索和权限。
+     *
+     * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+     */
+    @Test
+    void managesHomeLinksAndControlsPublicWebSearch() throws Exception {
+        var visitor = new Browser();
+        assertEquals(302, visitor.get(HomeTools.SETTINGS_PATH).statusCode());
+        var viewer = new Browser();
+        viewer.login("viewer");
+        assertEquals(403, viewer.get(HomeTools.SETTINGS_PATH).statusCode());
+        assertEquals(
+                403,
+                viewer.post(HomeTools.SETTINGS_PATH, Map.of("search_mode", "off")).statusCode());
+
+        var writer = new Browser();
+        writer.login("writer");
+        assertTrue(
+                writer.get("/admin/blog/site/")
+                        .body()
+                        .contains("href=\"" + HomeTools.SETTINGS_PATH + "\""));
+        assertEquals(200, writer.get(HomeTools.SETTINGS_PATH).statusCode());
+        var first =
+                "search_mode=both&default_engine=google"
+                        + "&link_label=First&link_url=https%3A%2F%2Fexample.org%2Fone"
+                        + "&link_label=Second&link_url=http%3A%2F%2F192.168.1.20%3A8080%2Ftwo";
+        assertEquals(302, writer.postForm(HomeTools.SETTINGS_PATH, first).statusCode());
+        var home = visitor.get("/").body();
+        int projects = home.indexOf("id=\"home-projects-title\"");
+        int systems = home.indexOf("id=\"home-systems-title\"");
+        assertTrue(projects >= 0 && systems > projects);
+        assertTrue(
+                home.indexOf("href=\"https://example.org/one\"", systems)
+                        < home.indexOf("href=\"http://192.168.1.20:8080/two\"", systems));
+        assertEquals(
+                "https://www.google.com/search?q=Java+%26+Vue",
+                visitor.get("/web-search/?q=Java%20%26%20Vue")
+                        .headers()
+                        .firstValue("location")
+                        .orElseThrow());
+        assertEquals(
+                "https://www.baidu.com/s?wd=%E4%B8%AD%E6%96%87",
+                visitor.get("/web-search/?q=%E4%B8%AD%E6%96%87&engine=baidu")
+                        .headers()
+                        .firstValue("location")
+                        .orElseThrow());
+        assertEquals(
+                200,
+                writer.post(
+                                HomeTools.SETTINGS_PATH,
+                                Map.of(
+                                        "search_mode",
+                                        "off",
+                                        "default_engine",
+                                        "baidu",
+                                        "link_label",
+                                        "Bad",
+                                        "link_url",
+                                        "javascript:alert(1)"))
+                        .statusCode());
+        assertTrue(visitor.get("/").body().contains("href=\"https://example.org/one\""));
+
+        assertEquals(
+                302,
+                writer.post(
+                                HomeTools.SETTINGS_PATH,
+                                Map.of(
+                                        "search_mode",
+                                        "baidu",
+                                        "default_engine",
+                                        "google",
+                                        "link_label",
+                                        "Second",
+                                        "link_url",
+                                        "http://192.168.1.20:8080/two"))
+                        .statusCode());
+        assertFalse(visitor.get("/").body().contains("href=\"https://example.org/one\""));
+        assertEquals(
+                "https://www.baidu.com/s?wd=Java",
+                visitor.get("/web-search/?q=Java&engine=google")
+                        .headers()
+                        .firstValue("location")
+                        .orElseThrow());
+        assertEquals(
+                302,
+                writer.post(
+                                HomeTools.SETTINGS_PATH,
+                                Map.of("search_mode", "off", "default_engine", "baidu"))
+                        .statusCode());
+        assertFalse(visitor.get("/").body().contains("id=\"web-search-query\""));
+        assertEquals(
+                "/",
+                visitor.get("/web-search/?q=Java").headers().firstValue("location").orElseThrow());
+
+        // 登录专用 URL 不能出现在访客 HTML 或水合模型中。
+        assertEquals(
+                302,
+                writer.post(
+                                HomeTools.SETTINGS_PATH,
+                                Map.of(
+                                        "search_mode",
+                                        "all",
+                                        "default_engine",
+                                        "bing",
+                                        "link_label",
+                                        "内部入口",
+                                        "link_url",
+                                        "https://example.org/private",
+                                        "link_members",
+                                        "1"))
+                        .statusCode());
+        assertFalse(visitor.get("/").body().contains("example.org/private"));
+        assertFalse(writer.get("/?mode=guest").body().contains("example.org/private"));
+        assertTrue(writer.get("/").body().contains("example.org/private"));
+        assertEquals(
+                "https://www.bing.com/search?q=Java",
+                visitor.get("/web-search/?q=Java").headers().firstValue("location").orElseThrow());
+        assertEquals(
+                "https://github.com/search?q=Java",
+                visitor.get("/web-search/?q=Java&engine=github")
+                        .headers()
+                        .firstValue("location")
+                        .orElseThrow());
+    }
+
+    /**
+     * 取消收藏后，旧设备重发的早期操作不能覆盖当前记录，知识图谱仍识别正文链接。
+     *
+     * @throws Exception 测试站点请求或解析阅读记录失败时
+     */
+    @Test
+    void preservesReaderChangesAndBuildsPublicReferences() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var viewer = new Browser();
+        viewer.login("viewer");
+        String endpoint = "/admin/reader-progress/";
+        String newer = "{\"path\":\"/post/legacy-post/\",\"savedAt\":0}";
+        String earlier = "{\"path\":\"/post/legacy-post/\",\"savedAt\":100}";
+        assertEquals(204, writer.post(endpoint,
+                Map.of("item", "star:1", "changed", "200", "payload", newer)).statusCode());
+        assertEquals(204, writer.post(endpoint,
+                Map.of("item", "star:1", "changed", "100", "payload", earlier)).statusCode());
+        var state = application.getBean(ReaderSync.class).records(1);
+        assertTrue(state.stream().anyMatch(row -> newer.equals(row.get("payload"))));
+        assertTrue(writer.get("/reading-list/").body().contains("star:1"));
+        assertFalse(viewer.get("/reading-list/").body().contains("star:1"));
+        var graph = viewer.get("/map/").body();
+        assertTrue(graph.contains("\"3\":[1]"));
+        assertFalse(graph.contains("草稿文章"));
+        assertTrue(viewer.get("/post/legacy-post/").body().contains("<strong>引用本文</strong>"));
+    }
+
+    /**
+     * 验证手动别名可选、同名文章与历史地址不冲突，并检查旧书签跳转。
+     *
+     * @throws Exception 新建、修改或查询临时文章失败时
+     */
+    @Test
+    void savesOptionalPostAddressesAndReferences() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var db = application.getBean(Database.class);
+        var add = "/admin/blog/post/add/";
+        var form = org.jsoup.Jsoup.parse(writer.get(add).body());
+        assertNotNull(form.selectFirst("input[name=slug]:not([required])"));
+        var suggestions = json.readTree(writer.get("/admin/editor/references/?q=legacy").body());
+        assertTrue(suggestions.isArray());
+        var published = json.readTree(writer.get("/admin/editor/references/").body());
+        var urls = new HashSet<String>();
+        published.forEach(item -> urls.add(item.path("url").asText()));
+        assertTrue(urls.contains("/post/legacy-post/"));
+        assertFalse(urls.contains("/post/draft/"));
+        assertFalse(urls.contains("/post/future/"));
+        assertFalse(writer.get("/admin/editor/references/?current=1").body().contains("/post/legacy-post/"));
+        var fields = new HashMap<>(Map.of("title", "Previous Link", "body", "只写正文",
+                "status", "published", "kind", "article"));
+        var ids = new ArrayList<Long>();
+        try {
+            for (String title : List.of("Previous Link", "同名记录", "同名记录", "🌲！")) {
+                fields.put("title", title);
+                assertEquals(302, writer.post(add, fields).statusCode());
+                var article = db.optional("select id,slug from blog_post where title=? order by id desc limit 1", title);
+                ids.add(Database.number(article.get("id")));
+                assertFalse(article.get("slug").toString().isBlank());
+                assertEquals(200, writer.get("/post/" + BlogContent.path(article.get("slug")) + "/").statusCode());
+            }
+            var first = db.optional("select slug from blog_post where id=?", ids.getFirst()).get("slug");
+            assertNotEquals("previous-link", first);
+            var change = "/admin/blog/post/" + ids.getFirst() + "/change/";
+            fields.put("title", "修改标题");
+            fields.put("slug", "  ");
+            fields.put("body", "[阅读另一篇](/post/legacy-post/)");
+            assertEquals(302, writer.post(change, fields).statusCode());
+            String oldPath = "/post/" + first + "/";
+            assertTrue(writer.get(oldPath).body().contains("阅读另一篇"));
+            var history = org.jsoup.Jsoup.parse(writer.get(change.replace("/change/", "/history/")).body());
+            assertTrue(history.select("#change-history tbody").text().contains("修改"));
+            int versionCount = db.rows("select id from blog_version where post_id=?", ids.getFirst()).size();
+            assertEquals(302, writer.post(change, fields).statusCode());
+            assertEquals(versionCount, db.rows("select id from blog_version where post_id=?", ids.getFirst()).size());
+            assertEquals(302, writer.post("/admin/blog/post/", Map.of("action","pin",
+                    "_selected_action", ids.getFirst().toString())).statusCode());
+            assertEquals(versionCount + 1, db.rows("select id from blog_version where post_id=?", ids.getFirst()).size());
+            fields.put("slug", "legacy-post");
+            assertTrue(writer.post(change, fields).body().contains("此链接已被另一篇文章使用"));
+            fields.put("slug", "renamed-optional-article");
+            assertEquals(302, writer.post(change, fields).statusCode());
+            assertEquals("/post/renamed-optional-article/",
+                    writer.get(oldPath).headers().firstValue("location").orElseThrow());
+        } finally {
+            for (long id : ids) {
+                db.execute("delete from blog_version where post_id=?", id);
+                db.execute("delete from blog_postslug where post_id=?", id);
+                db.execute("delete from blog_post where id=?", id);
+            }
+        }
+    }
+
+    /**
+     * 检查工作台入口、日期与统计筛选的组合行为，以及退出跨页依赖后的模板范围。
+     *
+     * @throws Exception 发送测试请求失败时
+     */
+    @Test
+    void keepsStudioFiltersAndTemplatesScoped() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var home = org.jsoup.Jsoup.parse(writer.get("/").body());
+        assertFalse(home.getElementById("view-templates").data().contains("admin-header"));
+        assertFalse(home.getElementById("view-data").data().contains("# 历史正文"));
+        var list = org.jsoup.Jsoup.parse(writer.get("/admin/blog/post/?q=历史文章&_facets=True&kind__exact=article").body());
+        assertEquals(1, list.select("#result_list tbody tr").size());
+        assertTrue(list.select("[data-filter-title=发布状态] a[href*=live]").text().contains("1"));
+        for (var link : list.select(".toplinks a")) {
+            assertTrue(link.attr("href").contains("kind__exact=article"));
+            assertTrue(link.attr("href").contains("q="));
+        }
+        assertFalse(list.getElementById("view-templates").data().contains("blog-search_result"));
+        assertEquals(200, writer.get("/admin/blog/post/?p=2147483647").statusCode());
+        var pending = org.jsoup.Jsoup.parse(writer.get("/admin/blog/post/4/change/").body());
+        assertNull(pending.selectFirst("a[href=/post/future/]"));
+        var dashboard = org.jsoup.Jsoup.parse(writer.get("/admin/").body());
+        assertNull(dashboard.selectFirst("a[href=/admin/blog/site/add/]"));
+        var changed = org.jsoup.Jsoup.parse(writer.get("/admin/password_change/done/").body());
+        assertEquals("/admin/", changed.selectFirst("#content a").attr("href"));
+        var logout = org.jsoup.Jsoup.parse(writer.post("/admin/logout/", Map.of()).body());
+        assertEquals("/admin/login/", logout.selectFirst("#content a").attr("href"));
+    }
+
+    /**
+     * 旧配置升级可重复执行，只清理已停用的导航、模块与进度。
+     */
+    @Test
+    void retiresOldRouteWithoutChangingReadingOrCustomLinks() {
+        var db = application.getBean(Database.class);
+        var nav = db.optional("select navigation from blog_site where id=1").get("navigation");
+        var old = db.optional("select * from blog_home_profile where id=1");
+        try {
+            db.execute("update blog_site set navigation=? where id=1",
+                    "[{\"url\":\"/learning/\"},{\"url\":\"/knowledge/\"},{\"url\":\"https://example.com/learning/\"}]");
+            db.execute("delete from blog_home_profile");
+            db.execute("insert into blog_home_profile(id,profile,mode_key,engine_key) values(1,?,'both','baidu')",
+                    "{\"modules\":[\"resume\",\"learning\",\"notes\"],\"series\":[]}");
+            db.execute("insert into blog_reader_progress(owner_id,item,changed,payload) values(1,?,1,'true')",
+                    "lesson:legacy-record");
+            db.execute("insert into blog_reader_progress(owner_id,item,changed,payload) values(1,?,1,'true')",
+                    "series:preserved");
+            DatabaseSetup.retireLearningRoute(db);
+            DatabaseSetup.retireLearningRoute(db);
+            var links = application.getBean(BlogContent.class).site().get("navigation");
+            assertEquals(List.of(Map.of("url","/knowledge/"), Map.of("url","https://example.com/learning/")), links);
+            assertEquals(List.of("resume","notes"), db.jsonMap(db.optional(
+                    "select profile from blog_home_profile where id=1").get("profile")).get("modules"));
+            assertNull(db.optional("select item from blog_reader_progress where item='lesson:legacy-record'"));
+            assertNotNull(db.optional("select item from blog_reader_progress where item='series:preserved'"));
+        } finally {
+            db.execute("delete from blog_reader_progress where item in ('lesson:legacy-record','series:preserved')");
+            db.execute("update blog_site set navigation=? where id=1", nav);
+            db.execute("delete from blog_home_profile");
+            if (old != null) {
+                db.insert("blog_home_profile", old);
+            }
+        }
+    }
+
+    /**
+     * 旧版内置文章升级时只删除指定条目和它的关联数据，保留同分类其他内容及同名自写文章。
+     *
+     * @throws Exception 请求从旧栏目移除后的地址时发生错误
+     */
+    @Test
+    void upgradesOnlyTheRetiredCatalogEntry() throws Exception {
+        var db = application.getBean(Database.class);
+        var posts = application.getBean(PostDeletion.class);
+        long category = db.insert("blog_category", Database.map("name", "学习路线与速查", "slug", "java-00-roadmap"));
+        long old = disposablePost("java-ref-roadmap");
+        long other = disposablePost("same-topic");
+        try {
+            for (long id : List.of(old, other)) {
+                db.update("blog_post", id, Database.map("category_id", category, "kind", "reference",
+                        "title", "Java 全栈实战路线：从零做出学习卡片"));
+            }
+            DatabaseSetup.removeRetiredContent(db, posts);
+            DatabaseSetup.removeRetiredContent(db, posts);
+            assertNull(db.optional("select id from blog_post where id=?", old));
+            assertNull(db.optional("select post_id from blog_postslug where post_id=?", old));
+            assertNull(db.optional("select id from blog_version where post_id=?", old));
+            assertNotNull(db.optional("select id from blog_post where id=?", other));
+            var visitor = new Browser();
+            assertEquals(404, visitor.get("/learning/").statusCode());
+            assertFalse(visitor.get("/sitemap.xml").body().contains("/learning/"));
+            assertFalse(visitor.get("/knowledge/").body().contains("/learning/"));
+        } finally {
+            for (long id : List.of(old, other)) {
+                db.execute("delete from blog_version where post_id=?", id);
+                db.execute("delete from blog_postslug where post_id=?", id);
+                db.execute("delete from blog_post where id=?", id);
+            }
+            db.execute("delete from blog_category where id=?", category);
+        }
+    }
+
+    /**
+     * 持有独立 Cookie 的测试浏览器，便于在同一场景中区分访客、作者和管理员。
+     *
+     * <p>创建日期 2026-12-09。
+     *
+     * @author Codex
+     * @since 1.0.0
+     */
+    private static class Browser {
+        /** 新建一套独立的 Cookie 容器与 HTTP 客户端，避免不同身份共享登录状态。 */
+        private Browser() {}
+
+        /** 为测试请求维护的站点 Cookie 容器。 */
+        private final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+
+        /** 各模拟浏览器独立持有的 HTTP 客户端，保留原始跳转响应。 */
+        private final HttpClient client =
+                HttpClient.newBuilder()
+                        .cookieHandler(cookies)
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build();
+
+        /**
+         * 发起不自动跟随跳转的测试请求。
+         *
+         * @param path 相对临时站点根地址的请求路径
+         * @return 测试服务器的初始响应，保留重定向状态和响应头
+         * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+         */
+        HttpResponse<String> get(String path) throws Exception {
+            return client.send(
+                    HttpRequest.newBuilder(base.resolve(path)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+
+        /**
+         * 使用当前会话 CSRF 值提交键值表单。
+         *
+         * @param path 接收表单的站内路径
+         * @param values 需要编码的表单键值
+         * @return 当前测试浏览器提交表单后收到的原始响应
+         * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+         */
+        HttpResponse<String> post(String path, Map<String, String> values) throws Exception {
+            String csrf =
+                    cookies.getCookieStore().getCookies().stream()
+                            .filter(c -> c.getName().equals("csrftoken"))
+                            .findFirst()
+                            .orElseThrow()
+                            .getValue();
+            return send(path, values, csrf);
+        }
+
+        /**
+         * 用指定 CSRF 值发送测试表单。
+         *
+         * @param path 目标表单路径
+         * @param values 需要进行 URL 编码的字段
+         * @param csrf 本次模拟表单提交所用的 CSRF 校验值
+         * @return 带指定校验值提交后收到的响应
+         * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+         */
+        HttpResponse<String> send(String path, Map<String, String> values, String csrf)
+                throws Exception {
+            var form = new StringJoiner("&");
+            values.forEach(
+                    (name, value) ->
+                            form.add(
+                                    URLEncoder.encode(name, StandardCharsets.UTF_8)
+                                            + "="
+                                            + URLEncoder.encode(value, StandardCharsets.UTF_8)));
+            return sendForm(path, form.toString(), csrf);
+        }
+
+        /**
+         * 提交含重复字段的表单以覆盖首页按钮设置。
+         *
+         * @param path 接收可重复表单字段的站内路径
+         * @param form 保留相同字段名的 URL 编码表单
+         * @return 后台处理重复字段后返回的原始响应
+         * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+         */
+        HttpResponse<String> postForm(String path, String form) throws Exception {
+            String csrf =
+                    cookies.getCookieStore().getCookies().stream()
+                            .filter(c -> c.getName().equals("csrftoken"))
+                            .findFirst()
+                            .orElseThrow()
+                            .getValue();
+            return sendForm(path, form, csrf);
+        }
+
+        /**
+         * 发送 URL 编码的表单并读取响应。
+         *
+         * @param path 接收提交的站内路径
+         * @param form 已经编码的表单正文
+         * @param csrf 本次模拟表单提交所用的 CSRF 校验值
+         * @return 测试服务器返回的状态、响应头和正文
+         * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+         */
+        private HttpResponse<String> sendForm(String path, String form, String csrf)
+                throws Exception {
+            var request =
+                    HttpRequest.newBuilder(base.resolve(path))
+                            .header("Content-Type", "application/x-www-form-urlencoded")
+                            .header("Origin", base.toString())
+                            .header("X-CSRFToken", csrf)
+                            .POST(HttpRequest.BodyPublishers.ofString(form))
+                            .build();
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
+
+        /**
+         * 以历史格式的账号凭据建立测试会话。
+         *
+         * @param name 测试数据中预置的账号名称
+         * @throws Exception 测试站点请求、临时文件读写或响应解析失败时
+         */
+        void login(String name) throws Exception {
+            get("/admin/login/");
+            var response =
+                    post(
+                            "/admin/login/",
+                            Map.of(
+                                    "username",
+                                    name,
+                                    "password",
+                                    "fixturePassword42",
+                                    "next",
+                                    "/admin/"));
+            assertEquals(302, response.statusCode());
+            assertEquals("/admin/", response.headers().firstValue("location").orElseThrow());
+        }
+    }
+}

@@ -1,0 +1,47 @@
+/* 首页摄影及不同场景的色板映射。图片和既有场景 ID 配合读取本机偏好。 */
+/* The saved photograph supplies hue tokens, while theme.js still controls light and dark mode. */
+:root[data-scene]:not([data-scene="alps"],[data-scene="yunqi"]) {
+  --canvas: hsl(var(--scene-hue) var(--scene-colorfulness) 92%);
+  --bg: var(--canvas);
+  --nav: hsl(var(--scene-hue) var(--scene-colorfulness) 96%);
+  --surface: var(--nav);
+  --subtle: hsl(var(--scene-hue) var(--scene-colorfulness) 87%);
+  --fine: hsl(var(--scene-hue) calc(var(--scene-colorfulness) * .75) 79%);
+  --line-strong: hsl(var(--scene-hue) calc(var(--scene-colorfulness) * .65) 54%);
+  --ink: hsl(var(--scene-hue) 25% 15%);
+  --muted: hsl(var(--scene-hue) 19% 34%);
+  --accent: hsl(var(--scene-hue) 59% 25%);
+  --btn: hsl(var(--scene-hue) 46% 21%);
+  --btn-text: #f6f8fa;
+  --navy: hsl(var(--scene-hue) 34% 13%);
+  --signal: hsl(var(--scene-hue) 80% 78%);
+}
+:root[data-scene]:not([data-scene="alps"],[data-scene="yunqi"])[data-theme="dark"] {
+  --canvas: hsl(var(--scene-hue) 31% 11%);
+  --nav: hsl(var(--scene-hue) 31% 15%);
+  --surface: hsl(var(--scene-hue) 29% 16%);
+  --subtle: hsl(var(--scene-hue) 27% 21%);
+  --fine: hsl(var(--scene-hue) 22% 30%);
+  --line-strong: hsl(var(--scene-hue) 19% 47%);
+  --ink: hsl(var(--scene-hue) 37% 94%);
+  --muted: hsl(var(--scene-hue) 23% 74%);
+  --accent: hsl(var(--scene-hue) 78% 79%);
+  --btn: hsl(var(--scene-hue) 76% 83%);
+  --btn-text: hsl(var(--scene-hue) 36% 12%);
+}
+
+:root[data-scene="custom"] { --scene-colorfulness: 36%; }
+@keyframes scene-arrival { from { opacity: .64; } to { opacity: 1; } }
+
+/* Photograph palettes */
+:root[data-scene="industrial-amber"] { --scene-hue: 31; --scene-colorfulness: 50%; }
+:root[data-scene="teal-tide"] { --scene-hue: 171; --scene-colorfulness: 51%; }
+:root[data-scene="lavender-dunes"] { --scene-hue: 257; --scene-colorfulness: 32%; }
+:root[data-scene="green-steel"] { --scene-hue: 149; --scene-colorfulness: 25%; }
+:root[data-scene="sandstone"] { --scene-hue: 13; --scene-colorfulness: 51%; }
+:root[data-scene="rotterdam-blue"] { --scene-hue: 208; --scene-colorfulness: 51%; }
+:root[data-scene="pink-salt-lake"] { --scene-hue: 345; --scene-colorfulness: 41%; }
+:root[data-scene="morning-forest"] { --scene-hue: 63; --scene-colorfulness: 24%; }
+:root[data-scene="refinery"] { --scene-hue: 228; --scene-colorfulness: 36%; }
+:root[data-scene="white-sands"] { --scene-hue: 307; --scene-colorfulness: 33%; }
+:root[data-scene="misty-evergreen"] { --scene-hue: 217; --scene-colorfulness: 22%; }

@@ -1,0 +1,1255 @@
+package cn.alexb.blog;
+
+import static cn.alexb.blog.Database.*;
+import static cn.alexb.blog.ReaderPages.*;
+import static cn.alexb.blog.Studio.*;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.net.URI;
+import java.time.Instant;
+import java.util.*;
+
+/**
+ * 处理后台公开注册模型的新增、维护、删除和历史。
+ *
+ * <p>创建日期 2026-12-09。
+ *
+ * @author Codex
+ * @since 1.0.0
+ */
+@RestController
+class StudioModels {
+    /** 沿用旧表结构的数据库访问对象。 */
+    private final Database db;
+
+    /** 组织页面模型与 Vue 模板的响应入口。 */
+    private final Pages pages;
+
+    /** 后台页面布局和通知消息的入口。 */
+    private final Studio studio;
+
+    /** 验证会话、CSRF 与工作人员权限的过滤器。 */
+    private final SessionGate access;
+
+    /** 保存或删除媒体和网盘磁盘文件的服务。 */
+    private final AssetStore assets;
+
+    /** 提供文章预览、媒体及网盘响应的控制器。 */
+    private final ReaderPages reader;
+
+    /** 维护项目公开元数据的服务。 */
+    private final Projects projects;
+
+    /** 与列表共用日期、大小和分享地址等显示规则。 */
+    private final StudioDisplay display;
+
+    /** 单篇文章与列表批量永久删除使用同一确认流程。 */
+    private final PostDeletion postDeletion;
+
+    /** 对外分享地址独立于本机监听和登录来源。 */
+    private final PublicAddress publicAddress;
+
+    /** 复用读者页面的 Markdown 渲染及清理规则。 */
+    private final Markdown markdown;
+
+    /** 为可回复的公开评论提供后台入口。 */
+    private final CommentThreads comments;
+
+    /**
+     * 接入模型表单、关联选项、媒体写入和网盘下载服务。
+     *
+     * @param db 站点业务数据的 JDBC 访问服务
+     * @param pages 将页面上下文转换为 Vue 首屏响应的服务
+     * @param studio 提供后台公共布局、表单和操作提示的服务
+     * @param access 当前账号和后台访问权限的查询入口
+     * @param assets 管理媒体和网盘文件的存储服务
+     * @param reader 提供与公开页面一致的正文或附件响应的控制器
+     * @param projects 处理项目同步和关联记录清理的服务
+     * @param display 为后台编辑和列表页提供一致的显示值
+     * @param postDeletion 核对确认清单并永久删除文章的服务
+     * @param publicAddress 生成对外链接时使用的站点地址服务
+     * @param markdown 预览站点介绍的 Markdown 服务
+     * @param comments 校验后台评论回复入口
+     */
+    StudioModels(
+            Database db,
+            Pages pages,
+            Studio studio,
+            SessionGate access,
+            AssetStore assets,
+            ReaderPages reader,
+            Projects projects,
+            StudioDisplay display,
+            PostDeletion postDeletion,
+            PublicAddress publicAddress,
+            Markdown markdown,
+            CommentThreads comments) {
+        this.postDeletion = postDeletion;
+        this.publicAddress = publicAddress;
+        this.db = db;
+        this.pages = pages;
+        this.studio = studio;
+        this.access = access;
+        this.assets = assets;
+        this.reader = reader;
+        this.projects = projects;
+        this.display = display;
+        this.markdown = markdown;
+        this.comments = comments;
+    }
+
+    /**
+     * 单独保存公网入口，修改域名不需要重新提交站点介绍、导航或网盘记录。
+     *
+     * @param req 本次页面或接口请求
+     * @return 公开网址设置页、保存后的站内跳转或权限错误
+     */
+    @RequestMapping(
+            path = PublicAddress.PATH,
+            method = {RequestMethod.GET, RequestMethod.POST})
+    ResponseEntity<String> publicUrl(HttpServletRequest req) {
+        // 与站点设置共用查看和修改权限，网盘上传权限不能改变全站链接。
+        var account = access.user(req);
+        boolean editable = account.can("change_site");
+        boolean submitting = "POST".equals(req.getMethod());
+        if (!account.view("site") || submitting && !editable) {
+            return forbidden();
+        }
+        // 校验失败时保留输入，另行展示仍在使用的地址。
+        var errors = map();
+        String value = submitting ? param(req, "public_url") : publicAddress.override();
+        if (submitting) {
+            if (req.getParameter("public_url") == null) {
+                return ResponseEntity.badRequest().build();
+            }
+            try {
+                publicAddress.save(value);
+                flash(req, "success", value.isEmpty() ? "已恢复默认地址。" : "网站公网地址已保存。有效分享可直接重新复制。");
+                return redirect(PublicAddress.PATH);
+            } catch (IllegalArgumentException invalid) {
+                errors.put("public_url", invalid.getMessage());
+            }
+        }
+        // 只展示不含令牌的示例，避免将真实网盘文件地址发给仅有站点权限的账号。
+        var address = field("public_url", "网站公网地址", "url", value, false, PublicAddress.MAX_LENGTH);
+        address.put(
+                "help",
+                "例如 https://blog.example.com 或 http://公网IP:端口。用于网盘外链、文章分享、订阅和站点地图。留空恢复部署默认值。");
+        var current =
+                field(
+                        "effective_url",
+                        "当前使用地址",
+                        "readonly",
+                        Pages.escape(publicAddress.origin(req)),
+                        false,
+                        0);
+        current.put(
+                "help",
+                (publicAddress.configured().isBlank()
+                                ? "未配置公网地址，链接使用当前访问地址。"
+                                : publicAddress.override().isEmpty() ? "来自部署配置。" : "来自后台设置。")
+                        + "保存只改变链接，不会开通公网访问或更改本机监听。使用 FRP 时转发到 127.0.0.1:"
+                        + BlogSettings.FORWARD_PORT
+                        + "。");
+        // 有网盘权限的管理员可直接回到文件列表重新复制有效链接。
+        var tools = new ArrayList<Map<String, Object>>();
+        if (account.view("drivefile")) {
+            tools.add(map("label", "返回网盘", "url", "/admin/blog/drivefile/"));
+        }
+        var data =
+                form(
+                        "网站公网地址",
+                        "public-address-form",
+                        List.of(section("", List.of(address, current))),
+                        errors,
+                        editable,
+                        tools,
+                        false,
+                        "",
+                        false,
+                        false,
+                        false,
+                        0);
+        data.put("crumb_model", "站点设置");
+        data.put("crumb_url", "/admin/blog/site/");
+        return studio.view(req, "form", data);
+    }
+
+    /**
+     * 记录后台字段的显示名、类型和校验规则。
+     *
+     * <p>创建日期 2026-12-09。
+     *
+     * @param name 请求及存储使用的字段名
+     * @param label 表单标签
+     * @param type 输入控件类型
+     * @param required 是否必须填写
+     * @param length 可接受的最大长度，零表示不限制
+     * @author Codex
+     * @since 1.0.0
+     */
+    record Field(String name, String label, String type, boolean required, int length) {}
+
+    /**
+     * 校验权限后打开管理表单或保存提交。
+     *
+     * @param req 本次页面或接口请求
+     * @param app 后台路径中的应用标识，如 blog 或 auth
+     * @param model 后台路径中的模型标识
+     * @param id 编辑时的记录主键，新增时为空
+     * @param blob 新增网盘记录时上传的文件
+     * @param image 新增媒体记录时上传的图片
+     * @return 表单页面、带错误的回填表单或保存成功后的跳转
+     */
+    @RequestMapping(
+            path = {
+                "/admin/{app:blog|auth}/{model}/add/",
+                "/admin/{app:blog|auth}/{model}/{id}/change/"
+            },
+            method = {RequestMethod.GET, RequestMethod.POST})
+    ResponseEntity<String> editor(
+            HttpServletRequest req,
+            @PathVariable String app,
+            @PathVariable String model,
+            @PathVariable(required = false) Long id,
+            @RequestParam(name = "blob", required = false) MultipartFile blob,
+            @RequestParam(name = "image", required = false) MultipartFile image) {
+        var type = lookup(app, model);
+        if (type == null || model.equals("post")) {
+            return pages.missing(req);
+        }
+        var user = access.user(req);
+        if (model.equals("group")
+                && !user.superuser()
+                && (id == null || req.getMethod().equals("POST"))) {
+            return forbidden();
+        }
+        if (id == null
+                ? (!user.can("add_" + model) || model.equals("comment"))
+                : !user.view(model)) {
+            return forbidden();
+        }
+        if (id == null
+                && model.equals("site")
+                && db.optional("select id from blog_site limit 1") != null) {
+            return forbidden();
+        }
+        Map<String, Object> existing =
+                id == null
+                        ? newRow(type)
+                        : db.optional("select * from " + type.table() + " where id=?", id);
+        if (existing == null) {
+            return pages.missing(req);
+        }
+        var definitions = fields(model, id == null);
+        if (model.equals("user")) {
+            if (!AdminRoles.canReadUser(user, existing)) {
+                return forbidden();
+            }
+            definitions =
+                    definitions.stream()
+                            .filter(
+                                    field ->
+                                            user.superuser()
+                                                    || !Set.of(
+                                                                    "is_superuser",
+                                                                    "is_staff",
+                                                                    "groups",
+                                                                    "user_permissions")
+                                                            .contains(field.name()))
+                            .filter(
+                                    field ->
+                                            id == null
+                                                    || user.id() != id
+                                                    || !Set.of(
+                                                                    "is_active",
+                                                                    "is_staff",
+                                                                    "is_superuser")
+                                                            .contains(field.name()))
+                            .toList();
+        }
+        var errors = map();
+        var values = new LinkedHashMap<String, Object>(existing);
+        boolean writable =
+                user.can((id == null ? "add_" : "change_") + model)
+                        && (!model.equals("group") || user.superuser());
+        if (req.getMethod().equals("POST")) {
+            if (!writable) {
+                return forbidden();
+            }
+            try {
+                var changes = validate(req, type, definitions, id, errors);
+                values.putAll(changes);
+                if (errors.isEmpty()) {
+                    long saved = save(req, type, id, changes, blob, image, existing);
+                    if (req.getParameter("_popup") != null
+                            || req.getQueryString() != null
+                                    && req.getQueryString().contains("_popup=1")) {
+                        var name = string(values.get(type.display()));
+                        return ResponseEntity.ok()
+                                .body(
+                                        "<!doctype html><html><head><meta"
+                                                + " charset=\"utf-8\"></head><body><script"
+                                                + " id=\"django-admin-popup-response-constants\""
+                                                + " src=\"/static/admin/js/popup_response.js\""
+                                                + " data-popup-response=\""
+                                                + Pages.escape(
+                                                        db.json(
+                                                                map(
+                                                                        "value",
+                                                                        string(saved),
+                                                                        "obj",
+                                                                        name)))
+                                                + "\"></script></body></html>");
+                    }
+                    flash(req, "success", type.label() + "已成功" + (id == null ? "添加。" : "修改。"));
+                    if (req.getParameter("_continue") != null) {
+                        return redirect(type.change(saved));
+                    }
+                    if (req.getParameter("_addanother") != null && user.can("add_" + model)) {
+                        return redirect(type.add());
+                    }
+                    return redirect(user.view(model) ? type.root() : "/admin/");
+                }
+            } catch (IllegalArgumentException e) {
+                errors.put(
+                        model.equals("drivefile")
+                                ? "blob"
+                                : model.equals("media") ? "image" : definitions.getFirst().name(),
+                        e.getMessage());
+            }
+        }
+        var tools = new ArrayList<Map<String, Object>>();
+        if (id != null) {
+            tools.add(map("label", "历史", "url", type.root() + id + "/history/"));
+            if (model.equals("comment") && comments.replyTarget(user, id) != null) {
+                tools.add(map("label", "回复评论", "url", type.root() + id + "/reply/"));
+            }
+        }
+        if (model.equals("site")) {
+            tools.add(map("label", "首页工具", "url", HomeTools.SETTINGS_PATH));
+        }
+        if ((model.equals("site") || model.equals("drivefile")) && user.view("site")) {
+            tools.add(map("label", "网站公网地址", "url", PublicAddress.PATH));
+        }
+        var viewsForm =
+                form(
+                        (id == null ? "新建" : writable ? "编辑" : "查看")
+                                + switch (model) {
+                                    case "drivefile" -> "网盘文件";
+                                    case "user" -> "用户";
+                                    case "group" -> "角色";
+                                    case "comment" -> "评论";
+                                    case "media" -> "图片";
+                                    default -> type.label();
+                                },
+                        model + "_form",
+                        List.of(
+                                section(
+                                        "",
+                                        definitions.stream()
+                                                .map(
+                                                        definition ->
+                                                                widget(
+                                                                        definition,
+                                                                        values,
+                                                                        type,
+                                                                        req,
+                                                                        id))
+                                                .toList())),
+                        errors,
+                        writable,
+                        tools,
+                        id == null && Set.of("drivefile", "media").contains(model),
+                        id != null
+                                        && !Set.of("site", "user").contains(model)
+                                        && (!model.equals("group") || user.superuser())
+                                        && user.can("delete_" + model)
+                                ? type.root() + id + "/delete/"
+                                : "",
+                        user.can("add_" + model) && !Set.of("site", "comment").contains(model),
+                        user.view(model),
+                        false,
+                        0);
+        viewsForm.put("crumb_model", type.label());
+        viewsForm.put("crumb_url", type.root());
+        return studio.view(req, "form", viewsForm);
+    }
+
+    /**
+     * 展示删除确认，并在授权且确认后清理记录。
+     *
+     * @param req 本次页面或接口请求
+     * @param app 后台路径中的应用标识，如 blog 或 auth
+     * @param model 后台路径中的模型标识
+     * @param id 目标记录的主键
+     * @return 删除确认页、操作结果跳转或错误响应
+     */
+    @RequestMapping(
+            path = "/admin/{app:blog|auth}/{model}/{id}/delete/",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    ResponseEntity<String> delete(
+            HttpServletRequest req,
+            @PathVariable String app,
+            @PathVariable String model,
+            @PathVariable long id) {
+        var type = lookup(app, model);
+        if (type == null) {
+            return pages.missing(req);
+        }
+        var account = access.user(req);
+        if (Set.of("site", "user").contains(model)
+                || model.equals("group") && !account.superuser()
+                || !account.can("delete_" + model)
+                || (model.equals("post") && !account.view("post"))) {
+            return forbidden();
+        }
+        var item = db.optional("select * from " + type.table() + " where id=?", id);
+        if (item == null) {
+            return pages.missing(req);
+        }
+        if (model.equals("post")) {
+            return postDeletion.handle(req, type, List.of(item), false);
+        }
+        if (req.getMethod().equals("POST") && "yes".equals(param(req, "post"))) {
+            try {
+                projects.delete(type, List.of(item));
+            } catch (IllegalArgumentException e) {
+                flash(req, "error", e.getMessage());
+                return redirect(type.root());
+            }
+            flash(req, "success", type.label() + "已成功删除。");
+            return redirect(type.root());
+        }
+        return studio.view(
+                req,
+                "confirm",
+                map(
+                        "title",
+                        "您确定吗？",
+                        "message",
+                        "确定要删除该项目吗？",
+                        "post_token",
+                        "",
+                        "objects",
+                        List.of(item.get(type.display())),
+                        "selected",
+                        List.of(),
+                        "action",
+                        "",
+                        "cancel",
+                        type.change(id),
+                        "confirm_label",
+                        "是的，我确定"));
+    }
+
+    /**
+     * 读取指定管理对象的后台操作历史。
+     *
+     * @param req 本次页面或接口请求
+     * @param app 后台路径中的应用标识，如 blog 或 auth
+     * @param model 后台路径中的模型标识
+     * @param id 目标记录的主键
+     * @return 指定对象的后台历史页面，记录不存在时返回错误页
+     */
+    @GetMapping("/admin/{app:blog|auth}/{model}/{id}/history/")
+    ResponseEntity<String> history(
+            HttpServletRequest req,
+            @PathVariable String app,
+            @PathVariable String model,
+            @PathVariable long id) {
+        var type = lookup(app, model);
+        if (type == null) {
+            return pages.missing(req);
+        }
+        var account = access.user(req);
+        if (!account.view(model)) {
+            return forbidden();
+        }
+        var item = db.optional("select * from " + type.table() + " where id=?", id);
+        if (item == null) {
+            return pages.missing(req);
+        }
+        if (model.equals("user") && !AdminRoles.canReadUser(account, item)) {
+            return forbidden();
+        }
+        var history = new ArrayList<>(db.rows(
+                        """
+                        select a.action_time,a.change_message,a.action_flag,u.username from django_admin_log a
+                          join django_content_type c on a.content_type_id=c.id join auth_user u on a.user_id=u.id
+                          where c.app_label=? and c.model=? and a.object_id=? order by a.action_time desc,a.id desc
+                        """,
+                        app,
+                        model,
+                        string(id)));
+        AuditTrail.appendHistory(db, type, id, history);
+        return studio.view(
+                req,
+                "history",
+                map("title", "操作历史", "record_name", item.get(type.display()), "record_url", type.change(id),
+                        "crumb_model", type.label(), "crumb_url", type.root(), "history", history));
+    }
+
+    /**
+     * 按公开页面使用的 Markdown 规则预览未保存的站点介绍。
+     *
+     * @param req 已通过后台访问和 CSRF 校验的请求
+     * @return 经清理的 HTML 及输入校验结果
+     */
+    @PostMapping("/admin/blog/site/introduction-preview/")
+    ResponseEntity<Map<String, Object>> introductionPreview(HttpServletRequest req) {
+        if (!access.user(req).can("change_site")) {
+            return ResponseEntity.status(403).build();
+        }
+        String source = string(req.getParameter("body"));
+        if (source.codePointCount(0, source.length()) > 200_000) {
+            return ResponseEntity.badRequest().body(map("message", "介绍最多可填写 200000 个字符。"));
+        }
+        return ResponseEntity.ok(map("html", markdown.render(source).html()));
+    }
+
+    /**
+     * 校验网盘权限之后发送下载。
+     *
+     * @param req 本次页面或接口请求
+     * @param id 网盘记录的主键
+     * @return 所选网盘文件的附件响应或权限错误
+     */
+    @GetMapping("/admin/blog/drivefile/{id}/download/")
+    ResponseEntity<?> download(HttpServletRequest req, @PathVariable long id) {
+        if (!access.user(req).view("drivefile")) {
+            return forbidden();
+        }
+        var file = db.optional("select * from blog_drivefile where id=?", id);
+        return file == null ? pages.missing(req) : reader.download(req, file);
+    }
+
+    /**
+     * 维护允许操作的账号口令。
+     *
+     * @param req 本次页面或接口请求
+     * @param id 目标后台账号的主键
+     * @return 账号口令修改表单、校验错误或完成后的跳转
+     */
+    @RequestMapping(
+            path = "/admin/auth/user/{id}/password/",
+            method = {RequestMethod.GET, RequestMethod.POST})
+    ResponseEntity<String> userPassword(HttpServletRequest req, @PathVariable long id) {
+        if (lookup("auth", "user") == null) {
+            return pages.missing(req);
+        }
+        var editor = access.user(req);
+        if (!editor.can("change_user")) {
+            return forbidden();
+        }
+        if (editor.id() == id) {
+            return redirect("/admin/password_change/");
+        }
+        var user =
+                db.optional("select username,is_staff,is_superuser from auth_user where id=?", id);
+        if (user == null) {
+            return pages.missing(req);
+        }
+        if (!AdminRoles.canReadUser(editor, user)) {
+            return forbidden();
+        }
+        var errors = map();
+        if (req.getMethod().equals("POST")) {
+            var first = string(req.getParameter("password1"));
+            if (!first.equals(string(req.getParameter("password2")))) {
+                errors.put("password2", "两次输入的密码不一致。");
+            } else if (first.length() > 128
+                    || !strongPassword(first, string(user.get("username")))) {
+                errors.put("password1", "请输入合适的密码。");
+            } else {
+                var digest = SessionGate.encodePassword(first);
+                try {
+                    db.transaction(
+                            () -> {
+                                AdminRoles.requireUserWrite(db, editor, id);
+                                db.update("auth_user", id, map("password", digest));
+                                LoginGuard.clearFailures(db, string(user.get("username")));
+                                return null;
+                            });
+                    flash(req, "success", "密码已重置，账号的现有登录会话已失效。");
+                    return redirect("/admin/auth/user/" + id + "/change/");
+                } catch (IllegalArgumentException ex) {
+                    errors.put("password1", ex.getMessage());
+                }
+            }
+        }
+        return studio.view(
+                req,
+                "form",
+                form(
+                        "修改密码",
+                        "user_form",
+                        List.of(
+                                section(
+                                        "",
+                                        List.of(
+                                                Studio.field(
+                                                        "password1",
+                                                        "密码",
+                                                        "password",
+                                                        "",
+                                                        true,
+                                                        128),
+                                                Studio.field(
+                                                        "password2",
+                                                        "密码确认",
+                                                        "password",
+                                                        "",
+                                                        true,
+                                                        128)))),
+                        errors,
+                        true,
+                        List.of(),
+                        false,
+                        "",
+                        false,
+                        false,
+                        false,
+                        0));
+    }
+
+    /**
+     * 按模型和添加状态选择录入字段。
+     *
+     * @param model 后台已登记的模型键，用于选择对应的表单字段
+     * @param adding 当前是否为新增表单
+     * @return 适用于新增或编辑场景的字段定义列表
+     */
+    private List<Field> fields(String model, boolean adding) {
+        return switch (model) {
+            case "category", "tag" -> parse("name:名称:text:50!,slug:链接标识:text:70!");
+            case "librarybook" ->
+                    parse(
+                            "title:书名:text:140!,slug:链接标识:text:100!,author:作者:text:100,"
+                                    + "reading_status:阅读状态:select!,recommendation:推荐理由:textarea:600");
+            case "project" ->
+                    parse(
+                            "name:项目名称:text:90!,description:项目简介:textarea:300,repository:GitHub"
+                                    + " 仓库（owner/repo）:text:140,demo_url:演示地址:url:200,"
+                                    + "technology:技术栈:text:120,order:排序:number!,public:公开展示:checkbox,"
+                                    + "synced:同步时间:readonly,github:Github:readonly");
+            case "link" ->
+                    parse(
+                            "name:名称:text:70!,url:网址:url:200!,description:简介:text:180,order:排序:number!");
+            case "page" ->
+                    parse(
+                            "title:页面标题:text:100!,slug:链接标识:text:80!,description:摘要:text:220,body:Markdown"
+                                    + " 正文:textarea:200000,public:公开:checkbox");
+            case "site" ->
+                    parse(
+                            "name:博客名称:text:28!,author:作者:text:50!,avatar:作者头像:select,"
+                                    + "description:站点简介:text:220!,introduction:关于我"
+                                    + " Markdown:textarea:200000!,navigation:导航链接:link-rows,"
+                                    + "social:社交链接:link-rows,footer:页脚说明:text:130");
+            case "comment" ->
+                    parse(
+                            "post:文章:readonly,parent:回复对象:readonly,name:昵称:readonly,"
+                                    + "email:邮箱:readonly,body:评论:readonly,created:提交时间:readonly,"
+                                    + "status:状态:select!");
+            case "media" ->
+                    parse(
+                            adding
+                                    ? "label:名称:text:140!,image:图片:file!,public:允许公开访问:checkbox"
+                                    : "label:名称:text:140!,image:图片:readonly,public:允许公开访问:checkbox,"
+                                            + "address:图片地址:readonly");
+            case "drivefile" ->
+                    parse(
+                            adding
+                                    ? "blob:上传文件:file!"
+                                    : "name:文件名:readonly,formatted_size:大小:readonly,"
+                                            + "created:上传时间:readonly,download_link:私有下载:readonly,"
+                                            + "share_link:分享外链:readonly,share_until:链接到期:readonly");
+            case "user" ->
+                    parse(
+                            "username:用户名:text:150!,"
+                                    + (adding
+                                            ? "password1:初始密码:password:128!,password2:密码确认:password:128!,"
+                                            : "password:密码:readonly,is_superuser:超级管理员:checkbox,")
+                                    + "first_name:名字:text:150,last_name:姓氏:text:150,"
+                                    + "email:电子邮件地址:email:254,is_active:允许登录:checkbox,"
+                                    + "is_staff:允许访问后台:checkbox,groups:角色:select,user_permissions:单独权限:select");
+            case "group" ->
+                    parse(
+                            "name:名称:text:150!,"
+                                    + (adding ? "role_template:权限模板:select," : "")
+                                    + "permissions:模型权限:select");
+            default -> List.of();
+        };
+    }
+
+    /**
+     * 将后台字段配置转换为表单定义。
+     *
+     * @param definitions 包含字段名、显示名、类型和约束的简写定义
+     * @return 按原顺序生成的字段定义列表
+     */
+    private List<Field> parse(String definitions) {
+        var result = new ArrayList<Field>();
+        for (var raw : definitions.split(",")) {
+            var parts = raw.replace("!", "").split(":");
+            result.add(
+                    new Field(
+                            parts[0],
+                            parts[1],
+                            parts[2],
+                            raw.endsWith("!"),
+                            parts.length < 4 ? 0 : Integer.parseInt(parts[3])));
+        }
+        return result;
+    }
+
+    /**
+     * 按模型提供新记录初始值。
+     *
+     * @param model 后台登记的模型定义
+     * @return 新建表单需要的字段默认值
+     */
+    private Map<String, Object> newRow(Model model) {
+        return switch (model.key()) {
+            case "librarybook" -> map("reading_status", "planned");
+            case "page", "project" -> map("public", true, "order", 0);
+            case "link" -> map("order", 0);
+            case "user" -> map("is_active", true);
+            default -> map();
+        };
+    }
+
+    /**
+     * 把业务值转换为可渲染的后台录入控件。
+     *
+     * @param def 当前字段的元数据
+     * @param values 原记录或提交后需回填的字段值
+     * @param model 后台登记的模型定义
+     * @param req 本次页面或接口请求
+     * @param id 当前记录主键，新增时为空
+     * @return 带当前值和可选项的控件描述
+     */
+    private Map<String, Object> widget(
+            Field def, Map<String, Object> values, Model model, HttpServletRequest req, Long id) {
+        Object value = values.get(def.name());
+        var doc =
+                Studio.field(
+                        def.name(),
+                        def.label(),
+                        def.type(),
+                        def.type().equals("checkbox")
+                                ? flag(value)
+                                : def.type().equals("password") ? "" : value,
+                        def.required(),
+                        def.length());
+        if (def.type().equals("textarea")) {
+            doc.put("rows", Set.of("body", "introduction").contains(def.name()) ? 10 : 4);
+        }
+        if (def.type().equals("link-rows")) {
+            doc.put("links", db.jsonList(value).stream().filter(Objects::nonNull).toList());
+            doc.put("help", "每组最多 15 条。地址可填写站内路径或 HTTP / HTTPS 链接。");
+        }
+        if (def.type().equals("file") && def.name().equals("image")) {
+            doc.put("accept", "image/*");
+        }
+        if (def.type().equals("select")) {
+            List<?> choices =
+                    switch (def.name()) {
+                        case "avatar" ->
+                                Studio.choices(
+                                        db.rows(
+                                                "select id,label from blog_media order by"
+                                                        + " label,id"),
+                                        "label",
+                                        true);
+                        case "reading_status" ->
+                                List.of(
+                                        List.of("planned", "待读"),
+                                        List.of("reading", "在读"),
+                                        List.of("finished", "已读"));
+                        case "status" ->
+                                List.of(
+                                        List.of("pending", "待审核"),
+                                        List.of("approved", "已通过"),
+                                        List.of("rejected", "已拒绝"));
+                        case "groups" ->
+                                Studio.choices(
+                                        db.rows("select id,name from auth_group order by name"),
+                                        "name",
+                                        false);
+                        case "role_template" -> AdminRoles.options();
+                        default -> AdminRoles.permissionOptions(db);
+                    };
+            if (def.name().equals("role_template")) {
+                doc.put("help", "模板会添加预设的模型权限，也可以在下方补充权限。");
+            }
+            var relation = relations(def.name());
+            if (relation != null) {
+                value = values.get(def.name());
+                if (!(value instanceof List<?>)) {
+                    value =
+                            id == null
+                                    ? List.of()
+                                    : db
+                                            .rows(
+                                                    "select "
+                                                            + relation[2]
+                                                            + " from "
+                                                            + relation[0]
+                                                            + " where "
+                                                            + relation[1]
+                                                            + "=?",
+                                                    id)
+                                            .stream()
+                                            .map(r -> string(r.get(relation[2])))
+                                            .toList();
+                }
+            }
+            doc.putAll(
+                    map(
+                            "value",
+                            def.name().equals("avatar") ? values.get("avatar_id") : value,
+                            "options",
+                            choices,
+                            "multi",
+                            relation != null));
+        }
+        if (def.type().equals("readonly")) {
+            value =
+                    switch (def.name()) {
+                        case "password" ->
+                                "<a href=\"" + model.root() + id + "/password/\">更改密码</a>";
+                        case "address", "image" ->
+                                "<a href=\""
+                                        + Pages.escape(
+                                                BlogContent.media(values).get("get_absolute_url"))
+                                        + "\">"
+                                        + Pages.escape(values.get("get_absolute_url"))
+                                        + "</a>";
+                        case "download_link" ->
+                                "<a href=\"" + model.root() + id + "/download/\">下载</a>";
+                        case "share_link" -> display.shareLink(values, req);
+                        case "formatted_size" -> display.formatSize(number(values.get("size")));
+                        case "created", "share_until", "synced" -> display.formatTime(value);
+                        case "post" -> {
+                            var row =
+                                    db.optional(
+                                            "select title from blog_post where id=?",
+                                            values.get("post_id"));
+                            yield Pages.escape(row == null ? "-" : row.get("title"));
+                        }
+                        case "parent" -> Pages.escape(values.get("parent_id"));
+                        default -> Pages.escape(value);
+                    };
+            doc.put("value", value);
+        }
+        return doc;
+    }
+
+    /**
+     * 校验通用模型表单及其业务约束。
+     *
+     * @param req 本次页面或接口请求
+     * @param model 后台登记的模型定义
+     * @param fields 当前操作允许编辑的字段定义
+     * @param id 当前记录主键，新增时为空
+     * @param errors 按字段名收集错误信息的可变映射
+     * @return 经转换且允许写入的字段映射，调用方还需检查校验错误
+     */
+    private Map<String, Object> validate(
+            HttpServletRequest req,
+            Model model,
+            List<Field> fields,
+            Long id,
+            Map<String, Object> errors) {
+        var changes = map();
+        for (var f : fields) {
+            if (Set.of("file", "readonly").contains(f.type())) {
+                continue;
+            }
+            var key = f.name();
+            var raw = param(req, key);
+            var relation = relations(key);
+            if (relation != null) {
+                var values = req.getParameterValues(key);
+                var requested = values == null ? List.<String>of() : List.of(values);
+                if (!relationIds(key).containsAll(requested)) {
+                    errors.put(key, "请选择有效的角色或模型权限。");
+                }
+                changes.put(key, List.copyOf(new LinkedHashSet<>(requested)));
+                continue;
+            }
+            if (f.type().equals("link-rows")) {
+                var links = submittedLinks(req, key, errors);
+                if (links != null) {
+                    changes.put(key, links);
+                }
+                continue;
+            }
+            Object value = raw;
+            if (f.required() && raw.isEmpty()) {
+                errors.put(key, "这个字段是必填项。");
+            } else if (f.length() > 0 && raw.codePointCount(0, raw.length()) > f.length()) {
+                errors.put(key, "请确认该值最多包含 " + f.length() + " 个字符。");
+            }
+            switch (f.type()) {
+                case "checkbox" -> value = req.getParameter(key) != null;
+                case "number" -> {
+                    int n = integer(raw, -1);
+                    value = n;
+                    if (n < 0) {
+                        errors.put(key, "确保该值大于或等于 0。");
+                    }
+                }
+                case "url" -> {
+                    if (!raw.isEmpty() && !url(raw)) {
+                        errors.put(key, "输入一个有效的 URL。");
+                    }
+                }
+                case "email" -> {
+                    if (!raw.isEmpty() && !raw.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+                        errors.put(key, "输入一个有效的电子邮件地址。");
+                    }
+                }
+            }
+            if (key.equals("slug") && !raw.isBlank() && !raw.matches("(?U)[\\w-]+")) {
+                errors.put(key, "只能包含字母、数字、下划线或连字符。");
+            }
+            if (key.equals("repository") && !raw.isBlank() && !Projects.validRepository(raw)) {
+                errors.put(key, "请输入 owner/repo。");
+            }
+            if (key.equals("avatar")) {
+                value = null;
+                if (!raw.isBlank()) {
+                    int pk = integer(raw, -1);
+                    if (db.optional("select id from blog_media where id=?", pk) == null) {
+                        errors.put(key, "请选择一个有效的选项。");
+                    } else {
+                        value = pk;
+                    }
+                }
+                key = "avatar_id";
+            }
+            if (key.equals("status") && !Set.of("pending", "approved", "rejected").contains(raw)
+                    || key.equals("reading_status") && !BlogContent.BOOK_STATES.containsKey(raw)) {
+                errors.put(key, "请选择一个有效的选项。");
+            }
+            if ((key.equals("slug")
+                            || key.equals("username")
+                            || key.equals("name")
+                                    && Set.of("group", "category", "tag").contains(model.key()))
+                    && db.optional(
+                                    "select id from "
+                                            + model.table()
+                                            + " where "
+                                            + key
+                                            + "=? and id<>?",
+                                    raw,
+                                    id == null ? 0 : id)
+                            != null) {
+                errors.put(key, "具有该值的记录已存在。");
+            }
+            changes.put(key, value);
+        }
+        if (model.key().equals("user") && id == null) {
+            var pass = string(req.getParameter("password1"));
+            if (!pass.equals(string(req.getParameter("password2")))) {
+                errors.put("password2", "两次输入的密码不一致。");
+            } else if (!strongPassword(pass, string(changes.get("username")))) {
+                errors.put("password1", "请输入合适的密码。");
+            }
+        }
+        var template = string(changes.get("role_template"));
+        if (!template.isEmpty()) {
+            try {
+                var combined = new LinkedHashSet<>(AdminRoles.templatePermissions(db, template));
+                if (changes.get("permissions") instanceof List<?> selected) {
+                    selected.forEach(value -> combined.add(string(value)));
+                }
+                changes.put("permissions", List.copyOf(combined));
+            } catch (IllegalArgumentException ex) {
+                errors.put("role_template", ex.getMessage());
+            }
+        }
+        return changes;
+    }
+
+    /**
+     * 接收可排序的站点链接行，同时保留旧后台表单提交的 JSON 兼容性。
+     *
+     * @param req 包含标签和地址列的表单请求
+     * @param key 导航或社交链接的字段名
+     * @param errors 表单错误收集器
+     * @return 用现有结构保存的链接数组，字段未提交时为 null
+     */
+    private String submittedLinks(HttpServletRequest req, String key, Map<String, Object> errors) {
+        var labels = req.getParameterValues(key + "_label");
+        var urls = req.getParameterValues(key + "_url");
+        String value;
+        if (req.getParameter(key + "_rows") == null && labels == null && urls == null) {
+            value = req.getParameter(key);
+            if (value == null) {
+                return null;
+            }
+            if (value.isBlank()) {
+                value = "[]";
+            }
+        } else {
+            var links = new ArrayList<Map<String, Object>>();
+            int labelCount = labels == null ? 0 : labels.length;
+            int urlCount = urls == null ? 0 : urls.length;
+            if (labelCount != urlCount || labelCount > 15) {
+                errors.put(key, "请为每条链接填写对应的标签和地址，每组最多 15 条。");
+            }
+            for (int i = 0; i < Math.min(15, Math.min(labelCount, urlCount)); i++) {
+                String label = labels[i].strip();
+                String address = urls[i].strip();
+                if (!label.isEmpty() || !address.isEmpty()) {
+                    links.add(map("label", label, "url", address));
+                }
+            }
+            value = db.json(links);
+        }
+        if (!validLinks(value)) {
+            errors.put(key, "每条链接需要 1–30 字的标签和最长 250 字的站内路径或 HTTP 地址。");
+        }
+        return value;
+    }
+
+    /**
+     * 校验站点导航及社交入口的历史 JSON 配置。
+     *
+     * @param value 站点导航或社交链接的 JSON 文本
+     * @return 是否为符合数量和链接格式要求的导航数组
+     */
+    private boolean validLinks(String value) {
+        if (!value.strip().startsWith("[")) {
+            return false;
+        }
+        List<Map<String, Object>> links = db.jsonList(value);
+        if (links.isEmpty()) {
+            return value.strip().replaceAll("\\s+", "").equals("[]");
+        }
+        if (links.size() > 15) {
+            return false;
+        }
+        for (var row : links) {
+            if (row == null
+                    || !(row.get("label") instanceof String label)
+                    || !(row.get("url") instanceof String address)
+                    || label.isBlank()
+                    || label.strip().codePointCount(0, label.strip().length()) > 30
+                    || address.length() > 250
+                    || !siteLink(address)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 允许本域路径与显式使用 HTTP 或 HTTPS 的绝对链接。
+     *
+     * @param address 管理员录入的地址
+     * @return 可安全作为站点链接时返回真
+     */
+    private boolean siteLink(String address) {
+        try {
+            URI uri = URI.create(address);
+            return address.startsWith("/")
+                    ? !address.startsWith("//") && uri.getRawAuthority() == null
+                    : uri.getUserInfo() == null && url(address);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    /**
+     * 校验可公开使用的 HTTP 地址。
+     *
+     * @param text 待写入的 URL 文本
+     * @return 地址是否含有效的 HTTP 或 HTTPS 协议及主机
+     */
+    private boolean url(String text) {
+        try {
+            var url = URI.create(text);
+            return Set.of("http", "https").contains(url.getScheme()) && url.getHost() != null;
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            return false;
+        }
+    }
+
+    /**
+     * 保存模型字段、关系和适用的附件文件。
+     *
+     * @param req 本次页面或接口请求
+     * @param model 后台登记的模型定义
+     * @param id 当前记录主键，新增时为空
+     * @param data 通过校验的模型字段
+     * @param blob 新增网盘记录时上传的文件
+     * @param image 新增媒体记录时上传的图片
+     * @param existing 修改前的数据库记录，新增时可为空
+     * @return 创建或更新后的记录主键
+     */
+    private long save(
+            HttpServletRequest req,
+            Model model,
+            Long id,
+            Map<String, Object> data,
+            MultipartFile blob,
+            MultipartFile image,
+            Map<String, Object> existing) {
+        if (model.key().equals("drivefile")) {
+            return id == null ? assets.addDrive(blob) : id;
+        }
+        if (model.key().equals("media") && id == null) {
+            return number(
+                    assets.addImage(image, string(data.get("label")), flag(data.get("public")))
+                            .get("id"));
+        }
+        String password =
+                model.key().equals("user") && id == null
+                        ? SessionGate.encodePassword(string(data.get("password1")))
+                        : null;
+        return db.transaction(
+                () -> {
+                    var values = new LinkedHashMap<>(data);
+                    values.remove("role_template");
+                    Map<String, Object> relationships = map();
+                    for (var key : List.of("groups", "permissions", "user_permissions")) {
+                        if (values.containsKey(key)) {
+                            relationships.put(key, values.remove(key));
+                        }
+                    }
+                    switch (model.key()) {
+                        case "site" -> {
+                            if (id == null) {
+                                values.put("id", 1);
+                                values.putIfAbsent("navigation", "[]");
+                                values.putIfAbsent("social", "[]");
+                            }
+                        }
+                        case "page" -> values.put("updated", Instant.now());
+                        case "project" -> {
+                            if (id == null
+                                    || !Objects.equals(
+                                            values.get("repository"), existing.get("repository"))) {
+                                values.putAll(map("github", "{}", "synced", null));
+                            }
+                        }
+                        case "user" -> {
+                            if (id == null) {
+                                values.remove("password1");
+                                values.remove("password2");
+                                values.put("password", password);
+                                values.put("is_superuser", false);
+                                values.putIfAbsent("is_staff", false);
+                                values.put("date_joined", Instant.now());
+                                values.put("last_login", null);
+                            } else {
+                                AdminRoles.requireUserWrite(db, access.user(req), id);
+                            }
+                        }
+                    }
+                    long pk = id == null ? db.insert(model.table(), values) : id;
+                    if (id != null && !values.isEmpty()) {
+                        db.update(model.table(), id, values);
+                        if (model.key().equals("user") && values.containsKey("is_active")
+                                && !flag(values.get("is_active"))) {
+                            // 停用时立即撤销设备，重新启用也需重新登录。
+                            access.revokeAll(id);
+                        }
+                    }
+                    for (var entry : relationships.entrySet()) {
+                        relate(entry.getKey(), pk, entry.getValue());
+                    }
+                    return pk;
+                });
+    }
+
+    /**
+     * 根据字段名定位已登记的授权关系表。
+     *
+     * @param name 可能代表多选关联的表单字段名
+     * @return 对应的关系表和字段映射，普通字段返回 {@code null}
+     */
+    private String[] relations(String name) {
+        return switch (name) {
+            case "groups" -> new String[] {"auth_user_groups", "user_id", "group_id"};
+            case "permissions" ->
+                    new String[] {"auth_group_permissions", "group_id", "permission_id"};
+            case "user_permissions" ->
+                    new String[] {"auth_user_user_permissions", "user_id", "permission_id"};
+            default -> null;
+        };
+    }
+
+    /**
+     * 返回当前表单可委派的角色或模型权限编号。
+     *
+     * @param name 关联字段名
+     * @return 当前数据库中可用的编号
+     */
+    private Set<String> relationIds(String name) {
+        var ids = new HashSet<String>();
+        if (name.equals("groups")) {
+            db.rows("select id from auth_group").forEach(row -> ids.add(string(row.get("id"))));
+        } else {
+            AdminRoles.permissionOptions(db).forEach(choice -> ids.add(choice.getFirst()));
+        }
+        return ids;
+    }
+
+    /**
+     * 替换目标模型的关联并保留有效记录。
+     *
+     * @param name 关联字段名
+     * @param id 需要重建关系的记录主键
+     * @param requested 表单提交的关联对象主键集合
+     */
+    private void relate(String name, long id, Object requested) {
+        var target = relations(name);
+        var retained = new LinkedHashSet<String>();
+        if (!name.equals("groups")) {
+            var editable = relationIds(name);
+            db
+                    .rows(
+                            "select " + target[2] + " from " + target[0] + " where " + target[1]
+                                    + "=?",
+                            id)
+                    .stream()
+                    .map(row -> string(row.get(target[2])))
+                    .filter(permission -> !editable.contains(permission))
+                    .forEach(retained::add);
+        }
+        db.execute("delete from " + target[0] + " where " + target[1] + "=?", id);
+        if (requested instanceof List<?> values) {
+            values.forEach(value -> retained.add(string(value)));
+            for (var value : retained) {
+                long pk = number(value);
+                if (db.optional(
+                                "select id from "
+                                        + (name.equals("groups") ? "auth_group" : "auth_permission")
+                                        + " where id=?",
+                                pk)
+                        != null) {
+                    db.execute(
+                            "insert into "
+                                    + target[0]
+                                    + "("
+                                    + target[1]
+                                    + ","
+                                    + target[2]
+                                    + ") values(?,?)",
+                            id,
+                            pk);
+                }
+            }
+        }
+    }
+}

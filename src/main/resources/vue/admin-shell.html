@@ -1,0 +1,28 @@
+<!-- 统一后台页面结构。全屏写作、弹窗和登录共用纸色外壳，功能页保留各自的标题及表单。 -->
+<a href="#content-start" class="skip-to-content-link">跳到主要内容</a>
+<div id="container" :data-view="view">
+  <studio-header v-if="!popup"></studio-header>
+  <main id="content-start" tabindex="-1">
+    <nav v-if="breadcrumbs && !popup" class="breadcrumbs" aria-label="面包屑">
+      <a href="/admin/">工作台</a>
+      <template v-if="crumb_model">
+        <nav-icon name="ChevronRight" :size="14"/>
+        <a v-if="request.path.startsWith('/admin/auth/')" href="/admin/auth/">用户与角色</a>
+        <a v-else href="/admin/blog/">内容管理</a>
+        <template v-if="crumb_url">
+          <nav-icon name="ChevronRight" :size="14"/>
+          <a :href="crumb_url">{{ crumb_model }}</a>
+        </template>
+      </template>
+      <nav-icon v-if="title" name="ChevronRight" :size="14"/>
+      <span v-if="title" aria-current="page">{{ crumb_item || title }}</span>
+    </nav>
+    <ul v-if="messages.length" class="messagelist" role="status">
+      <li v-for="message in messages" :class="message.type">{{ message.text }}</li>
+    </ul>
+    <div id="content">
+      <h1 v-if="display_title && title">{{ title }}</h1>
+      <active-page></active-page>
+    </div>
+  </main>
+</div>

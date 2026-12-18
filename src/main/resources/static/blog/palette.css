@@ -1,0 +1,120 @@
+/* 公共页面及后台共用的主题语义色，包括浅色和深色。 */
+:root {
+  color-scheme: light;
+  --ink: #1c302d;
+  --muted: #586862;
+  --accent: #274b45;
+  --bg: #f8f7f0;
+  --nav: var(--bg);
+  --surface: #fffef8;
+  --subtle: #e9ede6;
+  --fine: #d5d9cf;
+  --rim: var(--fine);
+  --line-strong: #82978b;
+  --btn: #274b45;
+  --btn-text: #fffef8;
+  --navy: #152d2a;
+  --signal: #b6d4c4;
+  --seal: #a34032;
+  --shadow: none;
+  --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --serif: "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", SimSun, Georgia, serif;
+  --display: var(--serif);
+  --mono: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace;
+  --canvas: var(--bg);
+  --brand: var(--btn);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e2ebe3;
+  --muted: #b0bfb8;
+  --accent: #afd6c5;
+  --bg: #152321;
+  --surface: #1c302c;
+  --subtle: #273c36;
+  --fine: #374f48;
+  --line-strong: #638075;
+  --btn: #b0d6c5;
+  --btn-text: #132722;
+  --seal: #f19a84;
+}
+
+/* 首页和后台共享同一套山水、字标、印章与明暗主题规则。 */
+@font-face {
+  font-family: "Yunqi Latin";
+  src: url("yunqi/cormorant.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Yunqi Seal";
+  src: url("yunqi/ma-shan.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --page-width: min(1160px, 86%);
+  --header-width: min(1200px, 89%);
+  --landscape: url("yunqi/lake.webp");
+  --offline-landscape: url("/static/blog/yunqi/lake-960.webp");
+  --bamboo: url("yunqi/bamboo.webp");
+  --ink-wash: linear-gradient(100deg, #e7ebe2, #f3f2e8);
+  --paper-filter: none;
+  --landscape-filter: none;
+  --wash-mask: none;
+}
+@media (max-width: 1600px) and (max-resolution: 1dppx), (max-width: 800px) and (max-resolution: 2dppx), (max-width: 530px) {
+  :root { --landscape: url("yunqi/lake-1600.webp"); }
+}
+@media (max-width: 960px) and (max-resolution: 1dppx), (max-width: 480px) and (max-resolution: 2dppx) {
+  :root { --landscape: url("yunqi/lake-960.webp"); }
+}
+:root[data-theme="dark"] {
+  --paper-filter: invert(1) grayscale(.65) sepia(.18) hue-rotate(105deg) brightness(.94);
+  /* 暮色压低天际，保留山石和松枝的深浅关系。 */
+  --landscape-filter: grayscale(.35) sepia(.32) hue-rotate(103deg) brightness(.43);
+  --wash-mask: linear-gradient(transparent, #0006 36%, #000a 78%, transparent 99%);
+  --ink-wash: linear-gradient(100deg, #223b34, #263731);
+}
+
+.wordmark { display: inline-flex; align-items: center; width: fit-content; line-height: 1.2; gap: 12px; min-width: 0; }
+.wordmark .site-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.wordmark .brand { height: 36px; width: 36px; border-radius: 50%; }
+.site-name { max-width: 14em; font: 670 21px/1.4 var(--serif); overflow-wrap: anywhere; }
+.ink-signature { font: 660 38px/.95 "Yunqi Latin", Georgia, serif; letter-spacing: -1px; padding-bottom: 4px; }
+.ink-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 19px;
+  height: 33px;
+  writing-mode: vertical-rl;
+  font: 400 14px/1 "Yunqi Seal", var(--serif);
+  white-space: nowrap;
+  border: 1px solid;
+  border-radius: 3px;
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+  color: var(--seal);
+}
+.wordmark > .ink-seal { background: none; }
+:root[data-theme="dark"] .theme-tool svg:first-child,
+:root:not([data-theme="dark"]) .theme-tool svg:last-of-type { display: none; }
+
+.wordmark .brand { flex: none; overflow: hidden; }
+.wordmark .brand img { display: block; width: 100%; height: 100%; object-fit: cover; }
+:where(.site-header, .studio-header) :where(a,button,summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 1080px) {
+  :root { --page-width: 90%; }
+}
+@media (max-width: 720px) {
+  :root { --page-width: calc(100% - 40px); --header-width: var(--page-width); }
+  .ink-signature { font-size: 30px; }
+  .ink-seal { width: 16px; height: 27px; font-size: 12px; }
+  .wordmark .brand { width: 28px; height: 28px; }
+  .wordmark .site-name { font-size: 17px; }
+}

@@ -1,0 +1,315 @@
+/* B 版使用「云起」原画时，页头、诗句、搜索和快捷站点共享一幅横卷。
+   用当前图片而非偏好判断，避免切换或还原布局时按钮失去对比度。 */
+.portal.layout-B:has(.ink-stage) .site-header {
+  color: var(--ink);
+  border: 0;
+  --accent: var(--btn);
+}
+.portal.layout-B:not(:has(.ink-stage)) .ink-seal,
+.layout-C .ink-seal { color: inherit; }
+.layout-B:not(:has(.ink-stage)) .site-header #navigation a:hover { color: inherit; text-decoration: underline; }
+.portal.layout-B:has(.ink-stage) .site-header.is-scrolled { backdrop-filter: none; }
+.layout-C .site-header #navigation a[aria-current] { text-decoration: underline; text-underline-offset: .45em; }
+.portal .ink-stage {
+  --height: clamp(395px, 32vw, 545px);
+  --accent: var(--btn);
+  min-height: var(--height);
+  padding: calc(var(--height) * .27) 0 96px;
+  align-items: start;
+  background: var(--canvas);
+  color: var(--ink);
+}
+.ink-stage .portal-wall {
+  object-fit: fill;
+  object-position: center bottom;
+  filter: var(--landscape-filter);
+  mask-image: var(--wash-mask);
+  animation: none;
+}
+.ink-stage::after { content: none; }
+.ink-stage .portal-center { width: min(46%, 720px); }
+.ink-poem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 400 clamp(31px,2.7vw,46px)/1.35 "Yunqi Seal", var(--serif);
+  letter-spacing: .13em;
+  gap: 24px;
+  margin-bottom: clamp(20px,1.9vw,36px);
+}
+.ink-poem .ink-seal {
+  background: var(--seal);
+  outline-color: var(--seal);
+  border: 0;
+  color: var(--canvas);
+  font-size: 13px;
+  letter-spacing: 1px;
+  margin-left: -10px;
+  transform: rotate(2deg);
+}
+.ink-stage .portal-time { margin: -20px 0 20px; text-shadow: none; }
+.ink-stage .portal-time time { font: 600 52px/1 "Yunqi Latin", Georgia, serif; font-variant-numeric: lining-nums tabular-nums; color: inherit; letter-spacing: 0; }
+.ink-stage .portal-time div { margin-top: 6px; font-size: 14px; }
+.ink-stage .portal-search {
+  color-scheme: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  height: 56px;
+  padding: 0;
+  gap: 18px;
+  box-shadow: none;
+}
+.ink-stage .portal-search:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ink-stage .portal-search select {
+  margin-left: 16px;
+  flex: none;
+  max-width: 108px;
+  padding: 0 12px 0 0;
+  height: 24px;
+  font-size: 16px;
+  font-weight: 550;
+  border-right: 1px solid var(--fine);
+}
+.ink-stage .portal-search option { background: var(--surface); color: var(--ink); }
+.ink-stage .portal-search input::placeholder { color: var(--muted); }
+.ink-stage .portal-search .site-option { font-size: 14px; font-weight: 500; padding: 8px 0; margin: 0; border: none; color: var(--accent); }
+.ink-stage .portal-search .site-option:hover { text-decoration: underline; }
+.ink-stage .submit { flex: none; width: 68px; background: var(--btn); color: var(--btn-text); border-radius: 0 3px 3px 0; }
+.ink-stage .submit:hover { filter: brightness(1.12); }
+.ink-stage .portal-more { background: var(--surface); border-color: var(--line-strong); }
+.ink-stage .portal-dock { width: 96%; margin-top: clamp(24px,2.2vw,32px); }
+.ink-stage .portal-apps {
+  display: flex;
+  align-items: start;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 4px;
+}
+.ink-stage .portal-apps:has(> :only-child) { justify-content: center; }
+.ink-stage .portal-apps > * { min-width: 0; max-width: 14%; }
+.ink-stage .portal-apps :is(a,button) {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  color: inherit;
+  text-shadow: none;
+  line-height: 1.5;
+  gap: 8px;
+}
+.ink-stage .portal-apps .quick-app, .ink-stage .portal-apps .add-quick { width: 64px; }
+.ink-stage .portal-apps .quick-app:only-child, .ink-stage .portal-apps .add-quick:only-child { max-width: 100%; }
+.ink-stage .portal-apps i { width: 24px; height: 24px; border: 0; border-radius: 0; background: none; backdrop-filter: none; color: var(--accent); }
+.ink-stage .portal-apps i :is(img,svg) { width: 23px; height: 23px; }
+.ink-stage .portal-apps em { right: -6px; bottom: -1px; outline: 2px solid var(--canvas); }
+.ink-stage .portal-apps :is(button,a):hover { color: var(--seal); }
+.ink-stage .portal-apps :is(button,a):hover i { color: inherit; transform: translateY(-2px); }
+.ink-stage .stage-footer { justify-content: end; color: var(--ink); }
+.ink-stage .stage-control button { background: var(--surface); border-color: var(--fine); }
+.ink-stage .stage-control button:hover { background: var(--subtle); }
+.portal.focused .ink-stage { align-items: center; padding: 88px 0; }
+.portal.focused .ink-stage .portal-wall {
+  height: min(100%, max(240px,32vw));
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: .8;
+}
+.ink-stage:has(.dock-tabs) .portal-dock { margin-top: 16px; }
+.ink-stage .dock-tabs { margin-bottom: 10px; }
+
+/* 文章索引和阅读卡保留管理端设置的显隐、先后顺序。 */
+.portal-content, .owner-tools { width: var(--page-width); }
+.portal .portal-content { padding: 16px 0 8px; gap: 44px clamp(36px,5.28vw,72px); }
+.portal-heading { padding-bottom: 16px; border-color: var(--line-strong); gap: 8px; }
+.portal-heading h2 { font: 670 24px/1.35 var(--serif); letter-spacing: 2px; }
+.portal-heading :is(a,button) { font-size: 14px; gap: 8px; }
+.portal-heading :is(a,button):hover, .resume-links a:hover, .portal-row:hover strong { color: var(--seal); }
+.portal-row { gap: 24px; min-height: 64px; padding: 12px 0; }
+.portal-row time { font: 620 17px "Yunqi Latin", Georgia, serif; font-variant-numeric: lining-nums tabular-nums; letter-spacing: .5px; min-width: 52px; }
+.portal-row strong { flex: 1; min-width: 0; font: 610 18px/1.58 var(--serif); }
+.portal-row small { color: var(--muted); font-size: 14px; max-width: 28%; }
+.portal-row span { min-width: 0; }
+.portal-content .resume-card {
+  position: relative;
+  isolation: isolate;
+  background: var(--ink-wash);
+  margin-top: 20px;
+  padding: 24px 24px 20px;
+  overflow: hidden;
+  color: var(--ink);
+}
+.resume-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bamboo) right center / auto 100% no-repeat;
+  mask-image: linear-gradient(90deg, transparent 33%, #000 98%);
+  opacity: .56;
+  filter: var(--paper-filter);
+}
+.resume-card div { min-width: 0; }
+.resume-card small { color: var(--muted); gap: 8px; }
+.portal-content .resume-card h3 { font: 650 20px/1.6 var(--serif); margin: 14px 0 20px; max-width: 82%; }
+.resume-card:hover h3 { color: var(--accent); text-decoration: underline; }
+.resume-card .resume-progress, .resume-links, .resume-links a { display: flex; gap: 10px; align-items: center; color: var(--accent); }
+.resume-progress progress { display: inline-block; width: 52%; height: 3px; margin: 0; }
+.resume-links { flex-wrap: wrap; justify-content: space-between; margin-top: 24px; }
+.resume-links a { gap: 8px; }
+.portal-dialog { border-radius: 6px; border-color: var(--line-strong); }
+.portal-dialog::backdrop { background: #12201e80; backdrop-filter: blur(3px); }
+.dialog-title { border-bottom: 1px solid var(--fine); padding-bottom: 12px; }
+.dialog-title h2 { font-family: var(--serif); letter-spacing: .06em; }
+.tool-list > :is(button,a) { background: var(--surface); min-height: 44px; }
+.wall-picker button { min-width: 0; }
+.wall-picker img[src$="/yunqi/lake.webp"] { object-fit: fill; }
+.portal-dialog .manage-row { flex-wrap: wrap; }
+.portal-dialog button:focus-visible { outline-offset: 2px; }
+.portal-dialog.account-dialog { width: min(416px,92vw); padding: 28px 30px 24px; }
+.account-dialog::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  right: 0;
+  top: 0;
+  width: 48%;
+  height: 110px;
+  background: var(--bamboo) right top / auto 100% no-repeat;
+  mask-image: linear-gradient(115deg, transparent 36%, #000);
+  opacity: .34;
+  filter: var(--paper-filter);
+}
+.account-dialog .dialog-title { position: relative; margin-bottom: 12px; }
+.account-dialog h2 { font-size: 27px; }
+.account-form { display: grid; gap: 18px; margin-top: 22px; }
+.account-form :is(label,.account-field) { display: grid; gap: 7px; font-size: 14px; }
+.account-form input { min-height: 44px; }
+.password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  border: 1px solid var(--p-line,var(--fine));
+  border-radius: 5px;
+  background: color-mix(in srgb,var(--p-fg,var(--ink)) 5%,transparent);
+}
+.account-form .password-field input {
+  border: 0;
+  border-radius: 4px 0 0 4px;
+  background: transparent;
+}
+.password-field:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.password-field input:focus-visible { outline: none; }
+.portal-dialog .password-field button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0 4px 4px 0;
+  color: var(--accent);
+}
+.portal-dialog .password-field button:hover { background: var(--subtle); color: var(--accent); }
+.portal-dialog .password-field button:focus-visible { outline-offset: -3px; }
+.account-form button, .account-form a { text-align: center; min-height: 44px; font-size: 15px; }
+.account-form button svg { vertical-align: middle; }
+.account-switch, .account-info, .nav-storage { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.account-switch { justify-content: space-between; margin-top: 16px; }
+.account-switch button, .nav-storage button { border: 0; color: var(--accent); padding-inline: 0; }
+.portal-dialog :is(.account-switch,.nav-storage) button:hover { color: var(--seal); background: transparent; text-decoration: underline; }
+.account-info { margin-top: 24px; font-size: 20px; overflow-wrap: anywhere; }
+.nav-storage { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.nav-storage button { margin-left: auto; }
+.portal-dialog .account-error, .portal .sync-warning { color: var(--seal); font-size: 14px; }
+.portal-dialog .account-error button { margin: 5px; }
+.nav-dialog .panel-form input { display: block; margin-top: 4px; }
+.nav-dialog .manage-row a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 68px; }
+.nav-dialog .manage-row button { min-height: 34px; padding: 6px 9px; }
+.nav-dialog .manage-row button:last-child { color: var(--seal); }
+.nav-dialog .manage-row button:last-child:hover { background: var(--seal); color: var(--canvas); }
+@media (max-width: 540px) {
+  .portal-dialog.account-dialog { padding: 22px; }
+  .nav-dialog .manage-row { gap: 6px; }
+  .nav-dialog .manage-row a { flex-basis: calc(100% - 36px); }
+  .nav-dialog .manage-row button { flex: 1; }
+  .nav-dialog .panel-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .nav-dialog .panel-form label { min-width: 0; }
+  .nav-dialog .panel-form input, .account-form input { font-size: 16px; }
+}
+@media (max-width: 1080px) {
+  .ink-stage .portal-center { width: 54%; }
+  .ink-stage .portal-dock { margin-top: 24px; }
+  .portal .portal-content { grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); gap: 36px; }
+  .portal-row { gap: 14px; }
+  .module-news .portal-row small { display: none; }
+  .portal-content .resume-card { padding: 20px; }
+  .portal-content .resume-card h3 { font-size: 18px; }
+  .resume-links { font-size: 14px; }
+}
+@media (max-width: 860px) {
+  .ink-stage .portal-center { width: 58%; }
+  .portal .portal-content, .layout-C:not(.focused) .portal-content { display: flex; flex-direction: column; }
+  .ink-stage .portal-search { gap: 12px; }
+  .ink-stage .submit { width: 56px; }
+}
+@media (max-width: 720px) {
+  .portal.layout-B:has(.ink-stage) .site-header { position: relative; }
+  .portal .ink-stage {
+    --painting-height: clamp(132px,38vw,210px);
+    padding: 20px 0 0;
+    min-height: auto;
+  }
+  /* 让手机上的画幅独占一行，组标签和站点数量不影响山水的位置。 */
+  .portal.focused .ink-stage .portal-wall {
+    height: var(--painting-height);
+    top: min(calc(50% + 88px), 100% - var(--painting-height) - 50px);
+    transform: none;
+  }
+  .portal.focused .ink-stage .portal-center { display: grid; justify-items: center; }
+  .portal:not(.focused) .ink-stage { grid-template-columns: minmax(0, 1fr); }
+  .portal:not(.focused) .ink-stage .portal-center { display: contents; }
+  .portal:not(.focused) .ink-stage .portal-wall {
+    position: static;
+    height: var(--painting-height);
+    order: 1;
+    margin-top: -20px;
+    margin-bottom: 20px;
+  }
+  .portal:not(.focused) .ink-stage .portal-dock { order: 2; }
+  .portal:not(.focused) .ink-stage .stage-footer { order: 3; }
+  .ink-stage .portal-center { width: 100%; }
+  .ink-poem { font-size: clamp(21px,6vw,30px); gap: 12px; letter-spacing: .06em; margin-bottom: 20px; }
+  .ink-poem .ink-seal { margin: 0; width: 14px; height: 25px; font-size: 11px; }
+  .ink-stage .portal-time { margin: 0 0 20px; font-size: 13px; }
+  .ink-stage .portal-time time { font-size: 36px; }
+  .ink-stage .portal-search { width: var(--page-width); height: 46px; }
+  .ink-stage .portal-search select { width: 78px; margin-left: 10px; font-size: 14px; padding-right: 6px; }
+  .ink-stage .portal-search input { font-size: 16px; }
+  .ink-stage .portal-search input::placeholder, .ink-stage .portal-search .site-option { font-size: 13px; }
+  .ink-stage .submit { width: 46px; }
+  .ink-stage .submit svg { width: 20px; }
+  .ink-stage .portal-dock, .ink-stage:has(.dock-tabs) .portal-dock { width: calc(100% - 28px); margin-top: 0; }
+  .ink-stage .portal-apps > * { flex: 1; max-width: 24%; }
+  .ink-stage .portal-apps :is(a,button) { gap: 6px; font-size: 12px; }
+  .ink-stage .portal-apps i, .ink-stage .portal-apps i :is(svg,img) { width: 21px; height: 21px; }
+  .ink-stage .portal-apps:has(> :nth-child(8)) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px 4px; }
+  .ink-stage .portal-apps:has(> :nth-child(8)) > * { max-width: none; width: 100%; }
+  .portal.focused .ink-stage .portal-dock { margin-top: 28px; }
+  .portal:not(.focused) .ink-stage .stage-footer { position: static; margin-top: 12px; }
+  .portal .portal-content { gap: 28px; padding-top: 32px; }
+  .portal-heading { padding-bottom: 12px; }
+  .portal-heading h2 { font-size: 21px; }
+  .portal-heading :is(a,button) { font-size: 13px; gap: 4px; }
+  .portal-row { min-height: 61px; gap: 10px; }
+  .portal-row time { font-size: 15px; min-width: 40px; }
+  .portal-row strong { font-size: 15px; }
+  .portal-row svg { width: 14px; }
+  .portal-content .resume-card h3 { max-width: 78%; }
+  .resume-links a { font-size: 14px; gap: 4px; }
+  .resume-links svg { width: 17px; }
+  .dialog-title { margin-bottom: 12px; }
+  .wall-picker { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 370px) {
+  .ink-stage .portal-search { gap: 7px; }
+  .ink-stage .portal-apps { gap: 0; }
+  .ink-stage .portal-apps :is(a,button) { font-size: 11px; }
+}

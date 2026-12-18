@@ -1,0 +1,133 @@
+/* 用户中心的纸色分栏、资料表单、设备列表和邮件恢复页。 */
+.account-sheet.wrap.inner {
+  --account-quiet: var(--muted);
+  --account-border: var(--line-strong);
+  --account-paper: var(--surface);
+  --account-risk: var(--seal, #a44230);
+  width: min(960px, var(--page-width));
+  margin-inline: auto;
+}
+
+.account-heading h1 { font-size: clamp(34px, 5vw, 55px); letter-spacing: .08em; }
+.account-heading p { margin-top: 10px; }
+.account-sections { display: flex; flex-wrap: wrap; gap: 10px 24px; padding-block: 13px; }
+.account-sections a, .account-links a { padding-block: 4px; text-decoration: underline; text-underline-offset: .28em; }
+.account-section {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2.3fr);
+  gap: 24px 36px;
+  border-top: 1px solid var(--account-border);
+  padding-block: clamp(24px, 4vw, 38px);
+  scroll-margin-top: 96px;
+}
+
+.account-section-heading h2 { font-size: clamp(23px, 3vw, 31px); margin: 0 0 5px; }
+.account-section-heading p, .account-help { color: var(--account-quiet); margin: 0; font-size: .89em; }
+.account-section-body { min-width: 0; }
+.account-form { display: grid; align-content: start; gap: 7px; max-width: 515px; }
+.account-form > label { margin-block-start: 9px; font-weight: 600; }
+.account-form > label:first-of-type { margin-block-start: 0; }
+.account-form > textarea, .account-form > input:not([type="hidden"]) { width: 100%; min-height: 44px; }
+.account-form > textarea { resize: vertical; }
+.account-form > input[type="file"] { padding: 8px; }
+.account-form > input[type="file"]::file-selector-button {
+  border: 1px solid var(--account-border);
+  background: var(--account-paper);
+  color: inherit;
+  font: inherit;
+  padding: 4px 8px;
+  margin-right: 8px;
+}
+
+.account-button {
+  justify-self: start;
+  margin-top: 9px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 7px 17px;
+  border: 1px solid var(--accent);
+  color: var(--bg);
+  background: var(--accent);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.account-button:hover { filter: brightness(.9); }
+.account-button.is-secondary { background: var(--account-paper); color: var(--accent); }
+.account-button.is-danger { background: transparent; border-color: var(--account-risk); color: var(--account-risk); }
+.account-plain-button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 8px 2px;
+  text-decoration: underline;
+  text-underline-offset: .28em;
+}
+
+.account-avatar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px 21px;
+  margin-bottom: 21px;
+}
+
+.account-avatar > img, .account-avatar-placeholder {
+  width: 74px;
+  height: 74px;
+  object-fit: cover;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid var(--account-border);
+}
+
+.account-avatar-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--ink-wash);
+  font: 600 30px/1 var(--serif);
+  color: var(--accent);
+}
+
+.account-avatar-actions { flex: 1 1 220px; min-width: 0; }
+.account-verify-form { margin-top: 13px; }
+.account-message {
+  margin-block: 16px 4px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--account-paper);
+}
+
+.account-message.is-error { border-color: var(--account-risk); }
+.account-devices { padding: 0; margin: 0; list-style: none; }
+.account-devices li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--fine);
+}
+
+.account-devices li:first-child { padding-top: 0; }
+.account-devices li p { margin: 1px 0 0; color: var(--account-quiet); font-size: .86em; }
+.account-current { margin-inline-start: 8px; color: var(--accent); font-size: .8em; }
+.account-sheet.account-recovery { max-width: 690px; }
+.account-recovery-body { padding-block: 19px 14px; }
+.account-links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 17px; }
+.subscription-settings label { display: flex; gap: 8px; align-items: center; }
+.subscription-settings input[type="checkbox"] { width: 18px; height: 18px; flex: none; }
+.account-devices a { text-decoration: underline; text-underline-offset: .25em; }
+.account-devices time { color: var(--account-quiet); font-size: .86em; }
+
+@media (max-width: 680px) {
+  .account-section { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .account-heading h1 { font-size: clamp(30px, 7vw, 40px); }
+}

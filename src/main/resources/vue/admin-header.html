@@ -1,0 +1,27 @@
+<!-- 后台导航仅渲染当前账号有权使用的入口，窄屏与前台共用折叠操作。 -->
+<header id="header" class="studio-header">
+  <div class="studio-topbar">
+    <site-wordmark :studio="true"></site-wordmark>
+    <nav v-if="has_permission" id="navigation" aria-label="后台导航">
+      <a v-for="[label, href, current] in studio_links" :key="href" :href="href" :aria-current="current ? 'page' : null">{{ label }}</a>
+    </nav>
+    <div class="studio-utilities">
+      <a href="/" aria-label="查看前台" title="查看前台"><nav-icon name="House"/><span>查看前台</span></a>
+      <button type="button" class="theme-tool" data-theme-button aria-label="切换主题"><nav-icon name="Sun"/><nav-icon name="Moon"/></button>
+      <details v-if="has_permission" class="studio-account" data-menu>
+        <summary :aria-label="'账号菜单 · ' + user.get_username" :title="user.get_username">
+          <nav-icon name="UserRound"/><span>{{ user.get_username }}</span><nav-icon name="ChevronDown" :size="15"/>
+        </summary>
+        <div class="studio-popover">
+          <a href="/account/center/">用户中心</a>
+          <a v-if="user.has_usable_password" :href="url('admin:password_change')">修改密码</a>
+          <form method="post" :action="url('admin:logout')">
+            <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+            <button type="submit">退出登录</button>
+          </form>
+        </div>
+      </details>
+      <button v-if="has_permission" type="button" class="menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="打开导航"><nav-icon name="Menu"/></button>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,34 @@
+/* 区分书目信息与关联馆藏文章的页面层次。 */
+.library-header .page-title { margin: 0; }
+.library-header .page-title p { max-width: 62ch; overflow-wrap: anywhere; }
+.library-header .reference-back { margin-block-end: 1rem; }
+.library-book-meta { margin-block-start: 1rem; }
+
+.library-section { margin-block-start: 2rem; }
+.library-section .empty { margin-block-start: 1rem; }
+.library-section .section-title h2 { font: 660 24px/1.5 var(--serif); letter-spacing: .045em; }
+.library-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: 1rem;
+  margin-block-start: 1rem;
+}
+.library-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: .4rem;
+  padding: clamp(1.1rem, 3vw, 1.75rem);
+  border: 1px solid var(--fine);
+  border-left: 4px solid var(--accent);
+  background: var(--surface);
+}
+.library-card h3 { font-size: clamp(1.1rem, 2vw, 1.4rem); line-height: 1.4; }
+.library-card h3 a::after { position: absolute; inset: 0; content: ""; }
+.library-card:focus-within { z-index: 1; outline: 2px solid var(--accent); outline-offset: 0; }
+.library-card p { color: var(--muted); overflow-wrap: anywhere; }
+.library .pagination a { padding: .55rem .75rem; border: 1px solid var(--fine); color: var(--accent); }
+
+@media (hover: hover) {
+  .library-card:hover { background: var(--bg); }
+}

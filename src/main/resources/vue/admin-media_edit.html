@@ -1,0 +1,23 @@
+<!-- 管理已登记图片。替换保留公开媒体地址，文件缺失也可修复。 -->
+<div class="media-governance-panel media-maintain">
+  <figure v-if="!item.missing">
+    <img :src="item.get_absolute_url" :alt="item.alt_text || item.label">
+    <figcaption>{{ item.label }}</figcaption>
+  </figure>
+  <p v-else><strong>{{ item.label }}</strong>的文件缺失，可上传替代图片修复原地址。</p>
+  <p>{{ item.uses || '当前无站内引用。' }}</p>
+  <form v-if="can_change" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+    <input type="hidden" name="original" :value="item.image">
+    <label for="media-alt">替代文本（选填）</label>
+    <textarea id="media-alt" name="alt" maxlength="180" rows="2" :value="item.alt_text"
+      aria-describedby="media-alt-help"></textarea>
+    <p class="help" id="media-alt-help">简要描述图片，阅读器可朗读文章封面说明。纯装饰图片可留空。</p>
+    <label for="media-image">替换图片（选填）</label>
+    <input id="media-image" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif"
+      aria-describedby="media-image-help">
+    <p class="help" id="media-image-help">支持 JPEG、PNG、WebP 和 GIF，最大 5 MB、1600 万像素。替换后原有链接仍可使用。</p>
+    <div class="media-toolbar"><button type="submit" class="button">保存</button><a href="../" class="button">返回媒体治理</a></div>
+  </form>
+  <p v-else><a href="../">返回媒体治理</a></p>
+</div>

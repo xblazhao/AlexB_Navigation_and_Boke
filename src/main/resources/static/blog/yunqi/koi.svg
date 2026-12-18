@@ -1,0 +1,36 @@
+<!-- 摸鱼页标题的双鲤水纹装饰，右侧留白用于检索区布局。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" fill="none">
+  <defs>
+    <linearGradient id="tail" x1=".18" y1=".3" x2=".89" y2=".7">
+      <stop stop-color="#bd6242" stop-opacity=".85"/><stop offset="1" stop-color="#d58a63" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0" x2=".8" y2="1">
+      <stop stop-color="#35524d" stop-opacity=".84"/><stop offset="1" stop-color="#5e7b71" stop-opacity=".24"/>
+    </linearGradient>
+    <g id="wake" stroke="#739188" stroke-width=".8" stroke-linecap="round">
+      <path d="M-55-3C-77 6-20 10 20 8M46 6C90 0 42-9-11-7" opacity=".59"/>
+      <path d="M-85-3C-63-13 44-17 80-3M-79 6Q-55 14 8 12M60 9L73 7" opacity=".38"/>
+    </g>
+  </defs>
+  <use href="#wake" x="143" y="61"/>
+  <use href="#wake" x="251" y="81"/>
+  <g transform="translate(108 63) rotate(-21)">
+    <path d="M17 1Q16-14 34-18Q31-10 27-5L39-10Q35-4 29 1M16 6Q18 16 31 18L28 12L38 15L28 5" fill="url(#tail)"/>
+    <path d="M6-4C27-11 48-2 65 4C75 7 82 5 87 1L85 5C73 17 56 6 42 6C23 6 17 13 5 7C-1 3-1 0 6-4Z" fill="#b8aca0" opacity=".68"/>
+    <path d="M83 4Q92-8 111-6Q97-1 95 4Q105 11 119 7Q102 19 82 6Z" fill="url(#tail)"/>
+    <path d="M2 1Q10-6 18-5L22-1L17 5L11 4L6 7Q-1 4 2 1M28-5Q39-5 53 1L44 4L40 2L35 7L25 6L29 1M55 2L68 5L71 9L58 6Z" fill="#b34d34"/>
+    <path d="M28 1Q53-1 85 5" stroke="#843e2c" opacity=".53"/>
+    <path d="M8 0Q-3-3-4-9M8 6Q2 10-7 7" stroke="#c96e53" stroke-width=".8"/>
+    <circle cx="8" cy="-.7" r="1.2" fill="#382d21"/><circle cx="9" cy="6" r="1" fill="#382d21"/>
+  </g>
+  <g transform="translate(276 77) rotate(167) scale(.8)">
+    <path d="M16-3Q24-17 39-17L33-11L44-10L31-3M18 5Q21 15 41 15L33 10L45 12L26 3" fill="url(#fin)"/>
+    <path d="M2-2C16-13 42 0 61 6Q77 11 88 3Q97-6 114-2L94 6Q102 13 120 9Q109 20 87 9C60 17 42 4 25 8C11 12-4 7 2-2Z" fill="url(#fin)"/>
+    <path d="M5-3Q13-10 26-4L19 3L25 7L11 8L14 3L5 4M31-4L45 0L38 6L26 4ZM49 3Q71 12 85 7L66 11Z" fill="#344c47"/>
+    <path d="M14 2Q29-2 60 6" stroke="#f5efdb" opacity=".47"/>
+    <circle cx="6" cy="-1" r="1.2" fill="#172b26"/><circle cx="6" cy="6" r="1.2" fill="#172b26"/>
+  </g>
+  <g fill="#60796a" opacity=".55">
+    <path d="M81 86Q65 87 52 97Q70 94 81 86M282 34Q297 34 303 42Q294 41 282 34M295 47Q322 47 333 52Q310 54 295 47"/>
+  </g>
+</svg>

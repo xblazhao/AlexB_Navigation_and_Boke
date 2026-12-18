@@ -1,0 +1,13 @@
+# 仅把 Docker 构建所需的源码、资源与依赖清单发送到构建上下文。
+**
+!Dockerfile
+!pom.xml
+!src/
+!src/**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/src/
+!frontend/src/**
+!frontend/tsconfig.json
+!frontend/vite.config.ts

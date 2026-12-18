@@ -1,0 +1,81 @@
+/** 看剧页专用的播放器，按需读取公开 HLS 片源的音视频分片。 */
+import Hls from 'hls.js';
+
+const startupTimeoutMs = 10_000;
+
+declare global {
+  interface Window {
+    playWatchStream?: (video:HTMLVideoElement, manifest:string, mp4:string, onError:()=>void)=>()=>void;
+  }
+}
+
+window.playWatchStream=(video,manifest,mp4,onError)=>{
+  let stream:Hls|undefined;
+  let startupTimer:number|undefined;
+  let usingMp4=false;
+
+  function stopStartupCheck() {
+    window.clearTimeout(startupTimer);
+    startupTimer=undefined;
+  }
+
+  function playFallback() {
+    if(usingMp4)return;
+    usingMp4=true;
+    stopStartupCheck();
+    video.removeEventListener('error',playFallback);
+    stream?.destroy();
+    stream=undefined;
+    video.src=mp4;
+    void video.play().catch(()=>{ /* 自动播放受限时可手动点播放。 */ });
+  }
+
+  function checkStartup() {
+    if(usingMp4||startupTimer!==undefined||video.currentTime>0)return;
+    startupTimer=window.setTimeout(()=>{
+      startupTimer=undefined;
+      // 有可用画面且处于暂停时，保留用户手动播放的机会。
+      if(video.currentTime===0&&(!video.paused||video.readyState<HTMLMediaElement.HAVE_CURRENT_DATA)){
+        playFallback();
+      }
+    },startupTimeoutMs);
+  }
+
+  function playbackAdvanced() {
+    if(video.currentTime>0)stopStartupCheck();
+  }
+
+  function videoError(){
+    if(usingMp4&&video.getAttribute('src')===mp4)onError();
+  }
+
+  video.addEventListener('play',checkStartup);
+  video.addEventListener('timeupdate',playbackAdvanced);
+  video.addEventListener('error',videoError);
+  if(Hls.isSupported()){
+    checkStartup();
+    stream=new Hls({capLevelToPlayerSize:true,startLevel:0,maxBufferLength:18});
+    stream.on(Hls.Events.ERROR,(_type,data)=>{if(data.fatal)playFallback();});
+    stream.on(Hls.Events.MANIFEST_PARSED,()=>{void video.play().catch(()=>{});});
+    stream.attachMedia(video);
+    stream.loadSource(manifest);
+  }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+    checkStartup();
+    video.src=manifest;
+    video.addEventListener('error',playFallback,{once:true});
+    void video.play().catch(()=>{ /* 自动播放受限时可手动点播放。 */ });
+  }else{
+    playFallback();
+  }
+  return ()=>{
+    stopStartupCheck();
+    video.removeEventListener('play',checkStartup);
+    video.removeEventListener('timeupdate',playbackAdvanced);
+    video.removeEventListener('error',videoError);
+    video.removeEventListener('error',playFallback);
+    stream?.destroy();
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  };
+};

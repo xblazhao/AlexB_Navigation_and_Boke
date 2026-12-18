@@ -1,0 +1,15 @@
+<!-- 按用途显示内容导入或馆藏上传，馆藏上传允许选择所属书目。 -->
+<template v-if="truth(upload_form)">
+<p>上传 UTF-8 编码的 Markdown 或纯文本文件。系统会创建一篇馆藏草稿，确认内容后在编辑页发布。</p>
+</template><template v-else>
+<p>导入 Markdown、HTML、Word DOCX 或单篇 Notion ZIP，生成一篇新草稿。Obsidian 的 YAML 属性可恢复分类、标签、置顶和仍在本站媒体库中的封面。</p>
+<p>文本文件支持 UTF-8，最大 750 KB。DOCX 和 ZIP 最大 8 MB。需要迁移文档中的图片时，可在草稿中重新上传。</p>
+</template>
+<template v-if="truth(error)"><p class="errornote" role="alert">{{ error }}</p></template>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+  <template v-if="truth(upload_form)"><p><label for="id_book">关联书目（可选）:</label> <select name="book" id="id_book"><option value="">独立文章</option><option v-for="item in books" :value="item[0]" :selected="String(item[0]) === selected_book">{{ item[1] }}</option></select></p></template>
+  <p><label for="md-file">文章文件</label> <input type="file" id="md-file" name="file"
+      :accept="upload_form ? '.md,.markdown,.txt' : '.md,.markdown,.txt,.html,.htm,.docx,.zip'" required></p>
+  <button class="button" type="submit">导入草稿</button>
+</form>

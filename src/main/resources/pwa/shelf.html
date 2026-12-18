@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- 安装入口与离线文章列表，保存状态从当前浏览器的 Service Worker 读取。 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>离线书架 · AlexB 导航</title>
+  <link rel="icon" href="/static/blog/yunqi/favicon.png">
+  <link rel="manifest" href="/static/blog/pwa/app.webmanifest">
+  <script src="/static/blog/theme.js"></script>
+  <link rel="stylesheet" href="/static/blog/palette.css">
+  <link rel="stylesheet" href="/static/blog/pwa/reader.css">
+  <script src="/static/blog/pwa/reader.js" defer></script>
+</head>
+<body>
+  <main class="offline-sheet" data-offline-shelf>
+    <nav aria-label="离线书架导航"><a href="/">回首页</a><a href="/search/">搜索文章</a></nav>
+    <header>
+      <h1>离线书架</h1>
+      <p>打开文章并选择「保存离线」，即可在此浏览器中查看公开正文副本。</p>
+    </header>
+    <details data-install-help>
+      <summary>安装到桌面或主屏幕</summary>
+      <p>在浏览器菜单选择「安装应用」或「添加到主屏幕」。</p>
+      <button type="button" data-install hidden>安装 AlexB 导航</button>
+    </details>
+    <p data-offline-status role="status">正在读取保存的文章…</p>
+    <ul data-offline-list></ul>
+  </main>
+</body>
+</html>

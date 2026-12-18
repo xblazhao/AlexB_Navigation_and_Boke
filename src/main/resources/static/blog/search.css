@@ -1,0 +1,42 @@
+/* 站内搜索及命中片段的布局，避免结果中的连续文本超出栏宽。 */
+.search-form.search-query-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px;
+  padding: 1px;
+  background: var(--line-strong, var(--fine));
+}
+.search-query-row :is(input, .button) { min-height: 3.15rem; border: 0; border-radius: 0; }
+.site-search :is(input, .search-filter, .button):focus-visible { z-index: 1; outline-offset: -3px; }
+.search-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin-top: .75rem; }
+.search-filters label { display: grid; gap: .35rem; color: var(--muted); font-size: .875rem; }
+.search-filter {
+  width: 100%;
+  min-width: 0;
+  padding: .7rem;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+
+.search-topics { align-items: center; margin-top: 1rem; }
+.search-topics span, .search-slug { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.search-empty h2 { margin: 0 0 .5rem; font-size: 1rem; }
+.search-empty ul { margin: 0; padding-left: 1.25rem; }
+.search-empty a { text-decoration: underline; text-underline-offset: .2em; }
+.search-result h2 {
+  margin-block: .35rem;
+  font-size: clamp(1.1rem, 2.25vw, 1.45rem);
+  line-height: 1.35;
+}
+.search-result mark {
+  padding-inline: .06em;
+  background: var(--signal);
+  color: var(--navy);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+@media (max-width: 550px) {
+  .search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
