@@ -54,8 +54,19 @@
 #result_list tbody th > a:first-child { color: var(--ink); font: 630 16px/1.6 var(--serif); }
 #result_list tbody th > a:first-child:hover { color: var(--seal); }
 #result_list tbody td { color: var(--muted); font-variant-numeric: tabular-nums; }
-#result_list tr.selected { background: var(--subtle); }
-#result_list tbody tr:hover { background-color: color-mix(in srgb,var(--accent) 5%,transparent); }
+/* 批量勾选与悬停使用不同的墨色，鼠标经过时仍能看出选中行。 */
+#result_list tbody tr:focus-within { background: var(--wash); }
+#result_list tbody tr:is(.selected,:has(.action-select:checked)) { background: var(--subtle); }
+#result_list tbody tr:has(.action-select:checked) .field-title > a:first-child { color: var(--accent); }
+#result_list .post-delete-link:is(:hover,:focus-visible) { text-decoration: underline; }
+#result_list thead a:focus-visible { outline-offset: 0; }
+@media (hover: hover) and (pointer: fine) {
+  #result_list tbody tr:not(.selected,:has(.action-select:checked)):hover { background-color: var(--wash); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #result_list tbody tr { transition: background-color var(--motion-feedback); }
+  #changelist-filter > summary svg:last-child { transition: transform 180ms var(--ease-out); }
+}
 #result_list .post-delete-link {
   color: var(--seal); font: 13px/1.65 var(--sans); display: block; width: fit-content; margin-top: 3px;
 }
@@ -89,17 +100,27 @@
   #result_list, #result_list :is(thead,tbody,tr) { display: block; }
   #result_list thead tr { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 7px; align-items: center; }
   #result_list thead th { display: inline-flex; padding: 3px; border: 0; font-size: 13px; align-items: center; }
-  #result_list thead th a { min-height: 32px; }
   #result_list thead th:not(.sortable,.action-checkbox-column) { display: none; }
-  #result_list tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 12px; padding: 16px 4px; border-bottom: 1px solid var(--fine); position: relative; }
+  #result_list tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 14px; padding: 20px 6px; border-bottom: 1px solid var(--fine); position: relative; }
   #result_list tbody tr:has(.action-select) { padding-left: 36px; }
   #result_list tbody :is(th,td) { display: block; border: 0; padding: 0; min-width: 0; }
   #result_list tbody th, #result_list .field-share_link, #result_list .field-address, #result_list .field-excerpt, #result_list .field-description { grid-column: 1 / -1; }
-  #result_list tbody .action-checkbox { position: absolute; left: 0; top: 15px; text-align: left; }
-  #result_list td[data-label] { font-size: 13px; }
-  #result_list td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; opacity: .9; }
+  #result_list tbody .action-checkbox { position: absolute; left: 5px; top: 20px; text-align: left; }
+  #result_list td[data-label] { font-size: 14px; color: var(--ink); line-height: 1.6; }
+  #result_list td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
   #result_list .field-title { min-width: 0; }
-  #result_list .post-delete-link { min-height: 30px; line-height: 30px; }
+  #result_list .post-delete-link { min-height: 36px; line-height: 36px; }
+  #result_list .action-select, #action-toggle { width: 20px; height: 20px; }
+  #result_list tbody th > a:first-child { font-size: 17px; }
+  #result_list thead th a { min-height: 38px; }
+  #result_list tbody td:is(.nowrap,.field-pinned) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+  #result_list tbody td:is(.nowrap,.field-pinned)::before { min-width: 4.5em; margin-bottom: 0; }
   .actions label { flex: 1 1 55%; }
   .actions select { width: 100%; }
   .actions span { flex-basis: 100%; }

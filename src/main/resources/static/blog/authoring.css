@@ -143,11 +143,12 @@
   border-radius: 2px;
   background: var(--author-paper);
   color: var(--author-text);
-  font: 650 13px/1.3 var(--author-font);
+  font: 600 14px/1.4 var(--serif);
   cursor: pointer;
 }
 
-.authoring-page #post_form .editor-tools button:hover {
+.authoring-page #post_form .editor-tools button:not(:disabled):is(:hover,:focus-visible) {
+  background: var(--author-paper);
   border-color: var(--author-link);
   color: var(--author-link);
 }
@@ -197,8 +198,8 @@
   border-bottom: 1px solid var(--author-line);
   color: var(--author-muted);
   content: "实时预览" / "";
-  font-size: 12px;
-  font-weight: 650;
+  font: 650 15px/1.5 var(--serif);
+  letter-spacing: .06em;
 }
 
 .authoring-page .editor-preview :is(p, ul, ol, blockquote, table, pre, figure) {
@@ -293,4 +294,15 @@
   .authoring-page .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .authoring-page .editor-preview { min-height: 8rem; max-height: min(50dvh, 26rem); }
   .authoring-page .editor-status { margin-inline-start: 0; text-align: start; }
+}
+
+/* 编辑和预览采用相同的段落节奏，手机上保留按钮换行空间。 */
+.authoring-page .editor-preview li + li { margin-top: .28em; }
+.authoring-page .editor-preview h2 { margin-top: 1.45em; }
+.authoring-page .editor-preview > :first-child { margin-top: 0; }
+.reference-picker { overscroll-behavior: contain; }
+@media (max-width: 720px) {
+  .authoring-page #post_form .editor-tools button { min-height: 42px; padding-inline: 8px; }
+  .authoring-page .editor-tools { gap: 6px; padding: 6px; }
+  .authoring-page .editor-status:not(:empty) { flex-basis: 100%; text-align: start; }
 }

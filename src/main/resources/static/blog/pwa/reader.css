@@ -48,3 +48,15 @@ body { margin: 0; }
 .offline-sheet td, .offline-sheet th { padding: .25rem .6rem; border: 1px solid var(--offline-line); }
 .offline-sheet table { border-collapse: collapse; }
 .offline-sheet blockquote { margin-inline: 0; border-inline-start: .2rem solid var(--offline-line); padding-inline-start: .7rem; }
+
+/* 离线页与导出文章也保留正文的字距、标题间隔和触控范围。 */
+.offline-sheet article { line-height: 1.9; font-size: clamp(1rem, 1.5vw, 1.125rem); }
+.offline-sheet article :is(h2,h3,h4) { line-height: 1.5; margin: 1.45em 0 .55em; text-wrap: pretty; }
+.offline-sheet button { border-radius: 4px; min-height: 40px; }
+.offline-sheet nav a { display: inline-flex; align-items: center; min-height: 40px; }
+.offline-sheet a:hover { text-decoration-thickness: 2px; }
+.offline-sheet pre { border-radius: 4px; line-height: 1.6; }
+@media (max-width: 720px) {
+  .offline-sheet { margin-block: 1.5rem; }
+  .offline-sheet nav { gap: .25rem 1rem; }
+}

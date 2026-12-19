@@ -38,10 +38,12 @@
 .portal-dock{margin-top:32px;max-width:100%;min-width:0}
 .portal-apps{justify-content:center;gap:16px;flex-wrap:wrap}
 .quick-app a,.portal .add-quick{width:72px;display:grid;justify-items:center;gap:8px;color:#fff;font-size:14px;font-weight:500;text-shadow:0 1px 5px #06151b91}
-.portal-apps i{position:relative;display:grid;place-items:center;background:#e4faf719;backdrop-filter:blur(12px);border:1px solid #edfdfc55;border-radius:12px;height:56px;width:56px;font-style:normal;transition:transform .2s,background .2s}
+.portal-apps i{position:relative;display:grid;place-items:center;background:#e4faf719;backdrop-filter:blur(12px);border:1px solid #edfdfc55;border-radius:12px;height:56px;width:56px;font-style:normal;transition:transform 180ms var(--ease-out),background-color var(--motion-feedback),color var(--motion-feedback)}
 .portal-apps i img{width:25px;height:25px;object-fit:contain}
 .portal-apps span{max-width:100%;width:100%;white-space:nowrap;text-align:center;text-overflow:ellipsis;overflow:hidden}
-.quick-app a:hover i,.add-quick:hover i{background:#d7f6fa44;transform:translateY(-4px)}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .quick-app a:hover i, .add-quick:hover i { background: #d7f6fa44; transform: translateY(-2px); }
+}
 .portal .add-quick i{background:#101d2024;border-style:dashed}
 .portal-apps em{position:absolute;right:3px;bottom:3px;width:9px;height:9px;border-radius:50%;background:#a9afb6}
 .portal-apps em[data-status=在线]{background:#6fe595}
@@ -80,7 +82,7 @@
 /* 专注模式只改变展示，后台设置与本机偏好都保留。 */
 .portal.focused .site-header,.portal.focused .site-footer{display:none}
 .portal.focused .portal-stage{min-height:100svh}
-@media(prefers-reduced-motion:no-preference){.portal-wall{animation:scene-arrival .45s ease-out}}
+@media(prefers-reduced-motion:no-preference){.portal-wall{animation:scene-arrival var(--motion-panel) var(--ease-out)}}
 /* 雪山版保留窄边框、左侧标题和横排导航。 */
 .layout-A:not(.focused) .portal-stage{margin:26px auto 0;width:min(1560px,100% - 2*var(--space));justify-items:start;padding:58px;min-height:424px;margin-bottom:100px;outline:1px solid #e3f5ff55;outline-offset:-16px}
 .layout-A:not(.focused) .portal-stage:after{background:linear-gradient(90deg,#0d1f2f 0%,#102435eb 26%,#10243560 66%,transparent),linear-gradient(0deg,#071e32a6,transparent 35%)}

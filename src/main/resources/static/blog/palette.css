@@ -17,6 +17,13 @@
   --signal: #b6d4c4;
   --seal: #a34032;
   --shadow: none;
+  /* 前台与写作后台共用短反馈、面板过渡和淡墨选中色。 */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --motion-feedback: 150ms;
+  --motion-panel: 220ms;
+  --wash: color-mix(in srgb, var(--accent) 6%, transparent);
+  --control-transition: color var(--motion-feedback), background-color var(--motion-feedback),
+    border-color var(--motion-feedback), box-shadow var(--motion-feedback);
   --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --serif: "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", SimSun, Georgia, serif;
   --display: var(--serif);
@@ -117,4 +124,84 @@
   .ink-seal { width: 16px; height: 27px; font-size: 12px; }
   .wordmark .brand { width: 28px; height: 28px; }
   .wordmark .site-name { font-size: 17px; }
+}
+
+/* 控件的状态色跟随纸张主题。键盘焦点即时可见，点击只作轻微下沉。 */
+::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+:where(input, textarea, [contenteditable]) { caret-color: currentColor; }
+:where(time, progress) { font-variant-numeric: tabular-nums; }
+:where(dialog, .results, .toc, .reference-topics, pre, .studio-popover) {
+  scrollbar-color: var(--line-strong) transparent;
+}
+:where(button, input, select, textarea):disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a, input, select, textarea, summary) { transition: var(--control-transition); }
+  :is(.studio-button, .account-button, .portal-dialog button, .tool-list a, .editor-tools button,
+      .site-header .tool, .button, .portal-search .submit, .watch-search button, .moyu-refresh,
+      .submit-row input[type=submit]) {
+    transition: var(--control-transition), scale 160ms var(--ease-out), filter var(--motion-feedback);
+  }
+  :is(.studio-button, .account-button, .portal-dialog button, .tool-list a, .editor-tools button,
+      .site-header .tool, .button, .portal-search .submit, .watch-search button, .moyu-refresh,
+      .submit-row input[type=submit]):not(:disabled):active:not(:focus-visible) {
+    scale: .98;
+    transition-duration: 100ms;
+  }
+  /* 弹窗保持浏览器原生开关与焦点顺序，快捷命令面板无需过渡。 */
+  dialog:is(.portal-dialog, .watch-player, .reference-picker)[open] {
+    transition: opacity var(--motion-feedback), translate var(--motion-panel) var(--ease-out);
+  }
+  dialog:is(.portal-dialog, .watch-player, .reference-picker)[open]::backdrop {
+    transition: opacity var(--motion-feedback);
+  }
+  @starting-style {
+    dialog:is(.portal-dialog, .watch-player, .reference-picker)[open] { opacity: .58; translate: 0 5px; }
+    dialog:is(.portal-dialog, .watch-player, .reference-picker)[open]::backdrop { opacity: 0; }
+  }
+}
+
+/* 朱砂短线标识当前栏目，移动端继续沿用展开菜单的选中底色。 */
+@media (min-width: 1021px) {
+  :is(.studio-topbar, body:not(.layout-C) .site-header) #navigation a[aria-current]::after {
+    content: "";
+    position: absolute;
+    bottom: 3px;
+    left: calc(50% - 9px);
+    width: 18px;
+    border-bottom: 2px solid var(--seal);
+  }
+}
+@media (min-width: 1021px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.studio-topbar, body:not(.layout-C) .site-header) #navigation a:not([aria-current])::after {
+    content: "";
+    position: absolute;
+    inset: auto calc(50% - 9px) 3px;
+    border-bottom: 2px solid currentColor;
+    transform: scaleX(0);
+    transition: transform 180ms var(--ease-out);
+  }
+  :is(.studio-topbar, body:not(.layout-C) .site-header) #navigation a:not([aria-current]):hover::after { transform: scaleX(1); }
+}
+
+/* 栏目题签沿用导航短线的比例，让首页和后台的分隔线有相同的起笔。 */
+:is(.portal-heading, .studio-section-head, .watch-section-head, .reading-shelves h2) {
+  position: relative;
+}
+:is(.portal-heading, .studio-section-head, .watch-section-head, .reading-shelves h2)::after {
+  content: "";
+  position: absolute;
+  inset: auto auto -1px 0;
+  width: 2.5rem;
+  height: 2px;
+  pointer-events: none;
+  background: var(--accent);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.portal-heading, .studio-section-head, .watch-section-head)::after {
+    transform-origin: left;
+    transition: transform var(--motion-panel) var(--ease-out);
+  }
+  :is(.portal-heading, .studio-section-head, .watch-section-head):has(a:hover)::after {
+    transform: scaleX(1.35);
+  }
 }

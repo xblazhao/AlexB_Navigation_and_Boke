@@ -256,7 +256,16 @@ body:has(.screen-room) .site-header:not(.is-scrolled) {
 }
 .screen-room .save-film { top: 8px; right: 7px; min-width: 34px; min-height: 34px; display: grid; place-items: center; }
 .screen-room .save-film[aria-pressed="true"] { background: var(--btn); color: var(--btn-text); }
-.save-film:hover { filter: brightness(1.25); }
+.screen-room .save-film:hover { box-shadow: 0 0 0 2px var(--surface); }
+.film > a:is(:hover,:focus-visible) h3 { color: var(--seal); }
+.film > a:is(:hover,:focus-visible) .film-image { border-color: var(--line-strong); }
+@media (prefers-reduced-motion: no-preference) {
+  .film h3, .film-image { transition: var(--control-transition); }
+}
+@media (pointer: coarse) {
+  .screen-room .save-film { min-width: 40px; min-height: 40px; }
+  .episode-tag { max-width: calc(100% - 58px); }
+}
 .play-hint {
   position: absolute;
   inset: 0;
@@ -272,7 +281,7 @@ body:has(.screen-room) .site-header:not(.is-scrolled) {
 }
 .film > a:is(:hover,:focus-visible) .play-hint { opacity: 1; }
 .poster-alt { padding: 16px; text-align: center; font: 650 clamp(17px,2vw,26px)/1.35 var(--serif); }
-.film h3 { font: 650 16px/1.38 var(--serif); margin: 8px 0 2px; overflow-wrap: anywhere; }
+.film h3 { font: 650 16px/1.38 var(--serif); margin: 10px 0 4px; overflow-wrap: anywhere; }
 .film > a > small { display: block; color: var(--muted); font-size: 12px; }
 .loading-posters i { aspect-ratio: 2/3; border-radius: 4px; }
 .source-message { margin-bottom: 10px; color: var(--muted); font-size: 13px; }

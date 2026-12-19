@@ -29,6 +29,10 @@
 .reading-shelves section { min-width: 0; }
 .reading-shelves select { max-width: 100%; min-width: 0; }
 .reading-list-item > a { font-weight: 700; }
+.reading-list-item > a:is(:hover,:focus-visible), .reading-list-actions button:hover { color: var(--seal); }
+.reading-list-item > a:hover { text-decoration: underline; text-underline-offset: .28em; }
+.reading-list-actions .text-button { text-underline-offset: .25em; }
+.reading-group-form :is(input,button), .reading-shelves select { min-height: 40px; }
 .reading-list-actions { display: flex; flex-wrap: wrap; gap: 0 1.1rem; font-size: .85rem; }
 .reading-list-actions .text-button {
   display: inline-flex;

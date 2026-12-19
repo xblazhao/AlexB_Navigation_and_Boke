@@ -62,9 +62,18 @@ html:has(.post-header) { overflow-x: clip; }
 .reading-grid .toc summary { font: 680 18px/1.6 var(--serif); color: var(--ink); letter-spacing: 1px; }
 .reading-grid .toc nav { font-size: 14px; gap: 14px; margin-top: 16px; }
 .toc nav .toc-h2 { padding-left: 0; }
-.toc nav a::before { display: none; }
+.reading-grid .toc nav a { line-height: 1.65; }
+.reading-grid .toc nav a.is-active { color: var(--seal); }
+.reading-grid .toc nav a::before { display: none; }
+.reading-grid .toc nav a.is-active { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .32em; }
 .reader-actions { grid-column: 3; grid-row: 1; display: grid; justify-items: end; gap: 18px; }
 .reader-actions .text-button { gap: 10px; }
+.reader-actions .text-button[aria-pressed=true] { color: var(--seal); }
+.reading-body :is(h2,h3,h4) { text-wrap: pretty; }
+.reading-body :is(ul,ol) { padding-inline-start: 1.65em; }
+.reading-body li + li { margin-top: .28em; }
+.reading-body :is(p,li) > code { border-radius: 3px; padding-inline: .3em; }
+.reading-body :is(h2,h3,h4)[id] { scroll-margin-top: 104px; }
 .reader-actions [aria-pressed=true] svg { fill: currentColor; }
 .reader-actions [data-save-offline-status]:empty { display: none; }
 .post-wrap .reading-body {
@@ -80,7 +89,7 @@ html:has(.post-header) { overflow-x: clip; }
   background: var(--read-bg, transparent);
 }
 .reading-body :is(h1,h2,h3,h4) { font-family: var(--serif); font-weight: 660; letter-spacing: 0; }
-.reading-body h2 { margin: 1.1em 0 .46em; border: none; padding: 0; font-size: 1.45em; line-height: 1.46; }
+.reading-body h2 { margin: 1.45em 0 .55em; border: none; padding: 0; font-size: 1.45em; line-height: 1.46; }
 .reading-body p { margin: 0 0 .89em; }
 .reading-body > :first-child { margin-top: 0; }
 .reading-body img { margin-inline: auto; height: auto; }
@@ -128,7 +137,7 @@ html:has(.post-header) { overflow-x: clip; }
   .reading-grid .toc { position: static; width: 100%; max-height: none; border-block: 1px solid var(--fine); }
   .reading-grid .toc summary { font-size: 16px; }
   .reader-actions { font-size: 13px; }
-  .reader-actions .text-button { gap: 6px; min-height: 32px; }
+  .reader-actions .text-button { gap: 6px; min-height: 40px; }
 }
 @media (max-width: 720px) {
   .post-header { padding: 24px 0 108px; min-height: 0; margin-bottom: 8px; }

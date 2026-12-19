@@ -60,8 +60,13 @@
   padding: 0;
   gap: 18px;
   box-shadow: none;
+  transition: var(--control-transition);
 }
-.ink-stage .portal-search:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ink-stage .portal-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ink-stage .portal-search:has(:focus-visible) { outline: 1px solid var(--accent); outline-offset: 0; }
 .ink-stage .portal-search select {
   margin-left: 16px;
   flex: none;
@@ -104,7 +109,8 @@
 .ink-stage .portal-apps i :is(img,svg) { width: 23px; height: 23px; }
 .ink-stage .portal-apps em { right: -6px; bottom: -1px; outline: 2px solid var(--canvas); }
 .ink-stage .portal-apps :is(button,a):hover { color: var(--seal); }
-.ink-stage .portal-apps :is(button,a):hover i { color: inherit; transform: translateY(-2px); }
+.ink-stage .portal-apps :is(button,a):is(:hover,:focus-visible) i { color: inherit; background: none; }
+.ink-stage .portal-apps :is(button,a):focus-visible { color: var(--seal); outline-offset: 4px; }
 .ink-stage .stage-footer { justify-content: end; color: var(--ink); }
 .ink-stage .stage-control button { background: var(--surface); border-color: var(--fine); }
 .ink-stage .stage-control button:hover { background: var(--subtle); }
@@ -121,7 +127,7 @@
 /* 文章索引和阅读卡保留管理端设置的显隐、先后顺序。 */
 .portal-content, .owner-tools { width: var(--page-width); }
 .portal .portal-content { padding: 16px 0 8px; gap: 44px clamp(36px,5.28vw,72px); }
-.portal-heading { padding-bottom: 16px; border-color: var(--line-strong); gap: 8px; }
+.portal-heading { padding-bottom: 14px; border-color: var(--line-strong); gap: 8px; }
 .portal-heading h2 { font: 670 24px/1.35 var(--serif); letter-spacing: 2px; }
 .portal-heading :is(a,button) { font-size: 14px; gap: 8px; }
 .portal-heading :is(a,button):hover, .resume-links a:hover, .portal-row:hover strong { color: var(--seal); }
@@ -161,7 +167,22 @@
 .portal-dialog::backdrop { background: #12201e80; backdrop-filter: blur(3px); }
 .dialog-title { border-bottom: 1px solid var(--fine); padding-bottom: 12px; }
 .dialog-title h2 { font-family: var(--serif); letter-spacing: .06em; }
-.tool-list > :is(button,a) { background: var(--surface); min-height: 44px; }
+.tool-list > :is(button,a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  min-height: 44px;
+  font: 600 15px/1.5 var(--serif);
+  letter-spacing: .05em;
+}
+.portal-dialog .tool-list > :is(button,a):is(:hover,:focus-visible) {
+  background: var(--subtle);
+  color: var(--accent);
+  border-color: var(--line-strong);
+}
+.portal-dialog .dialog-title button { min-width: 40px; min-height: 40px; }
+.portal-dialog .dialog-title button:hover { color: var(--seal); background: var(--subtle); }
 .wall-picker button { min-width: 0; }
 .wall-picker img[src$="/yunqi/lake.webp"] { object-fit: fill; }
 .portal-dialog .manage-row { flex-wrap: wrap; }
@@ -288,7 +309,7 @@
   .ink-stage .submit svg { width: 20px; }
   .ink-stage .portal-dock, .ink-stage:has(.dock-tabs) .portal-dock { width: calc(100% - 28px); margin-top: 0; }
   .ink-stage .portal-apps > * { flex: 1; max-width: 24%; }
-  .ink-stage .portal-apps :is(a,button) { gap: 6px; font-size: 12px; }
+  .ink-stage .portal-apps :is(a,button) { gap: 6px; font-size: 13px; min-height: 46px; }
   .ink-stage .portal-apps i, .ink-stage .portal-apps i :is(svg,img) { width: 21px; height: 21px; }
   .ink-stage .portal-apps:has(> :nth-child(8)) { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px 4px; }
   .ink-stage .portal-apps:has(> :nth-child(8)) > * { max-width: none; width: 100%; }
@@ -309,7 +330,24 @@
   .wall-picker { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
 @media (max-width: 370px) {
-  .ink-stage .portal-search { gap: 7px; }
+  .ink-stage .portal-search { gap: 5px; }
+  .ink-stage .portal-search select { width: 68px; margin-left: 7px; padding-right: 2px; }
+  .ink-stage .portal-search .site-option { font-size: 12px; }
   .ink-stage .portal-apps { gap: 0; }
-  .ink-stage .portal-apps :is(a,button) { font-size: 11px; }
+  .ink-stage .portal-apps :is(a,button) { font-size: 12px; }
+}
+
+/* 只让行尾的方向标跟随鼠标，标题、日期和阅读位置保持稳定。 */
+.portal-row strong, .resume-card :is(h3, span), .resume-card::after { transition: color var(--motion-feedback), opacity var(--motion-panel); }
+.resume-card:is(:hover,:focus-visible)::after { opacity: .78; }
+.resume-card:is(:hover,:focus-visible) span { color: var(--accent); }
+.portal-content section > p { line-height: 1.85; }
+.portal-content .resume-card { border-radius: 4px; }
+@media (max-width: 720px) {
+  .resume-links a, .portal-heading :is(a,button) { min-height: 36px; }
+  .portal-dialog :is(input:not([type=checkbox]),select,textarea) { font-size: 16px; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(.portal-row, .portal-heading a) > svg:last-child { transition: transform 180ms var(--ease-out), color var(--motion-feedback); }
+  :is(.portal-row, .portal-heading a):hover > svg:last-child { transform: translateX(2px); color: var(--seal); }
 }

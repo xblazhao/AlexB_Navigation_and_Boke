@@ -85,14 +85,6 @@ body { line-height: 1.6; }
   }
   .site-header #navigation a { flex: none; padding-inline: 4px; }
   .site-header #navigation a:focus-visible { outline-offset: -3px; }
-  body:not(.layout-C) #navigation a[aria-current]::after {
-    content: "";
-    position: absolute;
-    bottom: 3px;
-    width: 18px;
-    left: calc(50% - 10px);
-    border-bottom: 2px solid currentColor;
-  }
   body:not(.layout-C) .site-header #navigation a:hover { color: var(--seal); background: transparent; }
 }
 @media (min-width: 1021px) and (max-width: 1099px) {
@@ -175,10 +167,15 @@ body { line-height: 1.6; }
 }
 .inner .reference-topics { top: 100px; background: transparent; padding: 10px 0; border: none; }
 .reference-topics summary, .reference-group h2 { font-family: var(--serif); letter-spacing: .04em; }
-.inner .reference-entries { background: transparent; border-inline: 0; padding-inline: 0; }
+.inner .reference-entries { background: transparent; border-inline: 0; padding-inline: 0; border-radius: 0; }
+.inner .reference-entry h3 { font: 650 18px/1.55 var(--serif); transition: color var(--motion-feedback); }
+.inner .reference-entry p { margin-top: 5px; line-height: 1.75; }
+.inner .reference-entry:is(:hover,:focus-visible) h3 { color: var(--seal); }
+.inner .reference-topics nav a { min-height: 39px; }
+.inner .reference-topics nav a:hover { color: var(--seal); }
 .reference-page .reference-entry { padding-block: 20px; }
 .inner .list-items { gap: 0; }
-.inner .entry { border: 0; border-bottom: 1px solid var(--fine); background: transparent; padding: 24px 4px; }
+.inner .entry { border-radius: 0; border: 0; border-bottom: 1px solid var(--fine); background: transparent; padding: 24px 4px; }
 .inner .entry h3 { font: 650 clamp(19px, 1.7vw, 24px)/1.55 var(--serif); margin: 6px 0; }
 .inner .entry p { font-size: 15px; line-height: 1.85; }
 .inner .entry-meta { font-size: 13px; }
@@ -194,8 +191,8 @@ body { line-height: 1.6; }
 .inner .reference-group h2 { letter-spacing: .02em; }
 .inner :where(.project-card,.index-card,.reference-entry,.library-card) { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  .site-header .wrap.header-inner { min-height: 60px; }
-  .site-header .header-tools { margin-right: -10px; gap: 0; }
+  .site-header .wrap.header-inner { min-height: 60px; width: calc(100% - 30px); padding-inline-start: 5px; }
+  .site-header .header-tools { gap: 0; }
   .site-header .header-tools .tool { min-width: 36px; width: 40px; }
   .portal .site-header .header-tools .theme-tool { display: none; }
   .portal.layout-B:has(.site-notice) .ink-stage { min-height: 0; padding-top: 12px; }
@@ -213,4 +210,24 @@ body { line-height: 1.6; }
 }
 @media print {
   .inner > :is(.page-title, .reference-header, .library-header)::before { display: none; }
+}
+
+/* 页内表单和快捷跳转沿用正文的层级与键盘反馈。 */
+.command-panel { border: 1px solid var(--line-strong); border-radius: 6px; overscroll-behavior: contain; }
+.command-panel li:is(:hover,:focus-within) { background: var(--wash); }
+.command-panel li a { padding-inline: .65rem; }
+.command-panel li a:focus-visible { outline-offset: -2px; }
+.inner .search-query-row:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.inner .search-query-row input:focus { box-shadow: none; }
+.inner .browse-links a:is(:hover,:focus-visible), .inner .pagination a:not(.button):hover {
+  box-shadow: none;
+  border-color: var(--line-strong);
+  background: var(--wash);
+}
+.inner :is(.empty.panel,.reading-list-item.panel) { border-radius: 0; }
+.inner .empty.panel { padding-block: 26px; line-height: 1.85; }
+@media (max-width: 720px) {
+  .inner .reference-topics nav a, .inner .browse-links a { min-height: 42px; }
+  .inner .browse-links a { display: inline-flex; align-items: center; }
+  .inner :is(.search-form,.search-filters,.comment-form) :is(input,select,textarea) { font-size: 16px; }
 }

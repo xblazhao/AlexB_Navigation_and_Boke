@@ -117,7 +117,15 @@
   line-height: 1.65;
   font-size: 15px;
 }
-.topic-list a:hover .topic-title { text-decoration: underline; }
+.topic-list a:is(:hover,:focus-visible) .topic-title { text-decoration: underline; text-underline-offset: .24em; }
+.topic-list a:is(:hover,:focus-visible) { background-color: var(--wash); border-radius: 3px; }
+.topic-list a:focus-visible { outline-offset: 1px; }
+.trend-board header button[aria-pressed=true] { background-color: var(--wash); border-radius: 4px; }
+@media (pointer: coarse) {
+  .trend-board header button { width: 42px; height: 42px; }
+  .topic-list a { min-height: 46px; }
+  .moyu-search input { font-size: 16px; }
+}
 .topic-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 @media (min-width: 761px) {
   .topic-list:not(.topics-expanded) .topic-title { display: block; white-space: nowrap; text-overflow: ellipsis; }

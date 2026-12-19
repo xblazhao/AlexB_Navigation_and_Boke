@@ -78,9 +78,6 @@ a:hover { color: var(--seal); }
 }
 .studio-topbar #navigation a:hover { color: var(--seal); }
 .studio-topbar #navigation a[aria-current] { font-weight: 730; }
-.studio-topbar #navigation a[aria-current]::after {
-  content: ""; position: absolute; bottom: 3px; left: calc(50% - 9px); width: 18px; border-bottom: 2px solid currentColor;
-}
 .studio-utilities, .writing-actions, .studio-toolbar, .object-tools, .submit-row {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
 }
@@ -128,9 +125,9 @@ a:hover { color: var(--seal); }
     max-height: 75dvh; overflow: auto; text-align: center; border-block: 1px solid var(--fine);
     box-shadow: 0 12px 24px #10262312;
   }
-  .studio-topbar #navigation a { font-size: 16px; }
+  .studio-topbar #navigation a { font-size: 16px; white-space: normal; }
   .studio-topbar #navigation a[aria-current] { background: var(--subtle); }
-  .studio-topbar #navigation a[aria-current]::after { display: none; }
+  .studio-topbar #navigation a:not([aria-current]):is(:hover,:focus-visible) { background: var(--wash); }
 }
 
 /* 后台的题签、留白和工具栏按统一内容宽度对齐。 */
@@ -181,7 +178,11 @@ a:hover { color: var(--seal); }
 .studio-button.primary, .button.primary, input.default, button.default, #content > form > button[type=submit] {
   background: var(--btn); border-color: var(--btn); color: var(--btn-text);
 }
-.studio-button.primary:hover, input.default:hover, button.default:hover { filter: brightness(1.15); color: var(--btn-text); }
+:is(.studio-button.primary, .button.primary, input.default, button.default):not(:disabled):hover {
+  color: var(--btn-text);
+  background: color-mix(in srgb, var(--btn) 90%, var(--btn-text));
+  border-color: var(--btn);
+}
 .studio-button.primary, input.default { min-width: 100px; }
 .studio-dashboard .studio-landscape {
   display: grid; position: relative; justify-items: center; align-content: center;
@@ -224,7 +225,8 @@ body:has(.studio-landscape), .studio-login { overflow-x: clip; }
 .studio-rows { list-style: none; padding: 0; }
 .studio-rows > li + li { border-top: 1px solid var(--fine); }
 .studio-rows a { display: block; padding: 13px 0; color: var(--ink); }
-.studio-rows a:hover { color: var(--seal); }
+.studio-rows a:is(:hover,:focus-visible) { color: var(--seal); background: var(--wash); }
+.studio-metrics a:focus-visible { outline-offset: -1px; }
 .studio-rows strong { font: 650 18px/1.5 var(--serif); }
 .studio-rows small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
 .studio-rows .studio-post-row { display: grid; grid-template-columns: 46px minmax(0,1fr) auto auto; align-items: center; gap: 14px; }
@@ -256,7 +258,16 @@ body:has(.studio-landscape), .studio-login { overflow-x: clip; }
   border: 1px solid var(--line-strong); border-radius: 5px;
   background: color-mix(in srgb,var(--surface) 94%,transparent);
 }
-.studio-login-card h1 { text-align: center; font-size: 30px; letter-spacing: .095em; margin-bottom: 22px; }
+.studio-login-card h1 {
+  text-align: center;
+  font-size: 30px;
+  letter-spacing: .095em;
+  margin-bottom: 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--fine);
+}
+.studio-login-card label { font: 620 15px/1.6 var(--serif); }
+.studio-login-card a:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset: .3em; }
 .studio-login-card form { display: grid; gap: 8px; }
 .studio-login-card input:not([type=hidden]) { width: 100%; min-height: 46px; margin-bottom: 10px; }
 .studio-login-card button { margin-top: 8px; min-height: 46px; }
@@ -270,7 +281,13 @@ input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="submit"],[type
   min-width: 0; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line-strong);
   border-radius: 4px; background: var(--surface); color: var(--ink); font: 15px/1.5 var(--sans);
 }
-input::placeholder, textarea::placeholder { color: var(--muted); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+:where(input:not([type=checkbox],[type=radio]), textarea, select):focus-visible {
+  border-color: var(--accent);
+  outline-offset: 2px;
+}
+.form-row:focus-within .flex-container > label, .studio-login-card label:has(+ input:focus) { color: var(--accent); }
+:where(.module, .studio-panel) :is(input, textarea, select, button) { scroll-margin-block: 88px 24px; }
 input:is([type=checkbox],[type=radio]) { width: 17px; height: 17px; flex: none; margin: 0 5px 0 0; vertical-align: middle; }
 textarea { resize: vertical; }
 select[multiple] { min-height: 172px; }
@@ -537,4 +554,26 @@ thead { background: var(--subtle); color: var(--accent); font-family: var(--seri
   .studio-metrics > a span { font-size: 12px; }
   .studio-utilities { gap: 0; }
   .studio-topbar .wordmark { max-width: 42%; }
+}
+
+/* 菜单跟随触发位置淡入。后台没有加载前台的 motion.css。 */
+.studio-popover { max-width: calc(100vw - 36px); overscroll-behavior: contain; max-height: 65dvh; overflow-y: auto; }
+.studio-popover :is(a,button):focus-visible { outline-offset: -2px; background: var(--wash); }
+.studio-utilities .menu-toggle[aria-expanded=true], .studio-utilities [data-menu][open] summary { color: var(--seal); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-menu] summary svg:last-child { transition: transform 180ms var(--ease-out); }
+  [data-menu][open] .studio-popover, .studio-topbar #navigation.open {
+    transition: opacity var(--motion-feedback), translate 180ms var(--ease-out);
+  }
+  @starting-style {
+    [data-menu][open] .studio-popover, .studio-topbar #navigation.open { opacity: .6; translate: 0 -4px; }
+  }
+  .studio-metrics strong { transition: color var(--motion-feedback); }
+}
+@media (max-width: 720px) {
+  .studio-rows strong { line-height: 1.65; }
+  .studio-rows .studio-post-row { align-items: baseline; }
+  input:not([type=checkbox],[type=radio],[type=hidden],[type=submit],[type=button],[type=file]),
+  select, textarea { font-size: 16px; }
+  .submit-row > :is(a,input,button), .studio-popover :is(a,button) { min-height: 44px; }
 }
