@@ -351,3 +351,54 @@
   :is(.portal-row, .portal-heading a) > svg:last-child { transition: transform 180ms var(--ease-out), color var(--motion-feedback); }
   :is(.portal-row, .portal-heading a):hover > svg:last-child { transform: translateX(2px); color: var(--seal); }
 }
+
+/* 搜索候选栏沿用搜索框的纸色、描边和圆角：照片背景取搜索框的浅色玻璃，水墨版取纸面。 */
+.portal-search:has(.search-hints) { position: relative; }
+.search-hints {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: min(60vh, 460px);
+  overflow: auto;
+  color-scheme: light;
+  color: #193137;
+  background: #f9fdfcf7;
+  border: 1px solid #b7c8c9;
+  border-radius: inherit;
+  box-shadow: 0 10px 35px #061a1c30;
+}
+.ink-stage .search-hints { color: var(--ink); background: var(--surface); border-color: var(--line-strong); }
+.search-hints li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 4px;
+  font-size: 15px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.search-hints li svg { flex: none; color: #688081; }
+.search-hints li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-hints li small {
+  flex: none;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #647a7d;
+  border: 1px solid #b7c8c9;
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.search-hints li.is-active { background: #061a1c14; }
+.ink-stage .search-hints li svg, .ink-stage .search-hints li small { color: var(--muted); }
+.ink-stage .search-hints li small { border-color: var(--fine); }
+.ink-stage .search-hints li.is-active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (max-width: 780px) {
+  .search-hints li { min-height: 38px; padding: 7px 10px; font-size: 14px; }
+}

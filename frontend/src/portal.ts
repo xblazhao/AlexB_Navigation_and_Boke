@@ -53,6 +53,15 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
   const engine=ref(String(model.web_search_default));
   const query=ref('');
   const history=ref<string[]>([]);
+  /** 候选栏条目：百度实时联想，或与本机搜索历史匹配的关键词。 */
+  type Hint={text:string;history:boolean};
+  const live=ref<string[]>([]);
+  const hintsOpen=ref(false);
+  const activeHint=ref(-1);
+  let hintTimer:number|undefined;
+  let hintBlur:number|undefined;
+  let hintTurn=0;
+  let requested='';
   const filter=ref('');
   type Entry = {kind:string;title:string;get_absolute_url:string};
   const posts=computed(()=>[model.featured as Entry,...model.more_pinned as Entry[],...model.latest as Entry[]]
@@ -88,6 +97,66 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
     persist(key+'history',history.value);
   }
   function clearHistory() {history.value=[];persist(key+'history',[]);}
+  /** 百度联想在前，其余位置留给匹配当前输入的本机搜索历史。 */
+  const hints=computed<Hint[]>(()=>{
+    const typed=query.value.trim().toLowerCase();
+    const fresh=engine.value==='baidu'?live.value:[];
+    const seen=new Set(fresh.map(text=>text.toLowerCase()));
+    const remembered=history.value.filter(text=>!seen.has(text.toLowerCase())&&(!typed||text.toLowerCase().includes(typed)))
+      .slice(0,fresh.length?3:12);
+    return [...fresh.map(text=>({text,history:false})),...remembered.map(text=>({text,history:true}))];
+  });
+  /** 停止输入片刻后向站点请求联想词；输入已经变化时丢弃迟到的响应。 */
+  function requestHints() {
+    window.clearTimeout(hintTimer);
+    const text=query.value.trim();
+    const current=engine.value+'|'+text;
+    if(!text){requested='';live.value=[];activeHint.value=-1;return;}
+    if(current===requested)return;
+    requested=current;
+    live.value=[];
+    activeHint.value=-1;
+    if(engine.value!=='baidu')return;
+    const turn=++hintTurn;
+    hintTimer=window.setTimeout(async()=>{
+      try {
+        const response=await fetch('/web-search/suggest/?engine=baidu&q='+encodeURIComponent(text),{cache:'no-store',signal:AbortSignal.timeout(4000)});
+        if(!response.ok)return;
+        const data=await response.json();
+        if(turn!==hintTurn||requested!==current)return;
+        live.value=(Array.isArray(data.items)?data.items:[]).filter((item:unknown)=>typeof item==='string'&&item.trim()).slice(0,8);
+      } catch { /* 联想词只用于辅助输入，网络异常时仍显示本机搜索历史。 */ }
+    },180);
+  }
+  function openHints() {window.clearTimeout(hintBlur);hintsOpen.value=true;requestHints();}
+  /** 稍后再收起候选栏，等待候选条目上的点击完成。 */
+  function leaveHints() {hintBlur=window.setTimeout(()=>{hintsOpen.value=false;activeHint.value=-1;},150);}
+  /** 选中候选后立即按该关键词搜索，并像手动提交一样写入搜索历史。 */
+  function chooseHint(index:number) {
+    const item=hints.value[index];
+    if(!item)return;
+    query.value=item.text;
+    hintsOpen.value=false;
+    activeHint.value=-1;
+    const input=document.getElementById('web-search-query') as HTMLInputElement|null;
+    if(input)input.value=item.text;
+    input?.form?.requestSubmit();
+  }
+  /** 方向键在候选间移动，Esc 先收起候选栏，回车选中高亮的候选。 */
+  function searchKey(e:KeyboardEvent) {
+    if(e.isComposing)return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp') {
+      if(!hints.value.length)return;
+      e.preventDefault();
+      const step=e.key==='ArrowDown'?1:-1;
+      activeHint.value=(activeHint.value+step+hints.value.length)%hints.value.length;
+      nextTick(()=>document.getElementById('search-hint-'+activeHint.value)?.scrollIntoView({block:'nearest'}));
+    } else if(e.key==='Escape'&&hintsOpen.value) {
+      e.preventDefault();e.stopPropagation();hintsOpen.value=false;activeHint.value=-1;
+    } else if(e.key==='Enter'&&hintsOpen.value&&hints.value[activeHint.value]) {
+      e.preventDefault();chooseHint(activeHint.value);
+    }
+  }
   function toggleFocus() {
     focus.value=!focus.value;
     document.body.classList.toggle('focused',focus.value);
@@ -255,6 +324,6 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
     }
   });
   return {...auth,...dock,...tools,layout,inkScene,inkSources,focus,toggleFocus,focusFromTools,panel,dialog,openPanel,time,day,lunar,showLunar,showClock,read,resume,
-    engine,query,history,remember,siteSearch,clearHistory,filter,posts,scene,scenes,rotation,switching,
+    engine,query,history,remember,siteSearch,clearHistory,hints,hintsOpen,activeHint,openHints,leaveHints,chooseHint,searchKey,filter,posts,scene,scenes,rotation,switching,
     sceneError,background,nextScene,visible,modules,moduleNames,switchLayout,mood,start,end,changeTheme,resetAppearance};
 }

@@ -17,9 +17,16 @@
         <option v-for="e in web_search_engines" :value="e.key">{{ e.label }}</option>
       </select>
       <nav-icon v-if="!inkScene" name="Search" :size="20"/>
-      <input id="web-search-query" type="search" name="q" list="old-queries" autocomplete="off" v-model="query" :maxlength="engine==='site'?100:web_search_max"
-        :placeholder="engine==='site'?'搜索文章、笔记和知识库':'搜索网页'" aria-label="搜索关键词" required pattern=".*\S.*">
-      <datalist id="old-queries"><option v-for="q in history" :value="q"></option></datalist>
+      <input id="web-search-query" type="search" name="q" autocomplete="off" v-model="query" :maxlength="engine==='site'?100:web_search_max"
+        :placeholder="engine==='site'?'搜索文章、笔记和知识库':'搜索网页'" aria-label="搜索关键词" required pattern=".*\S.*"
+        role="combobox" aria-autocomplete="list" :aria-expanded="hintsOpen&&hints.length>0" aria-controls="search-hints"
+        :aria-activedescendant="hintsOpen&&activeHint>=0?'search-hint-'+activeHint:null"
+        @focus="openHints" @input="openHints" @keydown="searchKey" @blur="leaveHints">
+      <!-- 候选栏由百度联想和本机搜索历史组成，样式随搜索框，不使用浏览器原生的候选弹层。 -->
+      <ul v-if="hintsOpen&&hints.length" id="search-hints" class="search-hints" role="listbox" aria-label="搜索候选" @mousedown.prevent>
+        <li v-for="(item,i) in hints" :id="'search-hint-'+i" :key="item.text" role="option" :aria-selected="i===activeHint" :class="{'is-active':i===activeHint}"
+            @mouseenter="activeHint=i" @click="chooseHint(i)"><nav-icon :name="item.history?'Clock3':'Search'" :size="15"/><span>{{ item.text }}</span><small v-if="item.history">历史</small></li>
+      </ul>
       <button class="site-option" v-if="engine!=='site'" type="button" @click="siteSearch">站内搜索</button>
       <button class="submit" aria-label="搜索" type="submit"><nav-icon :name="inkScene?'Search':'ArrowRight'" :size="23"/></button>
     </form>
