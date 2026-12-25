@@ -39,8 +39,6 @@ class ContentExportsTest {
                     List.of("Java"),
                     "slug",
                     "old-slug",
-                    "coverKey",
-                    "inventory/cover.webp",
                     "pinned",
                     true);
 
@@ -48,7 +46,7 @@ class ContentExportsTest {
     private static final String METADATA =
             """
             {"title":"中文标题 & 归档","excerpt":"迁移摘要","topic":"开发","tags":["Java"],
-            "slug":"old-slug","coverKey":"inventory/cover.webp","pinned":true}""";
+            "slug":"old-slug","pinned":true}""";
 
     /** 由 JUnit 创建测试实例。 */
     ContentExportsTest() {}
@@ -62,12 +60,12 @@ class ContentExportsTest {
     void htmlPreservesTitleAndMetadata() throws IOException {
         var html =
                 ContentExports.html(
-                        BODY + "<img src=\"/media/cover.png\" alt=\"图\">",
+                        BODY + "<img src=\"/static/blog/diagram.png\" alt=\"图\">",
                         "https://example.test",
                         ATTRIBUTES,
                         METADATA);
         assertTrue(html.contains("<h1>中文标题 &amp; 归档</h1>"));
-        assertTrue(html.contains("https://example.test/media/cover.png"));
+        assertTrue(html.contains("https://example.test/static/blog/diagram.png"));
         var article =
                 ContentImports.read(file("归档.html", html.getBytes(StandardCharsets.UTF_8)), false);
         assertTrue(article.markdown().contains("## 迁移章节"));

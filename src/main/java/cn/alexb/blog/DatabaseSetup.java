@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * 提供数据库初始化、历史表结构升级和旧版站点配置迁移。
@@ -97,7 +98,6 @@ final class DatabaseSetup {
                                     "drivefile",
                                     LIBRARY_MODEL,
                                     "link",
-                                    "media",
                                     "page",
                                     "post",
                                     "project",
@@ -111,6 +111,223 @@ final class DatabaseSetup {
                     }
                     return null;
                 });
+    }
+
+    /**
+     * 在同一事务内升级馆藏及移除退役媒体结构，不删除任何文章。
+     *
+     * @param db 已备份的站点数据库
+     */
+    static void upgrade(Database db) {
+        db.transaction(
+                () -> {
+                    upgradeLibrary(db);
+                    removeMedia(db);
+                    // 显式文章置顶时刻与正文更新时间分开保存，兼容已有 SQLite 和 PostgreSQL 站点。
+                    if (!hasColumn(db, "blog_post", "pinned_at")) {
+                        db.executeDdl(
+                                "alter table blog_post add column pinned_at "
+                                        + (db.postgres() ? "timestamp with time zone" : "datetime"));
+                    }
+                    db.execute(
+                            "update blog_post set pinned_at=updated where pinned=true"
+                                    + " and pinned_at is null");
+                    return null;
+                });
+    }
+
+    /**
+     * 将仅用于退役媒体库的列、权限和表移除，保留所有其他关系及正文。
+     *
+     * @param db 正在执行显式升级事务的站点数据库
+     */
+    private static void removeMedia(Database db) {
+        if (!db.postgres()) {
+            // SQLite 要求先删除引用目标列的旧索引；删除列本身会保留其他外键和索引。
+            db.executeDdl("drop index if exists blog_post_cover_id_1006bf93");
+            db.executeDdl("drop index if exists blog_site_avatar_id_eeed8775");
+        }
+        dropColumn(db, "blog_post", "cover_id");
+        dropColumn(db, "blog_site", "avatar_id");
+        dropColumn(db, "blog_site_presentation", "image_path");
+        // SQLite 对无数据的外键依赖可能允许直接删除父表。先检测以免留下无法使用的表。
+        if (!db.postgres()
+                && db.optional(
+                                """
+                                select schema.name from sqlite_schema schema
+                                join pragma_foreign_key_list(schema.name) fk
+                                where schema.type='table' and schema.name<>'blog_media'
+                                  and lower(fk."table")='blog_media' limit 1
+                                """)
+                        != null) {
+            throw new IllegalStateException("旧媒体表存在其他外键依赖，未执行升级。");
+        }
+        // 不使用 CASCADE。未知依赖导致整个升级回滚，不移除额外结构。
+        db.executeDdl("drop table if exists blog_media");
+
+        var type =
+                db.optional("select id from django_content_type where app_label='blog' and model='media'");
+        if (type != null) {
+            Object id = type.get("id");
+            for (String table : List.of("auth_group_permissions", "auth_user_user_permissions")) {
+                db.execute(
+                        "delete from " + table + " where permission_id in"
+                                + " (select id from auth_permission where content_type_id=?)",
+                        id);
+            }
+            db.execute("delete from auth_permission where content_type_id=?", id);
+            // Django 的历史日志允许无关联的内容类型，事件正文和记录编号仍予保留。
+            db.execute("update django_admin_log set content_type_id=null where content_type_id=?", id);
+            db.execute("delete from django_content_type where id=?", id);
+        }
+
+        cleanMediaJson(db, "blog_version", "snapshot", List.of("id"),
+                row -> removeKeys(row, "cover_id"));
+        cleanMediaJson(db, "blog_post_preview", "snapshot", List.of("id"),
+                row -> removeKeys(row, "cover_id", "cover"));
+        cleanMediaJson(db, "blog_editor_draft", "fields", List.of("owner_id", "post_key"),
+                row -> removeKeys(row, "cover_id"));
+        cleanMediaJson(db, "blog_home_profile", "profile", List.of("id"),
+                row -> removeKeys(row, "wallpaper") | removeItemKeys(row.get("series"), "cover"));
+        if (hasTable(db, "blog_home_tools")) {
+            var home = db.optional("select links from blog_home_tools where id=1");
+            if (home != null) {
+                var links = db.jsonList(home.get("links"));
+                if (removeItemKeys(links, "icon")) {
+                    db.update("blog_home_tools", 1, map("links", db.json(links)));
+                }
+            }
+        }
+    }
+
+    /**
+     * 检测尚未升级的旧媒体表、外键或分享图字段。
+     *
+     * @param db 启动时连接的站点数据库
+     * @return 仍有须经显式命令移除的旧媒体结构时为真
+     */
+    static boolean hasRetiredMedia(Database db) {
+        return hasTable(db, "blog_media")
+                || hasColumn(db, "blog_post", "cover_id")
+                || hasColumn(db, "blog_site", "avatar_id")
+                || hasColumn(db, "blog_site_presentation", "image_path");
+    }
+
+    /**
+     * 只对存在的字段执行原生删除列操作。
+     *
+     * @param db 正在执行升级的站点数据库
+     * @param table 由迁移定义的表名
+     * @param column 由迁移定义的旧媒体字段名
+     */
+    private static void dropColumn(Database db, String table, String column) {
+        if (hasColumn(db, table, column)) {
+            db.executeDdl("alter table " + table + " drop column " + column);
+        }
+    }
+
+    /**
+     * 新版启用前，旧站可能尚未建立由各服务按需初始化的表。
+     *
+     * @param db 待查询结构的站点数据库
+     * @param table 由迁移定义的表名
+     * @return 表已建立时为真
+     */
+    private static boolean hasTable(Database db, String table) {
+        return (db.postgres()
+                        ? db.optional(
+                                "select table_name from information_schema.tables"
+                                        + " where table_schema=current_schema() and table_name=?",
+                                table)
+                        : db.optional("select name from sqlite_schema where type='table' and name=?", table))
+                != null;
+    }
+
+    /**
+     * 使用固定方言查询字段是否存在，不依赖触发 SQL 错误做判断。
+     *
+     * @param db 待查询结构的站点数据库
+     * @param table 由迁移定义的表名
+     * @param column 由迁移定义的字段名
+     * @return 字段已建立时为真
+     */
+    private static boolean hasColumn(Database db, String table, String column) {
+        return (db.postgres()
+                        ? db.optional(
+                                "select column_name from information_schema.columns"
+                                        + " where table_schema=current_schema() and table_name=? and column_name=?",
+                                table, column)
+                        : db.optional("select name from pragma_table_info(?) where name=?", table, column))
+                != null;
+    }
+
+    /**
+     * 仅重写含有已知媒体字段的对象；快照中的正文及其余属性保持原值。
+     *
+     * @param db 正在执行升级的站点数据库
+     * @param table 保存历史配置或快照的表
+     * @param column 保存 JSON 文本的字段名
+     * @param keys 唯一标识一行的固定字段名
+     * @param clean 删除过时字段并报告是否实际修改的回调
+     */
+    private static void cleanMediaJson(
+            Database db,
+            String table,
+            String column,
+            List<String> keys,
+            Predicate<Map<String, Object>> clean) {
+        if (!hasTable(db, table)) {
+            return;
+        }
+        for (var row : db.rows("select " + String.join(",", keys) + "," + column + " from " + table)) {
+            var snapshot = db.jsonMap(row.get(column));
+            if (snapshot != null && clean.test(snapshot)) {
+                var values = new ArrayList<>();
+                values.add(db.json(snapshot));
+                keys.forEach(key -> values.add(row.get(key)));
+                db.execute(
+                        "update " + table + " set " + column + "=? where "
+                                + String.join("=? and ", keys) + "=?",
+                        values.toArray());
+            }
+        }
+    }
+
+    /**
+     * 删除已知的退役字段，包含值为 null 的历史字段。
+     *
+     * @param row 从 JSON 读取的可修改对象
+     * @param keys 需要删除的旧字段名
+     * @return 任一字段被删除时为真
+     */
+    private static boolean removeKeys(Map<?, ?> row, String... keys) {
+        boolean changed = false;
+        for (String key : keys) {
+            if (row.containsKey(key)) {
+                row.remove(key);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * 删除列表条目中专用于已退役媒体路径的字段。
+     *
+     * @param value 可能是对象列表的 JSON 值
+     * @param key 每个对象中需清理的已知媒体字段
+     * @return 列表中的任一对象已更新时为真
+     */
+    private static boolean removeItemKeys(Object value, String key) {
+        boolean changed = false;
+        if (value instanceof List<?> items) {
+            for (var item : items) {
+                if (item instanceof Map<?, ?> entry) {
+                    changed |= removeKeys(entry, key);
+                }
+            }
+        }
+        return changed;
     }
 
     /**

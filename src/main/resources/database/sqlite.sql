@@ -22,12 +22,10 @@ CREATE TABLE "blog_drivefile" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, 
 CREATE TABLE "blog_librarybook" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "title" varchar(140) NOT NULL, "slug" varchar(100) NOT NULL UNIQUE, "author" varchar(100) NOT NULL, "reading_status" varchar(12) NOT NULL, "recommendation" text NOT NULL);
 -- 友情链接及前台展示顺序。
 CREATE TABLE "blog_link" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "name" varchar(70) NOT NULL, "url" varchar(200) NOT NULL, "description" varchar(180) NOT NULL, "order" integer unsigned NOT NULL CHECK ("order" >= 0));
--- 媒体元数据与站内图片路径，文件内容由磁盘保存。
-CREATE TABLE "blog_media" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "key" char(32) NOT NULL UNIQUE, "label" varchar(140) NOT NULL, "image" varchar(100) NOT NULL, "public" bool NOT NULL, "created" datetime NOT NULL);
 -- 关于页之外的独立内容页。
 CREATE TABLE "blog_page" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "title" varchar(100) NOT NULL, "slug" varchar(80) NOT NULL UNIQUE, "description" varchar(220) NOT NULL, "body" text NOT NULL, "public" bool NOT NULL, "updated" datetime NOT NULL);
 -- 文章、笔记、知识条目和馆藏正文，含发布与回收状态。
-CREATE TABLE "blog_post" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "title" varchar(140) NOT NULL, "slug" varchar(100) NOT NULL UNIQUE, "excerpt" varchar(300) NOT NULL, "body" text NOT NULL, "kind" varchar(10) NOT NULL, "status" varchar(12) NOT NULL, "pinned" bool NOT NULL, "allow_comments" bool NOT NULL, "publish_at" datetime NULL, "updated" datetime NOT NULL, "category_id" bigint NULL REFERENCES "blog_category" ("id") DEFERRABLE INITIALLY DEFERRED, "cover_id" bigint NULL REFERENCES "blog_media" ("id") DEFERRABLE INITIALLY DEFERRED, "library_book_id" bigint NULL REFERENCES "blog_librarybook" ("id") DEFERRABLE INITIALLY DEFERRED, CONSTRAINT "post_library_book_requires_library_kind" CHECK (("library_book_id" IS NULL OR "kind" = 'library')));
+CREATE TABLE "blog_post" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "title" varchar(140) NOT NULL, "slug" varchar(100) NOT NULL UNIQUE, "excerpt" varchar(300) NOT NULL, "body" text NOT NULL, "kind" varchar(10) NOT NULL, "status" varchar(12) NOT NULL, "pinned" bool NOT NULL, "pinned_at" datetime NULL, "allow_comments" bool NOT NULL, "publish_at" datetime NULL, "updated" datetime NOT NULL, "category_id" bigint NULL REFERENCES "blog_category" ("id") DEFERRABLE INITIALLY DEFERRED, "library_book_id" bigint NULL REFERENCES "blog_librarybook" ("id") DEFERRABLE INITIALLY DEFERRED, CONSTRAINT "post_library_book_requires_library_kind" CHECK (("library_book_id" IS NULL OR "kind" = 'library')));
 -- 文章与标签的多对多关联。
 CREATE TABLE "blog_post_tags" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "post_id" bigint NOT NULL REFERENCES "blog_post" ("id") DEFERRABLE INITIALLY DEFERRED, "tag_id" bigint NOT NULL REFERENCES "blog_tag" ("id") DEFERRABLE INITIALLY DEFERRED);
 -- 文章当前及历史别名，兼容旧链接和学习记录。
@@ -37,7 +35,7 @@ CREATE TABLE "blog_project" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "n
 -- 固定时间窗口内的操作计数。
 CREATE TABLE "blog_ratebucket" ("key" varchar(64) NOT NULL PRIMARY KEY, "expires" datetime NOT NULL, "count" smallint unsigned NOT NULL CHECK ("count" >= 0));
 -- 站点名称、介绍、导航和页脚等全站设置。
-CREATE TABLE "blog_site" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "author" varchar(50) NOT NULL, "description" varchar(220) NOT NULL, "introduction" text NOT NULL, "navigation" text NOT NULL CHECK ((JSON_VALID("navigation") OR "navigation" IS NULL)), "social" text NOT NULL CHECK ((JSON_VALID("social") OR "social" IS NULL)), "footer" varchar(130) NOT NULL, "avatar_id" bigint NULL REFERENCES "blog_media" ("id") DEFERRABLE INITIALLY DEFERRED, "name" varchar(28) NOT NULL);
+CREATE TABLE "blog_site" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "author" varchar(50) NOT NULL, "description" varchar(220) NOT NULL, "introduction" text NOT NULL, "navigation" text NOT NULL CHECK ((JSON_VALID("navigation") OR "navigation" IS NULL)), "social" text NOT NULL CHECK ((JSON_VALID("social") OR "social" IS NULL)), "footer" varchar(130) NOT NULL, "name" varchar(28) NOT NULL);
 -- 跨分类检索和推荐使用的标签。
 CREATE TABLE "blog_tag" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "name" varchar(50) NOT NULL UNIQUE, "slug" varchar(70) NOT NULL UNIQUE);
 -- 文章可恢复字段与正文版本快照。
@@ -67,7 +65,6 @@ CREATE INDEX "blog_comment_parent_id_f2a027bb" ON "blog_comment" ("parent_id");
 CREATE INDEX "blog_comment_post_id_580e96ef" ON "blog_comment" ("post_id");
 CREATE INDEX "blog_comment_status_2556c63c" ON "blog_comment" ("status");
 CREATE INDEX "blog_post_category_id_c326dbf8" ON "blog_post" ("category_id");
-CREATE INDEX "blog_post_cover_id_1006bf93" ON "blog_post" ("cover_id");
 CREATE INDEX "blog_post_library_book_id_a3cfd33b" ON "blog_post" ("library_book_id");
 CREATE INDEX "blog_post_status_e6cf81_idx" ON "blog_post" ("status", "publish_at");
 CREATE INDEX "blog_post_tags_post_id_a1c71c8a" ON "blog_post_tags" ("post_id");
@@ -75,7 +72,6 @@ CREATE UNIQUE INDEX "blog_post_tags_post_id_tag_id_4925ec37_uniq" ON "blog_post_
 CREATE INDEX "blog_post_tags_tag_id_0875c551" ON "blog_post_tags" ("tag_id");
 CREATE INDEX "blog_postslug_post_id_c68d9b10" ON "blog_postslug" ("post_id");
 CREATE INDEX "blog_ratebucket_expires_a052be9d" ON "blog_ratebucket" ("expires");
-CREATE INDEX "blog_site_avatar_id_eeed8775" ON "blog_site" ("avatar_id");
 CREATE INDEX "blog_version_post_id_b6e72f21" ON "blog_version" ("post_id");
 CREATE INDEX "blog_visit_day_188eafe8" ON "blog_visit" ("day");
 CREATE INDEX "blog_visit_post_id_67ad8f1d" ON "blog_visit" ("post_id");

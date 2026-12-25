@@ -30,7 +30,7 @@ class BlogContent {
     static final Map<String, String> BOOK_STATES =
             Map.of("planned", "待读", "reading", "在读", "finished", "已读");
 
-    /** 按发布时间和主键倒序比较文章的排序规则。 */
+    /** 普通内容目录与后台继续沿用发布时间的倒序规则。 */
     static final Comparator<Map<String, Object>> NEWEST =
             Comparator.<Map<String, Object>, Instant>comparing(
                             row -> instant(row.get("publish_at")),
@@ -54,7 +54,7 @@ class BlogContent {
     }
 
     /**
-     * 读取站点设置、导航、社交链接和站点头像。
+     * 读取站点设置、导航和社交链接。
      *
      * @return 供模板使用的站点记录，导航和社交链接已从 JSON 还原
      */
@@ -69,14 +69,6 @@ class BlogContent {
                         ? "A"
                         : author.substring(0, author.offsetByCodePoints(0, 1))
                                 .toUpperCase(Locale.ROOT));
-        site.put(
-                "avatar",
-                site.get("avatar_id") == null
-                        ? null
-                        : media(
-                                db.optional(
-                                        "select * from blog_media where id=?",
-                                        site.get("avatar_id"))));
         return site;
     }
 
@@ -87,6 +79,23 @@ class BlogContent {
      */
     List<Map<String, Object>> publicPosts() {
         return posts(PUBLIC, Instant.now());
+    }
+
+    /**
+     * 按最近一次置顶时间返回所有已公开的置顶内容，正文编辑不会影响排序。
+     *
+     * @param now 当前发布时间校验时刻
+     * @return 包含文章、笔记、知识条目及馆藏内容的置顶摘要
+     */
+    List<Map<String, Object>> pinnedPosts(Instant now) {
+        var entries =
+                db.rows(
+                        "select * from blog_post where "
+                                + PUBLIC
+                                + " and pinned=true order by pinned_at desc,updated desc,id desc",
+                        now);
+        // 与普通公开目录一样组装别名、分类、馆藏和标签，再移除无需发送到首页的正文。
+        return summaries(postsByRows(entries));
     }
 
     /**
@@ -115,7 +124,7 @@ class BlogContent {
     }
 
     /**
-     * 以固定的文章关系组织规则补齐分类、书目、标签和封面。
+     * 以固定的文章关系组织规则补齐分类、书目和标签。
      *
      * @param where 调用方提供的固定 SQL 条件片段，不含 WHERE 关键字
      * @param arguments 与条件占位符按顺序对应的查询参数
@@ -128,13 +137,22 @@ class BlogContent {
                                 + where
                                 + " order by publish_at desc, id desc",
                         arguments);
+        return postsByRows(entries);
+    }
+
+    /**
+     * 为已排序的文章主键结果补齐前台共用的分类、书目和标签展示字段。
+     *
+     * @param entries 查询后保持原始次序的文章记录
+     * @return 按输入次序排列的完整展示模型
+     */
+    private List<Map<String, Object>> postsByRows(List<Map<String, Object>> entries) {
         if (entries.isEmpty()) {
             return entries;
         }
 
         // 一次读取关联记录并按主键索引，避免在每篇文章的循环中单独查库。
         var categories = index(db.rows("select * from blog_category"), "id");
-        var media = index(db.rows("select * from blog_media"), "id");
         var books = index(db.rows("select * from blog_librarybook"), "id");
         var tags =
                 db
@@ -149,7 +167,6 @@ class BlogContent {
             post.put("get_kind_display", KINDS.get(post.get("kind")));
             post.put("get_status_display", STATUS.get(post.get("status")));
             post.put("category", categories.get(post.get("category_id")));
-            post.put("cover", media(media.get(post.get("cover_id"))));
             post.put("library_book", book(books.get(post.get("library_book_id"))));
             post.put("tags", map("all", tags.getOrDefault(number(post.get("id")), List.of())));
             post.put("pinned", flag(post.get("pinned")));
@@ -179,6 +196,12 @@ class BlogContent {
                 db.rows("select * from blog_project where public = true order by \"order\", id");
         for (var item : entries) {
             keyed(item);
+            // HTML 解析会将 CRLF 转为 LF，两端渲染使用相同的项目文字。
+            for (String key : List.of("name", "description", "technology")) {
+                if (item.get(key) instanceof String text) {
+                    item.put(key, text.replace("\r\n", "\n").replace('\r', '\n'));
+                }
+            }
             // 旧版自带的项目卡片沿用新的导航品牌，保留作者填写的其他项目。
             if ("AlexB 手记".equals(item.get("name"))) {
                 item.put("name", "AlexB导航");
@@ -225,24 +248,6 @@ class BlogContent {
         if (row != null) {
             row.put("pk", row.get("id"));
         }
-        return row;
-    }
-
-    /**
-     * 为媒体记录生成 UUID 访问路径。
-     *
-     * @param row 可为空的媒体记录
-     * @return 追加媒体路径后的原记录，输入为空时返回 {@code null}
-     */
-    static Map<String, Object> media(Map<String, Object> row) {
-        if (row == null) {
-            return null;
-        }
-        var uuid = string(row.get("key"));
-        if (uuid.length() == 32) {
-            uuid = uuid.replaceFirst("^(.{8})(.{4})(.{4})(.{4})(.{12})$", "$1-$2-$3-$4-$5");
-        }
-        row.put("get_absolute_url", "/media/" + uuid + "/");
         return row;
     }
 

@@ -85,10 +85,13 @@ class Database {
                 DatabaseSetup.initialize(this);
             }
             if ("upgrade_db".equals(command)) {
-                DatabaseSetup.upgradeLibrary(this);
+                DatabaseSetup.upgrade(this);
             }
             if (optional("select id from blog_site where id = 1") == null) {
                 throw new IllegalStateException("站点数据库缺少已有的站点设置。");
+            }
+            if (DatabaseSetup.hasRetiredMedia(this)) {
+                throw new IllegalStateException("已有数据库仍包含旧媒体结构，请先备份并运行 upgrade_db。");
             }
             execute(
                     """
@@ -102,8 +105,8 @@ class Database {
                     """
                     create table if not exists blog_site_presentation(
                       id integer primary key check(id=1), title_template varchar(100) not null,
-                      description varchar(240) not null, image_path varchar(80) not null,
-                      notice varchar(280) not null, maintenance boolean not null default false)
+                      description varchar(240) not null, notice varchar(280) not null,
+                      maintenance boolean not null default false)
                     """);
             if (postgres) {
                 execute(

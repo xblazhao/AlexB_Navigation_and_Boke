@@ -50,7 +50,7 @@ docker run --rm -p 127.0.0.1:8198:8198 \
 
 ## 维护命令
 
-使用 java -jar target/alexb-blog.jar --blog.command=<命令>。可用命令为 check、bootstrap_admin、import_knowledge、prune_blog、clearsessions、sync_github、backup_assets 和 restore_assets。资产命令需加 --blog.archive=<文件路径>，ZIP 用于媒体、可选 MongoDB 数据。数据库与网盘文件单独备份。恢复需要使用已还原的数据库及空的媒体和 MongoDB 目标。
+使用 java -jar target/alexb-blog.jar --blog.command=<命令>。常用命令包括 check、upgrade_db、bootstrap_admin、import_knowledge、prune_blog、clearsessions、sync_github、backup_assets 和 restore_assets。资产命令需加 --blog.archive=<文件路径>，用于可选的 MongoDB 访问统计归档与恢复。数据库和网盘文件另行备份。
 
 常驻服务启动一小时后首次运行清理，之后每轮结束一小时再执行，也可手动运行 `java -jar target/alexb-blog.jar --blog.command=prune_blog`。它会清理过期的频控记录、登录失败计数、邮箱验证与找回令牌、文章预览链接和设备会话。回收站内容与应用审计日志默认永久保留。
 
@@ -72,7 +72,11 @@ java -jar target/alexb-blog.jar --blog.command=bootstrap_admin
 
 启动服务会清理旧版路线入口、首页模块和对应进度键，并将旧版默认分类改为「综合实践与速查」。其他模块的顺序、专栏与普通阅读记录会保留。
 
-**显式升级会永久删除指定的旧版内置文章。** 在备份副本上运行 `--blog.command=upgrade_db`，核对后再对原站升级。该命令补齐缺少的馆藏字段，执行上述配置迁移，并仅对同时符合以下条件的记录调用文章永久删除流程。
+**旧版数据库须先显式升级。** 停服并备份数据库、旧 `media/images` 以及网盘文件后，在副本上用新版 JAR 运行 `java -jar target/alexb-blog.jar --blog.command=upgrade_db`，核对文章、项目和网盘后再升级原站。该命令会补齐馆藏字段，移除 `blog_media` 表、旧封面和头像关联及旧媒体配置。仍被正文引用的图片，在升级前按原媒体 UUID 存为 `<数据目录>/legacy-article-media/<UUID>.webp`，原 `/media/<UUID>/` 链接继续可用。备份时一并保留这个目录。已有站点请勿运行 `init_db`。
+
+**线上数据保护。** 部署时沿用线上数据库及上传目录。每次发布前保存并校验数据库归档、上传文件和配置。涉及删表或删列时，在切换前暂停写入，从最新线上快照恢复到独立库，检查依赖并执行迁移。对照迁移前后的文章正文、版本、账号和附件，再切换到新库。回滚优先保留发布后的线上写入，避免直接用发布前快照覆盖。仅在新库尚未接受写入时，才将旧应用和原库一并切回。
+
+独立的可选命令 `--blog.command=retire_learning_route` 才会永久删除符合以下条件的旧版内置文章：
 
 - 文章类型为 `reference`，当前别名为 `java-ref-roadmap`，分类标识为 `java-00-roadmap`。
 - 标题为《Java 全栈学习路线》或《Java 全栈实战路线：从零做出学习卡片》。

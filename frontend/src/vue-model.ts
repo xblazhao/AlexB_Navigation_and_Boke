@@ -22,8 +22,6 @@ export interface PageModel extends Record<string, unknown> {
   zone?: string;
   /** 编辑器在浏览器保存草稿时使用的键。 */
   draft_key?: string;
-  /** 当前作者是否可以从工具栏上传媒体。 */
-  can_upload_image?: boolean;
 }
 
 /** 以同一组模板和视图数据组装服务端与浏览器的 Vue 应用。 */
@@ -110,6 +108,8 @@ export function createBlogApp(Vue: typeof VueRuntime, model: PageModel, template
   });
   // SSR 与浏览器水合使用相同的组件注册，保留首屏 HTML。
   const app = (serverRendered ? Vue.createSSRApp : Vue.createApp)(view(model.shell));
+  // SSR 与浏览器使用同一注释规则，避免模板注释占用水合节点。
+  app.config.compilerOptions.comments = false;
   app.component('active-page', view(model.view));
   app.component('nav-icon', navigationIcon(Vue));
   app.component('site-wordmark', view('site-wordmark', ['studio']));

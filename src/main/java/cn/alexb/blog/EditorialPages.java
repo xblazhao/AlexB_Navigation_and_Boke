@@ -49,14 +49,11 @@ class EditorialPages {
     /** 保存文章和编辑历史的应用服务。 */
     private final PostEditing editing;
 
-    /** 提供文章预览、媒体及网盘响应的控制器。 */
+    /** 提供文章预览的控制器。 */
     private final ReaderPages reader;
 
     /** 文章正文及编辑器预览共用的 Markdown 渲染器。 */
     private final Markdown markdown;
-
-    /** 保存或删除媒体和网盘磁盘文件的服务。 */
-    private final AssetStore assets;
 
     /** 识别作者从后台复制到正文的本站公网链接。 */
     private final PublicAddress publicAddress;
@@ -65,7 +62,7 @@ class EditorialPages {
     private final PostDrafts drafts;
 
     /**
-     * 连接后台权限、文章编辑、媒体和公开阅读服务，使预览与发布共用渲染逻辑。
+     * 连接后台权限、文章编辑和公开阅读服务，使预览与发布共用渲染逻辑。
      *
      * @param db 站点业务数据的 JDBC 访问服务
      * @param content 统一装配文章、栏目和站点展示数据的服务
@@ -76,7 +73,6 @@ class EditorialPages {
      * @param editing 处理文章表单和版本快照的服务
      * @param reader 提供与公开页面一致的正文或附件响应的控制器
      * @param markdown 生成正文 HTML、锚点和阅读时间的 Markdown 服务
-     * @param assets 管理媒体和网盘文件的存储服务
      * @param publicAddress 生成对外链接时使用的站点地址服务
      * @param drafts 保存跨设备工作副本并核对编辑基线的服务
      */
@@ -90,7 +86,6 @@ class EditorialPages {
             PostEditing editing,
             ReaderPages reader,
             Markdown markdown,
-            AssetStore assets,
             PublicAddress publicAddress,
             PostDrafts drafts) {
         this.publicAddress = publicAddress;
@@ -103,7 +98,6 @@ class EditorialPages {
         this.editing = editing;
         this.reader = reader;
         this.markdown = markdown;
-        this.assets = assets;
         this.drafts = drafts;
     }
 
@@ -221,7 +215,6 @@ class EditorialPages {
                 "draft_revision",
                 req.getMethod().equals("POST") ? param(req, "draft_revision") : "");
         model.put("edit_conflict", conflict);
-        model.put("can_upload_image", account.can("add_media"));
         var response = studio.view(req, "form", model);
         return conflict == null
                 ? response
@@ -518,33 +511,7 @@ class EditorialPages {
     }
 
     /**
-     * 处理编辑器的媒体上传并返回可插入正文的图片链接。
-     *
-     * @param req 本次页面或接口请求
-     * @param image 编辑器提交的图片文件
-     * @return 媒体访问地址及登记信息，或权限和上传错误
-     */
-    @PostMapping("/admin/editor/upload/")
-    ResponseEntity<?> upload(
-            HttpServletRequest req,
-            @RequestParam(name = "image", required = false) MultipartFile image) {
-        if (!access.user(req).can("add_media")) {
-            return forbidden();
-        }
-        if (image == null || image.isEmpty()) {
-            return api(400, map("error", "请选择一张图片。"));
-        }
-        try {
-            var item =
-                    assets.addImage(image, limit(string(image.getOriginalFilename()), 140), false);
-            return api(201, map("url", item.get("get_absolute_url"), "label", item.get("label")));
-        } catch (IllegalArgumentException ex) {
-            return api(400, map("error", ex.getMessage()));
-        }
-    }
-
-    /**
-     * 报告摘要、媒体及站内链接在计划发布时间的问题。
+     * 检查摘要、图片替代文字和站内链接，并考虑计划发布时间。
      *
      * @param req 本次页面或接口请求
      * @return 带字段错误及发布提醒的检查结果，检查过程不保存文章
@@ -560,7 +527,7 @@ class EditorialPages {
         checkLength(errors, "body", body, 200000);
         checkLength(errors, "excerpt", excerpt, 300);
         checkLength(errors, "slug", slug, 100);
-        Long cover = checkId(req, "cover_id", errors), postId = checkId(req, "post_id", errors);
+        Long postId = checkId(req, "post_id", errors);
         if (!errors.isEmpty()) {
             return api(400, map("errors", errors));
         }
@@ -568,10 +535,6 @@ class EditorialPages {
         var issues = new ArrayList<Map<String, Object>>();
         if (excerpt.isBlank()) {
             issues.add(issue("excerpt", "补充一段摘要，便于读者在列表中了解内容。"));
-        }
-        if (cover != null
-                && !mediaExists(db.optional("select image from blog_media where id=?", cover))) {
-            issues.add(issue("cover", "封面图片文件缺失，请重新选择或上传。"));
         }
 
         var doc = Jsoup.parseBodyFragment(markdown.render(body).html());
@@ -752,14 +715,6 @@ class EditorialPages {
         if (path.startsWith("/admin/")) {
             return "这个地址需要登录后台才能打开";
         }
-        if (path.matches("/media/[0-9a-f-]{36}/")) {
-            return mediaExists(
-                            db.optional(
-                                    "select image from blog_media where \"key\"=?",
-                                    db.uuid(UUID.fromString(path.substring(7, path.length() - 1)))))
-                    ? null
-                    : "图片文件缺失，请重新上传";
-        }
         if (image) {
             return "这个地址未指向站内图片文件";
         }
@@ -807,17 +762,6 @@ class EditorialPages {
             return sitePath(path) ? null : "归档月份无效";
         }
         return sitePath(path) ? null : "找不到这个站内地址";
-    }
-
-    /**
-     * 核对媒体登记和物理文件是否同时存在。
-     *
-     * @param row 从媒体表查询的结果，允许为空
-     * @return 媒体记录和对应文件是否均可用
-     */
-    private boolean mediaExists(Map<String, Object> row) {
-        return row != null
-                && ReaderPages.checked(settings.data().resolve("media"), row.get("image")) != null;
     }
 
     /**
@@ -926,8 +870,6 @@ class EditorialPages {
                                 library ? "library" : metadata.getOrDefault("kind", "article"),
                                 "library_book_id",
                                 book,
-                                "cover_id",
-                                null,
                                 "pinned",
                                 metadata.getOrDefault("pinned", false),
                                 "allow_comments",
@@ -941,7 +883,6 @@ class EditorialPages {
                                 () -> {
                                     data.put("category_id", findTopic(topic, account));
                                     data.put("tag_ids", importedTags(metadata.get("tags"), account));
-                                    data.put("cover_id", importedCover(string(metadata.get("coverKey")), account));
                                     editing.validate(data, errors, 0);
                                     if (!errors.isEmpty()) {
                                         throw new IllegalArgumentException(
@@ -1114,7 +1055,7 @@ class EditorialPages {
             throw new IllegalArgumentException("Markdown 元数据应为属性列表。");
         }
         var metadata = new LinkedHashMap<String, Object>();
-        for (var key : List.of("title", "slug", "excerpt", "kind", "topic", "category", "coverKey")) {
+        for (var key : List.of("title", "slug", "excerpt", "kind", "topic", "category")) {
             if (values.containsKey(key)) {
                 if (!(values.get(key) instanceof String value)) {
                     throw new IllegalArgumentException("Markdown 元数据 " + key + " 必须是文本。");
@@ -1173,21 +1114,6 @@ class EditorialPages {
             ids.add(Long.toString(db.insert("blog_tag", map("name", title, "slug", slug))));
         }
         return List.copyOf(ids);
-    }
-
-    /**
-     * 通过稳定键找到本站已有的封面，遵守私有媒体的访问权限。
-     *
-     * @param key 文章导出时记录的媒体键
-     * @param account 当前导入人员
-     * @return 可使用的封面主键，否则为空
-     */
-    private Long importedCover(String key, SessionGate.Account account) {
-        if (!key.matches("[a-f0-9]{32}")) {
-            return null;
-        }
-        var cover = db.optional("select id,public from blog_media where key=?", key);
-        return cover != null && (flag(cover.get("public")) || account.view("media")) ? number(cover.get("id")) : null;
     }
 
     /**

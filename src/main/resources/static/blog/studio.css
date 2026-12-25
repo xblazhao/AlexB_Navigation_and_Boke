@@ -156,7 +156,7 @@ a:hover { color: var(--seal); }
 .object-tools > a:not(.studio-button), .object-tools summary { display: inline-flex; align-items: center; min-height: 38px; }
 .object-tools .studio-popover { inset-inline: 0 auto; }
 .object-tools summary { padding-inline: 0; color: var(--accent); }
-.studio-panel, .module, .media-governance-panel { min-width: 0; border: 1px solid var(--fine); background: var(--surface); padding: clamp(18px,2.3vw,32px); border-radius: 4px; }
+.studio-panel, .module { min-width: 0; border: 1px solid var(--fine); background: var(--surface); padding: clamp(18px,2.3vw,32px); border-radius: 4px; }
 .studio-panel > h2, .module > h2 { margin-bottom: 12px; }
 .studio-panel > h3 { border-top: 1px solid var(--fine); padding-top: 20px; margin: 23px 0 10px; }
 .studio-panel > p:not(.errornote) { color: var(--muted); }
@@ -358,7 +358,6 @@ thead { background: var(--subtle); color: var(--accent); font-family: var(--seri
 .drive-share a, #public-address-form .readonly { overflow-wrap: anywhere; }
 .drive-share .button { white-space: nowrap; padding: 6px 10px; }
 #public-address-form input[type=url] { width: min(100%, 38rem); }
-.studio-thumbnail { width: 54px; height: 40px; object-fit: cover; border-radius: 3px; }
 .selector, .selector-available, .selector-chosen { min-width: 0; }
 .selector .selector-filter { align-items: center; }
 .selector .selector-filter input { width: 50%; }
@@ -441,57 +440,6 @@ thead { background: var(--subtle); color: var(--accent); font-family: var(--seri
 .studio-status dt { font-weight: 600; }
 .studio-status dd { margin: 0; overflow-wrap: anywhere; }
 
-/* 媒体治理同时展示磁盘统计和按引用状态可操作的清单。 */
-.media-governance-panel :is(.media-summary, .media-toolbar, .media-clean-submit) {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.media-summary { padding: 0; margin: 0 0 20px; }
-.media-summary > div {
-  flex: 1 1 126px;
-  border: 1px solid var(--studio-line);
-  padding: 12px 15px;
-}
-.media-summary dt { color: var(--studio-muted); font-size: 13px; }
-.media-summary dd { margin: 4px 0 0; font-size: 19px; font-weight: 700; }
-.media-toolbar, .media-clean-submit { margin: 14px 0; align-items: center; }
-.media-records { padding: 0; margin: 18px 0 0; list-style: none; }
-.media-records > li {
-  list-style: none;
-  display: grid;
-  grid-template-columns: 26px 72px minmax(0, 1fr) auto auto;
-  align-items: center;
-  padding: 10px 0;
-  gap: 10px;
-  border-bottom: 1px solid var(--studio-line);
-}
-.media-select { text-align: center; }
-.media-image {
-  display: grid;
-  grid-column: 2;
-  place-items: center;
-  min-height: 50px;
-  background: var(--studio-well);
-  text-align: center;
-  font-size: 12px;
-}
-.media-image img { width: 72px; height: 50px; object-fit: contain; }
-.media-description { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
-.media-description small, .media-weight { color: var(--studio-muted); }
-.media-maintain > figure { margin: 0 0 16px; }
-.media-maintain > figure img { display: block; max-width: 100%; max-height: 440px; object-fit: contain; }
-.media-maintain form { max-width: 560px; margin-top: 20px; }
-.media-maintain form > label { display: block; margin-top: 14px; }
-.media-maintain textarea { box-sizing: border-box; width: 100%; max-width: 100%; }
-.media-maintain input[type="file"] { max-width: 100%; }
-@media(max-width: 550px) {
-  .media-records > li { grid-template-columns: 20px 56px minmax(0,1fr) auto; gap: 7px; }
-  .media-image img { width: 56px; }
-  .media-weight { display: none; }
-}
-
-
 @media (max-width: 850px) {
   .studio-landscape .writing-actions { gap: 8px; }
   .studio-landscape .studio-button { padding-inline: 12px; font-size: 15px; }
@@ -546,7 +494,6 @@ thead { background: var(--subtle); color: var(--accent); font-family: var(--seri
   .selector select { height: 10em; min-height: 120px; }
   .submit-row > * { flex: 1 1 130px; text-align: center; }
   .studio-status > div { gap: 8px; }
-  .media-clean-submit input[type=checkbox] { flex: none; }
 }
 @media (max-width: 390px) {
   .studio-landscape .studio-button { padding-inline: 9px; }

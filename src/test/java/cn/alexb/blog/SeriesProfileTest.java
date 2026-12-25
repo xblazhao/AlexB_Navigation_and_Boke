@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 /**
  * 核对旧专栏配置能继续使用，新字段受首页设置的同一套校验保护。
  *
@@ -22,47 +24,47 @@ class SeriesProfileTest {
     SeriesProfileTest() {}
 
     /**
-     * 从旧 JSON 生成可持久化的地址，兼容已有的同名专栏。
+     * 兼容旧配置中的媒体字段，重写时只保留专栏文本、地址和文章顺序。
      *
      * @throws JsonProcessingException 旧配置或重写后的配置无法解析
      */
     @Test
-    void keepsLegacyColumnsAndTheirOrder() throws JsonProcessingException {
+    void keepsLegacyColumnsAndTheirOrderWithoutStoredMedia() throws JsonProcessingException {
         var json = new ObjectMapper();
         var profile =
                 json.readValue(
                         """
-                {"layout":"B","modules":[],"wallpaper":"","rotation":"manual",
-                 "series":[{"name":"同名专栏","posts":[12,11]},{"name":"同名专栏","posts":[13]}]}
+                {"layout":"B","modules":[],"wallpaper":"/media/old/","rotation":"manual",
+                 "series":[{"name":"同名专栏","posts":[12,11],"intro":"简介","cover":"/media/old/"},
+                           {"name":"同名专栏","posts":[13]}]}
                 """,
                         HomeTools.Profile.class);
         assertTrue(profile.valid());
         var columns = profile.series();
-        assertEquals(12L, columns.getFirst().posts().getFirst());
-        assertEquals("", columns.getFirst().intro());
-        assertEquals("", columns.getFirst().cover());
+        assertEquals(List.of(12L, 11L), columns.getFirst().posts());
+        assertEquals("简介", columns.getFirst().intro());
         assertFalse(columns.getFirst().slug().equals(columns.getLast().slug()));
-        assertEquals(
-                columns,
-                json.readValue(json.writeValueAsString(profile), HomeTools.Profile.class).series());
+        var rewritten = json.valueToTree(profile);
+        assertFalse(rewritten.has("wallpaper"));
+        assertFalse(rewritten.at("/series/0").has("cover"));
+        assertEquals(columns, json.treeToValue(rewritten, HomeTools.Profile.class).series());
     }
 
     /**
-     * 防止不合法的地址标识、重复地址或外站图片进入专栏配置。
+     * 防止不合法的地址标识或重复地址进入专栏配置。
      *
      * @throws JsonProcessingException 测试配置无法解析
      */
     @Test
-    void rejectsUnusableAddressesAndCover() throws JsonProcessingException {
+    void rejectsUnusableAndDuplicateAddresses() throws JsonProcessingException {
         var json = new ObjectMapper();
         String profile =
                 """
-                {"layout":"B","modules":[],"wallpaper":"","rotation":"manual","series":[%s]}
+                {"layout":"B","modules":[],"rotation":"manual","series":[%s]}
                 """;
         String good =
                 """
-                {"name":"第一辑","posts":[8],"slug":"java-series","intro":"简介",
-                 "cover":"/media/a5936b29-3a05-470f-92ea-c67614787600/"}
+                {"name":"第一辑","posts":[8],"slug":"java-series","intro":"简介"}
                 """;
         assertTrue(json.readValue(profile.formatted(good), HomeTools.Profile.class).valid());
         assertFalse(
@@ -71,11 +73,6 @@ class SeriesProfileTest {
         assertFalse(
                 json.readValue(
                                 profile.formatted(good.replace("java-series", "../x")),
-                                HomeTools.Profile.class)
-                        .valid());
-        assertFalse(
-                json.readValue(
-                                profile.formatted(good.replace("/media/", "https://example.test/")),
                                 HomeTools.Profile.class)
                         .valid());
     }

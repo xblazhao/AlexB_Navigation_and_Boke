@@ -9,7 +9,7 @@
   const statusLine = panel.querySelector('[data-check-status]');
   const results = panel.querySelector('[data-check-results]');
   const csrf = form.elements.csrfmiddlewaretoken.value;
-  const inputNames = ['body', 'excerpt', 'slug', 'cover', 'status', 'publish_at_0', 'publish_at_1'];
+  const inputNames = ['body', 'excerpt', 'slug', 'status', 'publish_at_0', 'publish_at_1'];
   let turn = 0;
   let cleanState = null;
   let approvedState = null;
@@ -66,7 +66,6 @@
     showIssues([]);
     const body = new FormData();
     for (const [key, value] of Object.entries(data)) body.set(key, value);
-    body.set('cover_id', data.cover);
     body.set('post_id', panel.dataset.postId);
     try {
       const response = await fetch(panel.dataset.checkUrl, {method: 'POST', headers: {'X-CSRFToken': csrf}, body});
@@ -80,7 +79,7 @@
       showIssues(issues);
       if (!issues.length) {
         cleanState = checkedState;
-        statusLine.textContent = '摘要、站内图片和站内链接检查通过。';
+        statusLine.textContent = '摘要、图片替代文字和站内链接检查通过。';
         if (submission) submit(checkedState, submission.submitter);
         return;
       }

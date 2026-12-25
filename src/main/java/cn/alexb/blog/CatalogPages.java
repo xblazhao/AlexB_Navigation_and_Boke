@@ -94,9 +94,11 @@ class CatalogPages {
      */
     @GetMapping("/")
     ResponseEntity<String> home(HttpServletRequest req) {
-        var posts = summaries(content.posts(PUBLIC + " and kind in ('article','note')", Instant.now()));
-        var pinned = select(posts, p -> flag(p.get("pinned")));
-        var featured = (pinned.isEmpty() ? posts : pinned).stream().findFirst().orElse(null);
+        var now = Instant.now();
+        var latest = summaries(content.posts(PUBLIC + " and kind in ('article','note')", now));
+        // 首页展示栏只读取带有显式置顶时间的公开作品，覆盖全部文章类型。
+        var pinned = content.pinnedPosts(now);
+        var featured = (pinned.isEmpty() ? latest : pinned).stream().findFirst().orElse(null);
         var more = pinned.stream().skip(1).limit(2).toList();
         var shortcuts = homeTools.read();
         var engine = shortcuts.engine("");
@@ -126,7 +128,7 @@ class CatalogPages {
                                                 "url",
                                                 el.attr("data-scene-url")))
                         .toList();
-        var notes = select(posts, p -> "note".equals(p.get("kind")));
+        var notes = select(latest, p -> "note".equals(p.get("kind")));
         var day = java.time.LocalDate.now(settings.zone()).toEpochDay();
         return views.page(
                 req,
@@ -136,6 +138,8 @@ class CatalogPages {
                         featured,
                         "more_pinned",
                         more,
+                        "pinned_posts",
+                        pinned,
                         "body_class",
                         "portal layout-" + profile.layout(),
                         "layout",
@@ -148,16 +152,12 @@ class CatalogPages {
                         user.id() > 0 && !guestView ? accounts.snapshot(user) : null,
                         "scenes",
                         scenes,
-                        "wallpaper",
-                        profile.wallpaper(),
                         "rotation",
                         profile.rotation(),
                         "review",
                         notes.isEmpty() ? null : notes.get(Math.floorMod(day, notes.size())),
-                        "latest",
-                        take(select(posts, p -> p != featured && !more.contains(p)), 4),
                         "notes",
-                        take(select(posts, p -> "note".equals(p.get("kind"))), 3),
+                        take(select(latest, p -> "note".equals(p.get("kind"))), 3),
                         "projects",
                         take(content.projects(), 2),
                         "system_links",
@@ -1056,9 +1056,7 @@ class CatalogPages {
                                             "publish_at",
                                             p.get("publish_at"),
                                             "category",
-                                            p.get("category"),
-                                            "cover",
-                                            p.get("cover")),
+                                            p.get("category")),
                                     "title",
                                     fragments(string(p.get("title")), pattern),
                                     "slug",

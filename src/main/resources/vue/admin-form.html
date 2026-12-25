@@ -1,4 +1,4 @@
-<!-- 通用后台编辑表单。字段只读、编辑按钮、媒体工具和历史操作由页面权限决定。 -->
+<!-- 通用后台编辑表单。字段只读、编辑按钮和历史操作由页面权限决定。 -->
 <nav class="object-tools" v-if="tools.length" aria-label="当前记录操作">
   <a v-for="tool in tools" :key="tool.url" :href="tool.url" :class="tool.css || ''"
       :target="tool.target || null" :rel="tool.target ? 'noopener' : null">{{ tool.label }}</a>
@@ -93,7 +93,7 @@
         <section id="editorial-check" class="editorial-check" aria-labelledby="editorial-title"
          data-check-url="/admin/editor/check/" :data-post-id="post_id || ''" v-if="editable" hidden>
   <h2 id="editorial-title">发布前检查</h2>
-  <p>检查摘要、站内图片、图片描述和站内链接。</p>
+  <p>检查摘要、图片替代文字和站内链接。</p>
   <div class="editorial-actions">
     <button type="button" data-check-now>检查当前内容</button>
     <button type="button" data-check-continue hidden>仍然保存</button>

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.net.*;
 import java.net.http.*;
@@ -31,6 +32,18 @@ class LegacyDatabaseTest {
 
     /** 容纳临时旧版数据库与测试上传文件的隔离目录。 */
     @TempDir static Path data;
+
+    /** 旧站内媒体的公开链接，升级后即使原文件仍在也不可访问。 */
+    private static final String RETIRED_MEDIA_PATH = "/media/12345678-1234-1234-1234-123456789abc/";
+
+    /** 遗留文章源码，用于核对迁移没有改写正文内容。 */
+    private static final String LEGACY_ARTICLE_BODY = "# 历史正文\n\n![旧图](" + RETIRED_MEDIA_PATH + ")";
+
+    /** 升级前已分享的网盘文件及其原始内容。 */
+    private static final String LEGACY_DRIVE_BODY = "legacy drive data\n";
+
+    /** 旧网盘分享必须保持原有公开地址。 */
+    private static final String LEGACY_SHARE_PATH = "/share/01234567-89ab-cdef-0123-456789abcdef/";
 
     /** 承载测试请求的 Spring 容器。 */
     private static ServletWebServerApplicationContext application;
@@ -276,13 +289,58 @@ class LegacyDatabaseTest {
                             + " values(1,1,'view_post','Can view post')");
             sql.execute(
                     "insert into auth_user_user_permissions(user_id,permission_id) values(2,1)");
+            sql.execute("""
+                    insert into blog_media(id,key,label,image,public,created)
+                    values(1,'12345678123412341234123456789abc','旧图','images/old.webp',true,
+                           '2024-01-03 00:00:00')
+                    """);
+            sql.execute("update blog_site set avatar_id=1 where id=1");
+            try (var update = db.prepareStatement("update blog_post set cover_id=1,body=? where id=1")) {
+                update.setString(1, LEGACY_ARTICLE_BODY);
+                update.executeUpdate();
+            }
+            try (var version = db.prepareStatement(
+                    "insert into blog_version(id,snapshot,created,post_id) values(1,?,'2024-01-03 00:00:00',1)")) {
+                version.setString(1, new ObjectMapper().writeValueAsString(
+                        Map.of("body", LEGACY_ARTICLE_BODY, "cover_id", 1)));
+                version.executeUpdate();
+            }
+            sql.execute("insert into django_content_type(id,app_label,model) values(2,'blog','media')");
+            sql.execute("""
+                    insert into auth_permission(id,content_type_id,codename,name)
+                    values(2,2,'view_media','Can view media')
+                    """);
+            sql.execute("insert into auth_user_user_permissions(user_id,permission_id) values(2,2)");
+            sql.execute("insert into auth_group(id,name) values(1,'旧媒体编辑')");
+            sql.execute("insert into auth_group_permissions(group_id,permission_id) values(1,2)");
+            sql.execute("""
+                    insert into blog_project(id,name,description,repository,demo_url,technology,"order",public,github)
+                    values(1,'旧项目','旧项目简介','fixture/legacy-project','','Java',100,true,'{"stars":7}')
+                    """);
+            sql.execute("""
+                    insert into blog_drivefile(id,name,blob,size,created,share_token,share_until)
+                    values(1,'旧资料.txt','old-drive-file',18,'2024-01-03 00:00:00',
+                           '0123456789abcdef0123456789abcdef','2099-01-02 00:00:00')
+                    """);
         }
+        Files.writeString(Files.createDirectories(data.resolve("drive")).resolve("old-drive-file"),
+                LEGACY_DRIVE_BODY);
+        Files.writeString(Files.createDirectories(data.resolve("media/images")).resolve("old.webp"), "old media");
+        var upgrade = new BlogSettings(new MockEnvironment()
+                .withProperty("blog.config", data.resolve("empty.env").toString())
+                .withProperty("blog.data", data.toString())
+                .withProperty("blog.command", "upgrade_db")
+                .withProperty("POSTGRES_HOST", ""));
+        new Database(upgrade, new ObjectMapper());
+        new Database(upgrade, new ObjectMapper()); // 重复执行显式升级，防止破坏已迁移的数据。
         application =
                 (ServletWebServerApplicationContext)
                         SpringApplication.run(
                                 BlogApplication.class,
                                 "--server.port=0",
+                                "--server.address=127.0.0.1",
                                 "--blog.data=" + data,
+                                "--POSTGRES_HOST=",
                                 "--MONGO_ENABLED=0",
                                 "--blog.config=" + data.resolve("empty.env"),
                                 "--spring.main.banner-mode=off");
@@ -424,10 +482,12 @@ class LegacyDatabaseTest {
         viewer.login("viewer");
         String path = "/admin/operations/presentation/";
         assertEquals(403, viewer.get(path).statusCode());
-        assertTrue(writer.get(path).body().contains("默认分享图链接"));
+        var presentation = writer.get(path);
+        assertEquals(200, presentation.statusCode());
+        assertFalse(presentation.body().contains("默认分享图链接"));
         try {
             var values = Map.of("title_template", "{site} ｜ {title}", "description", "定制默认摘要",
-                    "image_path", "", "notice", "<script>secret-notice</script>");
+                    "notice", "<script>secret-notice</script>");
             assertEquals(302, writer.post(path, values).statusCode());
             var result = new Browser().get("/privacy/").body();
             assertTrue(result.contains("｜ 隐私与浏览器存储</title>"));
@@ -541,8 +601,7 @@ class LegacyDatabaseTest {
         var db = application.getBean(Database.class);
         long id = disposablePost("offline-public-fixture");
         db.update("blog_post", id, Database.map("title", "可离线阅读", "body",
-                "# 离线正文\n\n[私密文件](/share/12345678-1234-1234-1234-123456789abc/)\n\n"
-                        + "![站内图](/media/12345678-1234-1234-1234-123456789abc/)"));
+                "# 离线正文\n\n[私密文件](/share/12345678-1234-1234-1234-123456789abc/)"));
         try {
             var visitor = new Browser();
             var staff = new Browser();
@@ -577,75 +636,247 @@ class LegacyDatabaseTest {
     }
 
     /**
-     * 验证媒体治理的后台入口、替代文本表单、引用保护、权限和清理确认。
+     * 旧库升级移除媒体结构和授权，但原始正文、历史版本、项目和网盘分享仍可使用。
      *
-     * @throws Exception 测试站点请求或写入临时媒体失败时
+     * @throws Exception 发起测试请求或解析历史记录失败时
      */
     @Test
-    void studioMediaGovernsLegacyUploads() throws Exception {
+    void upgradesLegacyMediaWithoutDeletingArticlesProjectsOrDriveFiles() throws Exception {
         var db = application.getBean(Database.class);
-        var studio = new Browser();
-        studio.login("writer");
+        assertNull(db.optional("select name from sqlite_schema where name='blog_media'"));
+        assertNull(db.optional("select name from pragma_table_info('blog_post') where name='cover_id'"));
+        assertNull(db.optional("select name from pragma_table_info('blog_site') where name='avatar_id'"));
+        assertNull(db.optional("select id from django_content_type where app_label='blog' and model='media'"));
+        assertNull(db.optional("select id from auth_permission where codename='view_media'"));
+        assertNull(db.optional("select id from auth_user_user_permissions where permission_id=2"));
+        assertNull(db.optional("select id from auth_group_permissions where permission_id=2"));
+        assertTrue(db.rows("pragma foreign_key_check").isEmpty());
+        assertEquals(LEGACY_ARTICLE_BODY, db.optional("select body from blog_post where id=1").get("body"));
+        var version = db.jsonMap(db.optional("select snapshot from blog_version where id=1").get("snapshot"));
+        assertEquals(Map.of("body", LEGACY_ARTICLE_BODY), version);
+        var project = db.optional("select repository,github from blog_project where id=1");
+        assertEquals("fixture/legacy-project", project.get("repository"));
+        assertEquals(7, db.jsonMap(project.get("github")).get("stars"));
+
+        var visitor = new Browser();
+        assertEquals(404, visitor.get(RETIRED_MEDIA_PATH).statusCode());
+        var article = visitor.get("/post/legacy-post/");
+        assertEquals(200, article.statusCode());
+        assertTrue(article.body().contains("历史正文"));
+        var projects = org.jsoup.Jsoup.parse(visitor.get("/projects/").body());
+        assertEquals("旧项目", projects.select("#project-1 h2").text());
+        var drive = visitor.get(LEGACY_SHARE_PATH);
+        assertEquals(200, drive.statusCode());
+        assertEquals(LEGACY_DRIVE_BODY, drive.body());
+        assertTrue(drive.headers().firstValue("Content-Disposition").orElseThrow().startsWith("attachment"));
+    }
+
+    /**
+     * 新统计归档不再备份媒体，旧统计归档仍能读取但不会还原媒体条目。
+     *
+     * @throws Exception 写入或读取隔离的 ZIP 归档失败时
+     */
+    @Test
+    void archivesVisitDataWithoutRestoringLegacyMedia() throws Exception {
+        var archive = application.getBean(AssetArchive.class);
+        Path backup = data.resolve("visit-backup.zip");
+        archive.backup(backup);
+        try (var zip = new java.util.zip.ZipFile(backup.toFile())) {
+            assertEquals(List.of("visits.jsonl"), zip.stream().map(java.util.zip.ZipEntry::getName).toList());
+        }
+
+        Path old = data.resolve("legacy-visit-backup.zip");
+        String retiredEntry = "media/images/99999999999999999999999999999999.webp";
+        try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(old))) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("visits.jsonl"));
+            zip.closeEntry();
+            zip.putNextEntry(new java.util.zip.ZipEntry(retiredEntry));
+            zip.write(new byte[] {1, 2, 3});
+            zip.closeEntry();
+        }
+        archive.restore(old);
+        assertFalse(Files.exists(data.resolve(retiredEntry)));
+    }
+
+    /**
+     * 原媒体库及其上传接口已撤除，后台文章、站点设置和网盘仍然可访问。
+     *
+     * @throws Exception 请求测试站点失败时
+     */
+    @Test
+    void removesLegacyMediaRoutesAndAdminFields() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var dashboard = org.jsoup.Jsoup.parse(writer.get("/admin/").body());
+        assertTrue(dashboard.select("a[href^=/admin/blog/media/]").isEmpty());
+        assertFalse(dashboard.select("a[href=/admin/blog/drivefile/]").isEmpty());
+        assertEquals(404, writer.get("/admin/blog/media/").statusCode());
+        assertEquals(404, writer.get("/admin/blog/media/add/").statusCode());
+        assertEquals(404, writer.post("/admin/editor/upload/", Map.of()).statusCode());
+        assertEquals(404, writer.post(HomeTools.SETTINGS_PATH + "image/", Map.of()).statusCode());
+        var editor = writer.get("/admin/blog/post/1/change/");
+        assertEquals(200, editor.statusCode());
+        assertTrue(org.jsoup.Jsoup.parse(editor.body()).select("[name=cover],[name=cover_id]").isEmpty());
+        var site = writer.get("/admin/blog/site/");
+        assertEquals(200, site.statusCode());
+        assertTrue(org.jsoup.Jsoup.parse(site.body()).select("[name=avatar],[name=avatar_id]").isEmpty());
+    }
+
+    /**
+     * 后台按权限显示项目管理，项目的新增、编辑、公开状态与删除即时反映到前台。
+     *
+     * @throws Exception 启用测试会话或提交项目表单失败时
+     */
+    @Test
+    void managesProjectsAndReflectsPublicationOnTheHomePage() throws Exception {
+        String root = "/admin/blog/project/";
+        String add = root + "add/";
+        String name = "项目管理回归样例";
+        var db = application.getBean(Database.class);
+        var visitor = new Browser();
+        assertEquals(302, visitor.get(root).statusCode());
         var viewer = new Browser();
         viewer.login("viewer");
-        assertEquals(403, viewer.get(MediaPages.ROOT).statusCode());
-        var library = org.jsoup.Jsoup.parse(studio.get("/admin/blog/media/").body());
-        assertNotNull(library.selectFirst("a[href=" + MediaPages.ROOT + "]"));
+        assertEquals(403, viewer.get(root).statusCode());
+        assertEquals(403, viewer.post(add, Map.of()).statusCode());
+        var dashboard = org.jsoup.Jsoup.parse(viewer.get("/admin/").body());
+        assertTrue(dashboard.select("#navigation a[href=" + root + "]").isEmpty());
 
-        String key = UUID.randomUUID().toString().replace("-", "");
-        String image = "images/" + key + ".webp";
-        var file = data.resolve("media").resolve(image);
-        Files.createDirectories(file.getParent());
-        Files.write(file, new byte[] {1, 2, 3});
-        long id = db.insert(
-                "blog_media",
-                Database.map("key", key, "image", image, "label", "测试媒资",
-                        "public", true, "created", Instant.now()));
-        long post = disposablePost("media-sample-cover");
-        db.update("blog_post", post, Database.map("cover_id", id));
-        String details = MediaPages.ROOT + id + "/";
+        var writer = new Browser();
+        writer.login("writer");
+        var studio = org.jsoup.Jsoup.parse(writer.get("/admin/").body());
+        assertEquals("项目管理", studio.select("#navigation a[href=" + root + "]").text());
+        var list = writer.get(root);
+        assertEquals(200, list.statusCode());
+        assertNotNull(org.jsoup.Jsoup.parse(list.body()).selectFirst("a[href=" + add + "]"));
+        assertEquals(200, writer.get(add).statusCode());
+        var form = new HashMap<>(Map.of(
+                "name", name, "description", "新增项目简介", "repository", "fixture/project-crud",
+                "demo_url", "https://demo.example.test/project/", "technology", "Java / Vue",
+                "order", "0"));
+        try {
+            assertEquals(302, writer.post(add, form).statusCode());
+            var saved = db.optional("select id from blog_project where name=?", name);
+            assertNotNull(saved);
+            String id = saved.get("id").toString();
+            String card = "/projects/#project-" + id;
+            String edit = root + id + "/change/";
+            String deletion = root + id + "/delete/";
+            var listing = org.jsoup.Jsoup.parse(writer.get(root).body());
+            assertEquals(name, listing.select("a[href=" + edit + "]").text());
+            assertFalse(visitor.get("/").body().contains(name));
+            assertFalse(visitor.get("/projects/").body().contains(name));
 
-        var listing = studio.get(MediaPages.ROOT);
-        assertEquals(200, listing.statusCode());
-        assertTrue(listing.body().contains("文章封面 1 条"));
-        var edit = studio.get(details);
-        assertEquals(200, edit.statusCode());
-        var form = org.jsoup.Jsoup.parse(edit.body());
-        var csrf = form.selectFirst("form[enctype=multipart/form-data] input[name=csrfmiddlewaretoken]");
-        assertNotNull(csrf);
-        assertNotNull(form.selectFirst("textarea[name=alt]"));
-        var alt = Map.of("alt", "远山与松林", "original", image);
-        assertEquals(403, studio.send(details, alt, "invalid").statusCode());
-        String boundary = UUID.randomUUID().toString();
-        var multipart = new StringBuilder();
-        Map.of("alt", alt.get("alt"), "original", image, "csrfmiddlewaretoken", csrf.val())
-                .forEach((name, value) -> multipart
-                        .append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"")
-                        .append(name).append("\"\r\n\r\n").append(value).append("\r\n"));
-        multipart.append("--").append(boundary).append("--\r\n");
-        var update = HttpRequest.newBuilder(base.resolve(details))
-                .header("Origin", base.toString())
-                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofString(multipart.toString()))
-                .build();
-        assertEquals(302,
-                studio.client.send(update, HttpResponse.BodyHandlers.ofString()).statusCode());
-        var page = org.jsoup.Jsoup.parse(studio.get("/post/media-sample-cover/").body());
-        assertNotNull(page.selectFirst("main img[alt=远山与松林]"));
+            var editor = org.jsoup.Jsoup.parse(writer.get(edit).body());
+            assertEquals("fixture/project-crud", editor.select("input[name=repository]").val());
+            assertEquals("新增项目简介", editor.select("textarea[name=description]").text());
+            form.put("description", "更新后的项目简介");
+            form.put("technology", "Java / Vue / SQLite");
+            form.put("public", "on");
+            assertEquals(302, writer.post(edit, form).statusCode());
+            var home = org.jsoup.Jsoup.parse(visitor.get("/").body());
+            var highlighted = home.selectFirst(".module-projects a.portal-row");
+            assertNotNull(highlighted);
+            assertEquals(card, highlighted.attr("href"));
+            assertTrue(highlighted.text().contains(name));
+            assertEquals("Java / Vue / SQLite", highlighted.select("small").text());
+            var project = org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select("#project-" + id);
+            assertEquals(name, project.select("h2").text());
+            assertEquals("更新后的项目简介", project.select("p").text());
+            assertEquals(List.of("https://github.com/fixture/project-crud", "https://demo.example.test/project/"),
+                    project.select(".project-actions a").eachAttr("href"));
 
-        var delete = Map.of("selected", Long.toString(id), "confirm", "yes");
-        assertEquals(302, studio.post(MediaPages.ROOT, delete).statusCode());
-        assertTrue(studio.get(MediaPages.ROOT + "?unused=true").body().contains("仍被引用"));
-        assertTrue(Files.exists(file));
-        db.update("blog_post", post, Database.map("cover_id", null));
-        assertEquals(302, studio.post(MediaPages.ROOT, Map.of("selected", Long.toString(id))).statusCode());
-        assertTrue(Files.exists(file));
-        assertEquals(302, studio.post(MediaPages.ROOT, delete).statusCode());
-        assertFalse(Files.exists(file));
-        assertNull(db.optional("select id from blog_media where id=?", id));
-        db.execute("delete from blog_postslug where post_id=?", post);
-        db.execute("delete from blog_version where post_id=?", post);
-        db.execute("delete from blog_post where id=?", post);
+            assertEquals(403, viewer.get(deletion).statusCode());
+            var confirmation = writer.get(deletion);
+            assertEquals(200, confirmation.statusCode());
+            assertTrue(confirmation.body().contains(name));
+            assertEquals(302, writer.post(deletion, Map.of("post", "yes")).statusCode());
+            assertNull(db.optional("select id from blog_project where id=?", id));
+            assertFalse(visitor.get("/").body().contains(name));
+            assertFalse(visitor.get("/projects/").body().contains(name));
+        } finally {
+            db.execute("delete from blog_project where name=?", name);
+        }
+    }
+
+    /**
+     * 验证粘贴仓库完整地址后可独立修改或清除两个链接，校验失败保留原值且不写库。
+     *
+     * @throws Exception 创建测试会话、提交后台表单或读取项目页失败时
+     */
+    @Test
+    void acceptsProjectLinksIndependently() throws Exception {
+        String root = "/admin/blog/project/";
+        String name = "项目网址回归样例";
+        String github = "https://github.com/Example/Ink-Page";
+        String usage = "https://demo.example.test/app/?a=1&b=2#start";
+        var db = application.getBean(Database.class);
+        var writer = new Browser();
+        writer.login("writer");
+        var visitor = new Browser();
+        var form = new HashMap<>(Map.of(
+                "name", name, "public", "on", "order", "2",
+                "repository", github + ".git", "demo_url", usage));
+        try {
+            assertEquals(302, writer.post(root + "add/", form).statusCode());
+            var saved = db.optional("select * from blog_project where name=?", name);
+            assertNotNull(saved);
+            assertEquals("Example/Ink-Page", saved.get("repository"));
+            assertEquals(usage, saved.get("demo_url"));
+            String edit = root + saved.get("id") + "/change/";
+            String actions = "#project-" + saved.get("id") + " .project-actions a";
+            var listing = org.jsoup.Jsoup.parse(writer.get(root).body())
+                    .select("tr:has(a[href=" + edit + "])");
+            assertEquals(github, listing.select(".field-repository a").attr("href"));
+            assertEquals(usage, listing.select(".field-demo_url a").attr("href"));
+            var editor = org.jsoup.Jsoup.parse(writer.get(edit).body());
+            assertTrue(editor.select("#help_repository").text().contains("https://github.com/"));
+            assertEquals(usage, editor.select("input[name=demo_url]").val());
+            assertEquals(List.of(github, usage),
+                    org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select(actions).eachAttr("href"));
+
+            form.put("repository", "https://git.example.test/Example/Ink-Page");
+            form.put("demo_url", "javascript:invalid");
+            var rejected = org.jsoup.Jsoup.parse(writer.post(edit, form).body());
+            assertFalse(rejected.select(".field-repository .errorlist").isEmpty());
+            assertFalse(rejected.select(".field-demo_url .errorlist").isEmpty());
+            assertEquals(form.get("repository"), rejected.select("[name=repository]").val());
+            assertEquals(form.get("demo_url"), rejected.select("[name=demo_url]").val());
+            assertEquals(List.of(github, usage),
+                    org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select(actions).eachAttr("href"));
+
+            // 同一仓库换用 SSH 克隆地址提交时，应保留已同步的仓库信息。
+            db.execute("update blog_project set github=? where id=?", "{\"stars\":9}", saved.get("id"));
+            form.put("repository", "git@github.com:Example/Ink-Page.git");
+            form.put("demo_url", usage);
+            assertEquals(302, writer.post(edit, form).statusCode());
+            var unchanged = db.optional("select github from blog_project where id=?", saved.get("id"));
+            assertEquals(9, db.jsonMap(unchanged.get("github")).get("stars"));
+
+            form.put("demo_url", "https://demo.example.test/" + "x".repeat(200));
+            var tooLong = org.jsoup.Jsoup.parse(writer.post(edit, form).body());
+            assertTrue(tooLong.select(".field-demo_url .errorlist").text().contains("200"));
+            assertEquals(form.get("demo_url"), tooLong.select("[name=demo_url]").val());
+            form.put("repository", "");
+            form.put("demo_url", "demo.example.test/start");
+            assertEquals(302, writer.post(edit, form).statusCode());
+            assertEquals(List.of("https://demo.example.test/start"),
+                    org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select(actions).eachAttr("href"));
+            form.put("demo_url", "/tools/start/");
+            assertEquals(302, writer.post(edit, form).statusCode());
+            assertEquals(List.of("/tools/start/"),
+                    org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select(actions).eachAttr("href"));
+            form.put("repository", github + "/?tab=readme#usage");
+            form.put("demo_url", "");
+            assertEquals(302, writer.post(edit, form).statusCode());
+            assertEquals(List.of(github),
+                    org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select(actions).eachAttr("href"));
+            form.put("repository", "");
+            assertEquals(302, writer.post(edit, form).statusCode());
+            assertTrue(org.jsoup.Jsoup.parse(visitor.get("/projects/").body()).select(actions).isEmpty());
+        } finally {
+            db.execute("delete from blog_project where name=?", name);
+        }
     }
 
     /**
@@ -972,12 +1203,8 @@ class LegacyDatabaseTest {
         assertTrue(home.select(".ink-poem").text().contains("坐看云起时"));
         assertNotNull(home.selectFirst(".portal-dock .quick-app a"));
         assertNotNull(home.selectFirst(".module-resume a.resume-card"));
-        var recent = home.select(".module-news a[href=/post/legacy-post/]");
-        assertEquals(1, recent.size());
-        assertEquals("历史文章", recent.select("strong").text());
-
-        // 即使只有一个链接，也要防止同一行又输出了一遍纯文本标题。
-        assertEquals(1, recent.text().split("历史文章", -1).length - 1);
+        assertEquals("置顶文章", home.select(".module-news h2").text());
+        assertTrue(home.select(".module-news a.portal-row").isEmpty());
         assertTrue(home.select(".module-news a[href=/post/draft/]").isEmpty());
 
         var post = org.jsoup.Jsoup.parse(browser.get("/post/legacy-post/").body());
@@ -990,6 +1217,133 @@ class LegacyDatabaseTest {
         assertNotNull(actions.selectFirst("[data-reading-favorite]"));
         assertNotNull(actions.selectFirst("[data-copy-link]"));
         assertNotNull(actions.selectFirst("[data-reading-resume]"));
+    }
+
+    /**
+     * 首页置顶模块按置顶时间展示所有公开内容类型，不受正文修改或最新发布日期影响。
+     *
+     * @throws Exception 插入隔离文章或读取首页首屏失败时
+     */
+    @Test
+    void homePinboardShowsEveryPublicTypeInPinOrder() throws Exception {
+        var db = application.getBean(Database.class);
+        var content = application.getBean(BlogContent.class);
+        String token = UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now();
+        List<Long> ids = new ArrayList<>();
+        try {
+            int position = 0;
+            for (String kind : List.of("article", "note", "reference", "library")) {
+                var values =
+                        Database.map(
+                                "title", "置顶顺序 " + kind + " " + token,
+                                "slug", "pin-order-" + kind + "-" + token,
+                                "excerpt", "",
+                                "body", "正文",
+                                "kind", kind,
+                                "status", "published",
+                                "pinned", true,
+                                "pinned_at", now.minusSeconds(60 - position * 5L),
+                                "allow_comments", true,
+                                "publish_at", now.minusSeconds(90 - position),
+                                "updated", now.minusSeconds(90 - position));
+                ids.add(db.insert("blog_post", values));
+                position++;
+            }
+            long unpinned =
+                    db.insert(
+                            "blog_post",
+                            Database.map(
+                                    "title", "未置顶 " + token,
+                                    "slug", "not-pinned-" + token,
+                                    "excerpt", "",
+                                    "body", "正文",
+                                    "kind", "article",
+                                    "status", "published",
+                                    "pinned", false,
+                                    "pinned_at", null,
+                                    "allow_comments", true,
+                                    "publish_at", now.plusSeconds(900),
+                                    "updated", now.plusSeconds(900)));
+            ids.add(unpinned);
+
+            var ordered = content.pinnedPosts(now);
+            assertEquals(
+                    List.of("置顶顺序 library " + token, "置顶顺序 reference " + token,
+                            "置顶顺序 note " + token, "置顶顺序 article " + token),
+                    ordered.stream()
+                            .filter(row -> Database.string(row.get("title")).contains(token))
+                            .map(row -> Database.string(row.get("title")))
+                            .toList());
+
+            // 最新发布、排期未到和不同置顶状态均不改变首页归属。
+            db.update("blog_post", ids.getFirst(), Database.map("updated", now.plusSeconds(3600)));
+            db.update(
+                    "blog_post",
+                    ids.get(1),
+                    Database.map(
+                            "status", "scheduled",
+                            "publish_at", now.plusSeconds(3600)));
+            var page = org.jsoup.Jsoup.parse(new Browser().get("/").body());
+            var rows =
+                    page.select(".module-news a.portal-row")
+                            .stream()
+                            .filter(row -> row.text().contains(token))
+                            .toList();
+            assertEquals(3, rows.size());
+            assertTrue(rows.getFirst().text().contains("置顶顺序 library " + token));
+            assertTrue(rows.stream().noneMatch(row -> row.text().contains("未置顶 " + token)));
+            assertTrue(rows.stream().noneMatch(row -> row.text().contains("置顶顺序 note " + token)));
+            assertTrue(
+                    page.select(".module-news h2").text().contains("置顶文章"));
+
+            var writer = new Browser();
+            writer.login("writer");
+            assertEquals(
+                    302,
+                    writer.post(
+                                    "/admin/blog/post/",
+                                    Map.of(
+                                            "action", "pin",
+                                            "_selected_action", Long.toString(unpinned)))
+                            .statusCode());
+            var firstPin = Database.instant(db.optional(
+                    "select pinned_at from blog_post where id=?", unpinned).get("pinned_at"));
+            assertNotNull(firstPin);
+            assertEquals(
+                    302,
+                    writer.post(
+                                    "/admin/blog/post/",
+                                    Map.of(
+                                            "action", "pin",
+                                            "_selected_action", Long.toString(unpinned)))
+                            .statusCode());
+            assertEquals(
+                    firstPin,
+                    Database.instant(db.optional(
+                                    "select pinned_at from blog_post where id=?", unpinned)
+                            .get("pinned_at")));
+            assertEquals(
+                    302,
+                    writer.post(
+                                    "/admin/blog/post/",
+                                    Map.of(
+                                            "action", "unpin",
+                                            "_selected_action", Long.toString(unpinned)))
+                            .statusCode());
+            assertNull(
+                    db.optional("select pinned_at from blog_post where id=?", unpinned)
+                            .get("pinned_at"));
+        } finally {
+            for (long id : ids) {
+                db.execute("delete from blog_post_tags where post_id=?", id);
+                db.execute("delete from blog_postslug where post_id=?", id);
+                db.execute("delete from blog_version where post_id=?", id);
+                db.execute("delete from blog_visit where post_id=?", id);
+                db.execute("delete from blog_comment where post_id=?", id);
+                db.execute("delete from blog_post where id=?", id);
+            }
+        }
     }
 
     /**

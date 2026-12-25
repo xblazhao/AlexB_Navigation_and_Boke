@@ -207,8 +207,6 @@ class ReadingMap {
                                 "/series/" + column.slug() + "/",
                                 "intro",
                                 column.intro(),
-                                "cover_path",
-                                column.cover(),
                                 "previous",
                                 index > 0 ? chapters.get(index - 1) : null,
                                 "next",
@@ -272,10 +270,6 @@ class ReadingMap {
         }
         for (var column : columns) {
             column.put("subscribed", subscribed(readerState.get("series:" + column.get("slug"))));
-            if (current == null || column == current) {
-                column.put("cover", cover(string(column.get("cover_path"))));
-            }
-            column.remove("cover_path");
         }
         if (current != null) {
             chapterProgress(current, readerState);
@@ -339,25 +333,6 @@ class ReadingMap {
                 .filter(column -> slug.equals(column.get("slug")))
                 .findFirst()
                 .orElse(null);
-    }
-
-    /**
-     * 确认封面仍为公开媒体，已取消公开的资源不出现在专栏页。
-     *
-     * @param path 配置保存的站内封面地址
-     * @return 可公开加载的媒体及其图片说明
-     */
-    private Map<String, Object> cover(String path) {
-        if (path.isEmpty()) {
-            return null;
-        }
-        String key = path.substring("/media/".length(), path.length() - 1);
-        var item =
-                db.optional(
-                        "select \"key\",label,alt_text from blog_media where public=true and \"key\" in (?,?)",
-                        key,
-                        key.replace("-", ""));
-        return BlogContent.media(item);
     }
 
     /**

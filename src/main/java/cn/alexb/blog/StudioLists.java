@@ -232,13 +232,11 @@ class StudioLists {
                         switch (name) {
                             case "post" -> "新建文章";
                             case "drivefile" -> "上传文件";
-                            case "media" -> "上传图片";
+                            case "project" -> "新建项目";
                             case "user" -> "新建用户";
                             case "group" -> "新建角色";
                             default -> "新建" + model.label();
                         },
-                        "media_governance_url",
-                        name.equals("media") ? MediaPages.ROOT : "",
                         "home_tools_url",
                         name.equals("site") ? HomeTools.SETTINGS_PATH : "",
                         "public_url_settings",
@@ -357,7 +355,7 @@ class StudioLists {
                                                 (Map<String, Object> r) -> string(r.get("updated")))
                                         .reversed()
                                         .thenComparing(comparator.reversed());
-                        case "comment", "drivefile", "media" ->
+                        case "comment", "drivefile" ->
                                 Comparator.comparing(
                                                 (Map<String, Object> r) -> string(r.get("created")))
                                         .reversed()
@@ -552,7 +550,7 @@ class StudioLists {
                                     List.of("reading", "在读"),
                                     List.of("finished", "已读"))));
         }
-        if (Set.of("media", "page", "project").contains(name)) {
+        if (Set.of("page", "project").contains(name)) {
             result.add(filter(req, "允许公开访问", "public__exact", yesNo()));
         }
         if (name.equals("user")) {
@@ -651,19 +649,17 @@ class StudioLists {
             }
             case "excerpt" -> Pages.escape(limit(string(row.get("body")), 70));
             case "post" -> Pages.escape(row.get("post"));
-            case "thumbnail" ->
-                    "<img class=\"studio-thumbnail\" src=\""
-                            + Pages.escape(BlogContent.media(row).get("get_absolute_url"))
-                            + "\" alt=\"\">";
-            case "address" ->
-                    "<a href=\""
-                            + Pages.escape(BlogContent.media(row).get("get_absolute_url"))
-                            + "\">"
-                            + Pages.escape(row.get("get_absolute_url"))
-                            + "</a>";
             case "download_link" ->
                     "<a href=\"" + model.root() + row.get("id") + "/download/\">下载</a>";
             case "share_link" -> display.shareLink(row, req);
+            case "repository" -> {
+                String repository = string(value);
+                yield Projects.validRepository(repository)
+                        ? projectLink("https://github.com/" + repository, repository)
+                        : "-";
+            }
+            case "demo_url" -> Projects.validUsageUrl(string(value))
+                    ? projectLink(string(value), "打开项目 ↗") : "-";
             case "formatted_size" -> display.formatSize(number(row.get("size")));
             case "created", "share_until", "publish_at", "updated", "synced" ->
                     display.formatTime(value);
@@ -671,6 +667,18 @@ class StudioLists {
                     flag(value) ? "是" : "否";
             default -> value == null || string(value).isBlank() ? "-" : Pages.escape(value);
         };
+    }
+
+    /**
+     * 提供后台核对入口，表格以 HTML 渲染单元格，地址和链接文字都需转义。
+     *
+     * @param address 已校验的目标网址
+     * @param label 表格内显示的文字
+     * @return 在新标签打开的项目链接
+     */
+    private static String projectLink(String address, String label) {
+        return "<a target=\"_blank\" rel=\"noopener noreferrer\" href=\""
+                + Pages.escape(address) + "\">" + Pages.escape(label) + "</a>";
     }
 
     /**
@@ -860,14 +868,18 @@ class StudioLists {
                                                 case "pin" ->
                                                         db.execute(
                                                                 "update blog_post set"
-                                                                    + " pinned=true,updated=? where"
+                                                                    + " pinned_at=case when pinned=true"
+                                                                    + " then coalesce(pinned_at,?) else ?"
+                                                                    + " end,pinned=true,updated=? where"
                                                                     + " id=? and status<>'trash'",
+                                                                when,
+                                                                when,
                                                                 when,
                                                                 id);
                                                 case "unpin" ->
                                                         db.execute(
                                                                 "update blog_post set"
-                                                                    + " pinned=false,updated=?"
+                                                                    + " pinned=false,pinned_at=null,updated=?"
                                                                     + " where id=?",
                                                                 when,
                                                                 id);
@@ -1043,14 +1055,13 @@ class StudioLists {
                     case "post" ->
                             "title:标题,kind:类型,state:状态,publish_at:发布时间,pinned:置顶,updated:最后更新";
                     case "comment" -> "name:昵称,excerpt:评论内容,post:文章,review_state:审核状态,created:提交时间";
-                    case "media" -> "thumbnail:预览,label:名称,public:允许公开访问,created:上传于,address:图片地址";
                     case "drivefile" ->
                             "name:文件名,formatted_size:大小,created:上传时间,download_link:私有下载,"
                                     + "share_link:分享外链,share_until:链接到期";
                     case "site" -> "name:博客名称,author:作者,description:站点简介";
                     case "librarybook" -> "title:书名,author:作者,reading_status:阅读状态";
                     case "project" ->
-                            "name:项目名称,repository:GitHub 仓库（owner/repo）,public:公开展示,synced:同步时间";
+                            "name:项目名称,technology:技术栈,repository:GitHub 仓库,order:排序,public:公开展示,synced:同步时间,demo_url:使用链接";
                     case "category", "tag" -> "name:名称,slug:链接标识";
                     case "link" -> "name:名称,url:网址,order:排序";
                     case "page" -> "title:页面标题,slug:链接标识,public:公开,updated:最后更新";
@@ -1079,7 +1090,6 @@ class StudioLists {
             case "page" -> List.of("title", "description", "body", "slug");
             case "comment" -> List.of("name", "body", "post");
             case "drivefile" -> List.of("name");
-            case "media" -> List.of("label");
             case "site" -> List.of();
             case "librarybook" -> List.of("title", "author");
             case "project" -> List.of("name", "repository");

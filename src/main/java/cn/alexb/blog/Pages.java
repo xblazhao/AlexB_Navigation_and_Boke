@@ -268,15 +268,7 @@ class Pages {
                 meta(result, "property", "og:title", title.isBlank() ? siteName : title);
                 meta(result, "property", "og:description", description);
                 meta(result, "property", "og:url", canonical);
-                String social = string(display.get("image_path"));
-                if (social.isBlank()) {
-                    social = ArticleShare.SITE_IMAGE;
-                }
-                if (!article.isEmpty()) {
-                    String coverPath = entry.get("cover") instanceof Map<?, ?> cover
-                            ? string(cover.get("get_absolute_url")) : "";
-                    social = coverPath.isEmpty() ? ArticleShare.path(article) : coverPath;
-                }
+                String social = article.isEmpty() ? ArticleShare.SITE_IMAGE : ArticleShare.path(article);
                 meta(result, "property", "og:image", origin + social);
                 meta(result, "name", "twitter:card", "summary_large_image");
             }

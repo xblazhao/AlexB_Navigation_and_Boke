@@ -92,7 +92,7 @@ class SiteBackup {
     }
 
     /**
-     * 从一致快照导出配置、全部文章、评论和媒体／网盘清单。
+     * 从一致快照导出配置、全部文章、评论和网盘清单。
      *
      * @return ZIP 字节
      */
@@ -119,7 +119,6 @@ class SiteBackup {
                                         editing.export(post).getBytes(StandardCharsets.UTF_8),
                                         size);
                         row.remove("body");
-                        row.remove("cover");
                         row.put("markdown", name);
                         articles.add(row);
                     }
@@ -152,12 +151,6 @@ class SiteBackup {
                                     "assets.json",
                                     jsonBytes(
                                             map(
-                                                    "media",
-                                                            db.rows(
-                                                                    "select"
-                                                                        + " id,key,label,image,alt_text,public,created"
-                                                                        + " from blog_media order"
-                                                                        + " by id"),
                                                     "drive",
                                                             db.rows(
                                                                     "select"
@@ -255,7 +248,6 @@ class SiteBackup {
                 || CONFIG_TABLES.stream().anyMatch(table -> !configs.path(table).isArray())
                 || !articles.isArray()
                 || !comments.isArray()
-                || !assets.path("media").isArray()
                 || !assets.path("drive").isArray()) {
             throw new IOException("站点索引的格式有误。");
         }
@@ -298,8 +290,6 @@ class SiteBackup {
                 articles.size(),
                 "comments",
                 comments.size(),
-                "media",
-                assets.path("media").size(),
                 "drive",
                 assets.path("drive").size());
     }

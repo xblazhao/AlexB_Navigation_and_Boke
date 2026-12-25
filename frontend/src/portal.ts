@@ -7,29 +7,12 @@ import {shortcuts} from './shortcuts';
 import {utilities} from './portal-tools';
 import {moduleNames} from './home-model';
 
-/** 图片元数据来自仓库摄影目录或管理员指定的媒体。 */
+/** 图片元数据来自仓库摄影目录。 */
 interface Scene {id:string;label:string;src:string;url:string;credit:string}
 interface Engine {key:string;label:string}
 // 首屏与预解码共用同一组候选图，避免小屏同时下载原图。
 const inkSources='/static/blog/yunqi/lake-960.webp 960w, /static/blog/yunqi/lake-1600.webp 1600w, /static/blog/yunqi/lake.webp 3000w';
 const layoutScenes:Record<string,string>={A:'alps',B:'yunqi',C:'rotterdam-blue'};
-/** 采样饱和区域以获得自定义壁纸主色，灰色图片保留默认蓝灰色。 */
-function tint(image:HTMLImageElement) {
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=32;
-  const ctx=canvas.getContext('2d')!;
-  ctx.drawImage(image,0,0,32,32);
-  const data=ctx.getImageData(0,0,32,32).data;
-  const bins=Array<number>(36).fill(0);
-  for(let i=0;i<data.length;i+=4) {
-    const [r,g,b,a]=data.subarray(i,i+4);
-    const hi=Math.max(r,g,b), spread=hi-Math.min(r,g,b);
-    if(spread<12||a<128) continue;
-    const sector=hi===r?(g-b)/spread:hi===g?2+(b-r)/spread:4+(r-g)/spread;
-    bins[Math.floor(((sector+6)%6)*6)]+=spread;
-  }
-  return Math.max(...bins)?bins.indexOf(Math.max(...bins))*10+5:203;
-}
 
 /** 仅在水合后加载设备偏好和时间，SSR 不依赖访问者的时区和本机数据。 */
 export function portal(Vue:typeof Runtime,model:PageModel) {
@@ -63,13 +46,19 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
   let hintTurn=0;
   let requested='';
   const filter=ref('');
-  type Entry = {kind:string;title:string;get_absolute_url:string};
-  const posts=computed(()=>[model.featured as Entry,...model.more_pinned as Entry[],...model.latest as Entry[]]
+  type Entry = {pk:number|string;kind:string;title:string;get_absolute_url:string};
+  const pinnedFilters=[
+    {kind:'',label:'全部'},
+    {kind:'article',label:'文章'},
+    {kind:'note',label:'笔记'},
+    {kind:'reference',label:'知识条目'},
+    {kind:'library',label:'馆藏文章'}
+  ];
+  const posts=computed(()=>(model.pinned_posts as Entry[])
     .filter(post=>post && (!filter.value||filter.value===post.kind)));
-  const scenes=[...model.scenes as Scene[]];
-  if(model.wallpaper)scenes.unshift({id:'custom',label:'自定义壁纸',src:String(model.wallpaper),url:'',credit:''});
+  const scenes=model.scenes as Scene[];
   function defaultScene() {
-    return scenes.find(x=>x.id===(model.wallpaper?'custom':layoutScenes[layout.value])) || scenes[0];
+    return scenes.find(x=>x.id===layoutScenes[layout.value]) || scenes[0];
   }
   const scene=ref(defaultScene());
   const inkScene=computed(()=>layout.value==='B' && scene.value.id==='yunqi');
@@ -216,13 +205,7 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
         image.src=item.src;
         try {await image.decode();} catch {continue;}
         scene.value=item;
-        const root=document.documentElement;
-        root.dataset.scene=item.id;
-        if(item.id==='custom') {
-          const hue=String(tint(image));
-          root.style.setProperty('--scene-hue',hue);
-          localStorage.setItem('alexb.hue',hue);
-        } else root.style.removeProperty('--scene-hue');
+        document.documentElement.dataset.scene=item.id;
         if(manual) localStorage.setItem('alexb-home-scene',item.id);
         return;
       }
@@ -248,7 +231,7 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
     document.body.classList.remove('layout-A','layout-B','layout-C');
     document.body.classList.add('layout-'+value);
     localStorage.setItem(key+'layout',value);
-    // 明确选中「云起山水」时，即使站点设置了自定义壁纸，也能固定使用水墨图。
+    // 明确选中「云起山水」时固定使用水墨图。
     if(value==='B') {
       localStorage.setItem('alexb-home-scene','yunqi');
       if(rotation.value!=='manual') {
@@ -324,6 +307,6 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
     }
   });
   return {...auth,...dock,...tools,layout,inkScene,inkSources,focus,toggleFocus,focusFromTools,panel,dialog,openPanel,time,day,lunar,showLunar,showClock,read,resume,
-    engine,query,history,remember,siteSearch,clearHistory,hints,hintsOpen,activeHint,openHints,leaveHints,chooseHint,searchKey,filter,posts,scene,scenes,rotation,switching,
+    engine,query,history,remember,siteSearch,clearHistory,hints,hintsOpen,activeHint,openHints,leaveHints,chooseHint,searchKey,filter,pinnedFilters,posts,scene,scenes,rotation,switching,
     sceneError,background,nextScene,visible,modules,moduleNames,switchLayout,mood,start,end,changeTheme,resetAppearance};
 }

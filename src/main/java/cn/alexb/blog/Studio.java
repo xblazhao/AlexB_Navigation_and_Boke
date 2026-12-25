@@ -70,11 +70,10 @@ class Studio {
             List.of(
                     new Model("blog", "post", "文章与笔记", "blog_post", "title"),
                     new Model("blog", "comment", "评论审核", "blog_comment", "name"),
-                    new Model("blog", "media", "媒体库", "blog_media", "label"),
+                    new Model("blog", "project", "项目", "blog_project", "name"),
                     new Model("blog", "site", "站点设置", "blog_site", "name"),
                     new Model("blog", "drivefile", "网盘", "blog_drivefile", "name"),
                     new Model("blog", "librarybook", "图书馆书目", "blog_librarybook", "title"),
-                    new Model("blog", "project", "项目", "blog_project", "name"),
                     new Model("blog", "category", "分类", "blog_category", "name"),
                     new Model("blog", "tag", "标签", "blog_tag", "name"),
                     new Model("blog", "link", "友链", "blog_link", "name"),
@@ -700,7 +699,7 @@ class Studio {
                     switch (model.key()) {
                         case "post" -> "内容";
                         case "comment" -> "评论";
-                        case "media" -> "媒体";
+                        case "project" -> "项目管理";
                         case "site", "drivefile" -> model.label();
                         default -> "";
                     };

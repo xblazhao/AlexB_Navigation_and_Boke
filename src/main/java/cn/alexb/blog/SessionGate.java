@@ -30,6 +30,27 @@ import javax.crypto.spec.PBEKeySpec;
 @Component
 @Order(5)
 class SessionGate extends OncePerRequestFilter {
+    /**
+     * 在设备活动时间更新时同步延长浏览器 Cookie 的有效期。
+     *
+     * @param request 已通过设备校验的请求
+     */
+    static void renewSessionCookie(HttpServletRequest request) {
+        var session = request.getSession(false);
+        var response = (HttpServletResponse) request.getAttribute("alexb.response");
+        if (session == null || response == null || response.isCommitted()) {
+            return;
+        }
+        var config = request.getServletContext().getSessionCookieConfig();
+        var cookie = new Cookie(config.getName(), session.getId());
+        cookie.setPath("/");
+        cookie.setMaxAge(session.getMaxInactiveInterval());
+        cookie.setHttpOnly(true);
+        cookie.setSecure(config.isSecure() || request.isSecure());
+        cookie.setAttribute("SameSite", "Lax");
+        response.addCookie(cookie);
+    }
+
     /** 为表单令牌和密码盐生成不可预测随机值的来源。 */
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -119,7 +140,6 @@ class SessionGate extends OncePerRequestFilter {
                     List.of(
                             "post",
                             "comment",
-                            "media",
                             "site",
                             "drivefile",
                             "librarybook",

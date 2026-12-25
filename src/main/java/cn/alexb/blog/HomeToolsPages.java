@@ -11,12 +11,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -44,28 +41,18 @@ class HomeToolsPages {
     /** 后台页面布局和通知消息的入口。 */
     private final Studio studio;
 
-    /** 壁纸及图标沿用媒体库的图片解码和压缩。 */
-    private final AssetStore assets;
-
-    /** 提供可编排的文章与已上传的公共图片。 */
+    /** 提供可编排的公开文章。 */
     private final Database db;
 
     /**
-     * 将首页配置的读写、权限校验和图片上传接入写作后台。
+     * 将首页配置的读写和权限校验接入写作后台。
      *
      * @param homeTools 提供首页导航、布局和搜索设置的服务
      * @param access 当前账号和后台访问权限的查询入口
      * @param studio 提供后台公共布局、表单和操作提示的服务
-     * @param assets 管理媒体和网盘文件的存储服务
      * @param db 站点业务数据的 JDBC 访问服务
      */
-    HomeToolsPages(
-            HomeTools homeTools,
-            SessionGate access,
-            Studio studio,
-            AssetStore assets,
-            Database db) {
-        this.assets = assets;
+    HomeToolsPages(HomeTools homeTools, SessionGate access, Studio studio, Database db) {
         this.db = db;
         this.homeTools = homeTools;
         this.access = access;
@@ -150,7 +137,7 @@ class HomeToolsPages {
 
         var rows =
                 form.links().isEmpty() && editable
-                        ? List.of(new Link("", "", "常用", "", false, ""))
+                        ? List.of(new Link("", "", "常用", false, ""))
                         : form.links();
         return studio.view(
                 request,
@@ -182,14 +169,6 @@ class HomeToolsPages {
                                         + BlogContent.PUBLIC
                                         + " order by publish_at desc",
                                 java.time.Instant.now()),
-                        "pictures",
-                        db
-                                .rows(
-                                        "select id,label,\"key\" from blog_media where public=true"
-                                                + " order by id desc")
-                                .stream()
-                                .map(BlogContent::media)
-                                .toList(),
                         "max_label",
                         MAX_LABEL,
                         "max_url",
@@ -219,12 +198,10 @@ class HomeToolsPages {
         var labels = fields(request, "link_label");
         var urls = fields(request, "link_url");
         var groups = fields(request, "link_group");
-        var icons = fields(request, "link_icon");
         var visibility = fields(request, "link_members");
         var endpoints = fields(request, "link_health");
         if (request.getParameter("profile") != null
                 && (groups.length != labels.length
-                        || icons.length != labels.length
                         || visibility.length != labels.length
                         || endpoints.length != labels.length)) {
             errors.add("导航字段不完整，请刷新页面。");
@@ -246,17 +223,15 @@ class HomeToolsPages {
                 }
             }
             var group = i < groups.length ? groups[i].strip() : "";
-            var icon = i < icons.length ? icons[i] : "";
             var health = i < endpoints.length ? endpoints[i].strip() : "";
-            if (group.length() > 24 || !image(icon) || !health.isEmpty() && !validUrl(health)) {
-                errors.add("第 " + (i + 1) + " 行分组、图标或健康状态地址无效。");
+            if (group.length() > 24 || !health.isEmpty() && !validUrl(health)) {
+                errors.add("第 " + (i + 1) + " 行分组或健康状态地址无效。");
             }
             links.add(
                     new Link(
                             label,
                             url,
                             group.isEmpty() ? "常用" : group,
-                            icon,
                             i < visibility.length && "1".equals(visibility[i]),
                             health));
         }
@@ -273,25 +248,5 @@ class HomeToolsPages {
     private String[] fields(HttpServletRequest request, String name) {
         var fields = request.getParameterValues(name);
         return fields == null ? new String[0] : fields;
-    }
-
-    /**
-     * 验证站点编辑和媒体新增权限后，将图标或壁纸存入公开媒体库。
-     *
-     * @param request 当前 HTTP 请求
-     * @param file 导航设置页上传的图标或壁纸
-     * @return 已登记的媒体信息或表单错误
-     */
-    @PostMapping(SETTINGS_PATH + "image/")
-    ResponseEntity<?> imageUpload(HttpServletRequest request, @RequestParam MultipartFile file) {
-        var user = access.user(request);
-        if (!user.can("change_site") || !user.can("add_media")) {
-            return forbidden();
-        }
-        try {
-            return ResponseEntity.ok(assets.addImage(file, "导航图片", true));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(map("error", e.getMessage()));
-        }
     }
 }

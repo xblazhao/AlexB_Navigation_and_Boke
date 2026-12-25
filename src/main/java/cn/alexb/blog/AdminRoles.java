@@ -23,14 +23,12 @@ class AdminRoles {
     /** 角色模板采用现有权限代码，已保存的角色以后仍可逐项编辑。 */
     private static final Map<String, List<String>> TEMPLATES =
             Map.of(
-                    "contributor", List.of("add_post", "view_media", "add_media"),
+                    "contributor", List.of("add_post"),
                     "editor",
                             List.of(
                                     "view_post",
                                     "add_post",
                                     "change_post",
-                                    "view_media",
-                                    "add_media",
                                     "view_category",
                                     "view_tag"),
                     "moderator", List.of("view_comment", "change_comment", "view_post"),

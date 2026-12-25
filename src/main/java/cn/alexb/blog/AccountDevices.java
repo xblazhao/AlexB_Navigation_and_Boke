@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpSessionBindingListener;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -29,8 +30,8 @@ final class AccountDevices {
     /** 会话中的设备记录对象，内部主键并不是会话 Cookie。 */
     static final String SESSION_DEVICE = "alexb.login.device";
 
-    /** 按最近活动时间保留 12 小时的会话记录，与站点会话设置一致。 */
-    private static final long TTL_SECONDS = 43_200;
+    /** 按最近活动时间保留 30 天的设备记录，与站点会话设置一致。 */
+    private static final long TTL_SECONDS = Duration.ofDays(30).toSeconds();
 
     /** 活跃会话至多每 5 分钟更新一次设备时间。 */
     private static final long REFRESH_SECONDS = 300;
@@ -143,6 +144,7 @@ final class AccountDevices {
                     now,
                     owner,
                     id);
+            SessionGate.renewSessionCookie(request);
         }
         return true;
     }

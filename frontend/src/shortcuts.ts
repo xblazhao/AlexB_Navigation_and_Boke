@@ -61,7 +61,7 @@ export function shortcuts(Vue:typeof Runtime,model:PageModel,key:string) {
     for(const row of [...base,...prefs.value.extra]) {
       if(hidden.has(row.url))continue;
       const original=merged.get(row.url);
-      // 只修改名称或分组时，继续使用站长配置的图标和状态地址。
+      // 只修改名称或分组时，继续使用同一站点的状态地址和内置图标。
       merged.set(row.url,original?{...original,label:row.label,group:row.group}:row);
     }
     const rank=new Map(prefs.value.order.map((url,i)=>[url,i]));
@@ -80,9 +80,9 @@ export function shortcuts(Vue:typeof Runtime,model:PageModel,key:string) {
     recent.value=[link.url,...recent.value.filter(item=>item!==link.url)].slice(0,8);
     persist(key+'recent',recent.value);
   }
-  /** 自定义站点优先加载上传图标，再尝试原站 favicon，失败时显示名称首字。 */
+  /** 从原站加载 favicon，失败时显示名称首字。 */
   function favicon(row:Shortcut) {
-    try {return row.icon || new URL('/favicon.ico',row.url).href;} catch {return '';}
+    try {return new URL('/favicon.ico',row.url).href;} catch {return '';}
   }
   /** 仅查询站长明确配置的业务状态接口，不携带访问者身份。跨域不可读时不误报离线。 */
   async function refreshHealth() {

@@ -28,7 +28,7 @@ import java.util.*;
  */
 @RestController
 class ReaderPages {
-    /** 读取公开内容、保存待审评论并定位媒体记录的数据库服务。 */
+    /** 读取公开内容、保存待审评论并定位网盘记录的数据库服务。 */
     private final Database db;
 
     /** 读取文章和站点设置并转换页面数据的业务对象。 */
@@ -500,56 +500,6 @@ class ReaderPages {
     }
 
     /**
-     * 依据公开状态和后台权限返回 WebP 文件。
-     *
-     * @param req 本次页面或接口请求
-     * @param key 媒体访问地址中的 UUID
-     * @return 图片资源响应，无可见媒体时返回错误页
-     */
-    @GetMapping("/media/{key}/")
-    ResponseEntity<?> image(HttpServletRequest req, @PathVariable UUID key) {
-        var item = media(db.optional("select * from blog_media where \"key\"=?", db.uuid(key)));
-        if (item == null) {
-            return views.missing(req);
-        }
-        var url = "%" + item.get("get_absolute_url") + "%";
-        var visible =
-                flag(item.get("public"))
-                        || db.optional(
-                                        "select id from blog_post where "
-                                                + PUBLIC
-                                                + " and (cover_id=? or body like ?) limit 1",
-                                        Instant.now(),
-                                        item.get("id"),
-                                        url)
-                                != null
-                        || db.optional(
-                                        "select id from blog_page where public=true and body like ?"
-                                                + " limit 1",
-                                        url)
-                                != null
-                        || db.optional(
-                                        "select id from blog_site where avatar_id=? or introduction"
-                                                + " like ? limit 1",
-                                        item.get("id"),
-                                        url)
-                                != null;
-        if (!visible
-                && !List.of("view_media", "view_post", "change_post", "add_post").stream()
-                        .anyMatch(access.user(req)::can)) {
-            return views.missing(req);
-        }
-        var file = checked(settings.data().resolve("media"), item.get("image"));
-        if (file == null) {
-            return views.missing(req);
-        }
-        return ResponseEntity.ok()
-                .header("Cache-Control", "private, no-store")
-                .contentType(MediaType.parseMediaType("image/webp"))
-                .body(file);
-    }
-
-    /**
      * 检查分享令牌和有效期后发送网盘文件。
      *
      * @param req 本次页面或接口请求
@@ -597,7 +547,7 @@ class ReaderPages {
      * 确认文件存在且真实路径在配置的上传目录中。
      *
      * @param parent 允许读取文件的根目录
-     * @param name 媒体表或网盘记录中的相对文件名
+     * @param name 网盘记录中的相对文件名
      * @return 可读的文件资源，缺失或超出根目录时返回 {@code null}
      */
     static Resource checked(Path parent, Object name) {
@@ -613,6 +563,38 @@ class ReaderPages {
             // 已移除、不可读或无法解析真实路径的文件均按资源不存在处理。
         }
         return null;
+    }
+
+    /**
+     * 为迁出旧媒体库的正文图片保留原有链接。迁移将文件按资源 UUID 存放。
+     *
+     * @param request 当前页面请求
+     * @param key 原媒体的资源 UUID
+     * @return 可读取的 WebP 图片或站点 404
+     */
+    @GetMapping("/media/{key}/")
+    ResponseEntity<?> archivedImage(HttpServletRequest request, @PathVariable UUID key) {
+        var directory = settings.data().resolve("legacy-article-media");
+        var file = checked(directory, key + ".webp");
+        if (file == null) {
+            return views.missing(request);
+        }
+        var pattern = "%/media/" + key + "/%";
+        boolean visible = db.optional(
+                        "select id from blog_post where " + PUBLIC + " and body like ? limit 1",
+                        Instant.now(), pattern) != null
+                || db.optional("select id from blog_page where public=true and body like ? limit 1",
+                        pattern) != null
+                || db.optional("select id from blog_site where introduction like ? limit 1",
+                        pattern) != null;
+        if (!visible && !access.user(request).can("view_post") && !access.user(request).can("change_post")) {
+            return views.missing(request);
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType("image/webp"))
+                .body(file);
     }
 
     /**

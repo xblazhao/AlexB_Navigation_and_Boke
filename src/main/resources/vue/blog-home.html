@@ -80,8 +80,8 @@
 <div class="portal-content" v-if="!focus">
   <section v-for="key in modules" :key="key" :class="'module-'+key">
     <div class="portal-heading">
-      <h2 :id="key==='projects'?'home-projects-title':key==='systems'?'home-systems-title':key==='news'?'latest':undefined">{{ moduleNames[key] }}</h2>
-      <a v-if="key==='news'" href="/archive/">浏览归档 <nav-icon name="ArrowRight" :size="17"/></a>
+      <h2 :id="key==='projects'?'home-projects-title':key==='systems'?'home-systems-title':undefined">{{ key==='news'?'置顶文章':moduleNames[key] }}</h2>
+      <a v-if="key==='news'" href="/articles/">浏览归档 <nav-icon name="ArrowRight" :size="17"/></a>
       <a v-else-if="key==='notes'" href="/notes/">全部笔记 ↗</a>
       <a v-else-if="key==='projects'" href="/projects/">查看项目 ↗</a>
       <a v-else-if="key==='resume'||key==='recent'" href="/reading-list/">我的阅读 <nav-icon name="ArrowRight" :size="17"/></a>
@@ -89,13 +89,13 @@
       <button v-else-if="key==='systems'" @click="refreshHealth">刷新状态</button>
     </div>
     <template v-if="key==='news'">
-      <div class="news-filter" v-if="layout==='C'"><button v-for="t in ['', 'article','note']" :aria-pressed="filter===t" @click="filter=t">{{ t==='article'?'文章':t?'笔记':'全部' }}</button></div>
-      <a class="portal-row" v-for="p in posts" :href="p.get_absolute_url">
-        <time :datetime="date(p.publish_at,'c')">{{ date(p.publish_at,'m.d') }}</time>
-        <strong>{{ p.title }}</strong><nav-icon v-if="p.pinned" name="Pin" :size="15"/>
+      <div class="news-filter" v-if="layout==='C'"><button v-for="item in pinnedFilters" :key="item.kind" :aria-pressed="filter===item.kind" @click="filter=item.kind">{{ item.label }}</button></div>
+      <a class="portal-row" v-for="p in posts" :key="p.pk" :href="p.get_absolute_url">
+        <time :datetime="date(p.pinned_at,'c')">{{ date(p.pinned_at,'m.d') }}</time>
+        <strong>{{ p.title }}</strong><nav-icon name="Pin" :size="15"/>
         <small>{{ p.category?.name || p.get_kind_display }}</small><nav-icon name="ChevronRight" :size="16"/>
       </a>
-      <p v-if="!posts.length">暂无更新。</p>
+      <p v-if="!posts.length">暂无置顶内容。</p>
     </template>
     <template v-else-if="key==='resume'">
       <a v-if="resume || featured" class="resume-card" :href="resume?resume.path+(resume.position?'#continue-reading':''):featured.get_absolute_url">

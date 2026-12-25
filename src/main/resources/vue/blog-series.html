@@ -21,7 +21,6 @@
           <a v-else class="text-button" href="/?account=login">登录后订阅</a>
         </div>
       </div>
-      <img v-if="series_current.cover" :src="series_current.cover.get_absolute_url" :alt="series_current.cover.alt_text || series_current.cover.label">
     </header>
     <section class="series-chapters" aria-labelledby="series-chapters-title">
       <h2 id="series-chapters-title">章节目录</h2>
@@ -40,7 +39,6 @@
     <ul v-else class="series-grid">
       <li v-for="column in series_catalog" :key="column.slug" class="panel">
         <a :href="column.url">
-          <img v-if="column.cover" :src="column.cover.get_absolute_url" :alt="column.cover.alt_text || ''" loading="lazy">
           <div>
             <h2>{{ column.name }}</h2>
             <p v-if="column.intro" class="series-intro">{{ column.intro }}</p>

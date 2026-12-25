@@ -37,7 +37,6 @@ final class AuditTrail {
                     "blog_link",
                     "blog_librarybook",
                     "blog_comment",
-                    "blog_media",
                     "blog_site",
                     "blog_site_presentation",
                     "blog_drivefile",

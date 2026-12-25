@@ -35,7 +35,7 @@ class Maintenance implements ApplicationRunner {
     /** 维护项目公开元数据的服务。 */
     private final Projects projects;
 
-    /** 媒体文件和访问统计的归档服务。 */
+    /** MongoDB 访问统计的归档服务。 */
     private final AssetArchive archive;
 
     /** 运行 Vue 首屏或正文转换的渲染服务。 */
@@ -47,7 +47,7 @@ class Maintenance implements ApplicationRunner {
     /** 维护命令和定时任务共享的生命周期处理。 */
     private final LifecycleCleanup lifecycle;
 
-    /** 显式升级时复用后台的文章及关联数据清理逻辑。 */
+    /** 独立的退役路线命令复用文章及关联数据清理逻辑。 */
     private final PostDeletion posts;
 
     /**
@@ -56,11 +56,11 @@ class Maintenance implements ApplicationRunner {
      * @param db 站点业务数据的 JDBC 访问服务
      * @param settings 提供站点运行参数和路径的配置对象
      * @param projects 处理项目同步和关联记录清理的服务
-     * @param archive 备份和恢复媒体及访问统计的服务
+     * @param archive 备份和恢复 MongoDB 访问统计的服务
      * @param renderer 用于 Vue 首屏渲染的工作进程管理器
      * @param publicAddress 生成对外链接时使用的站点地址服务
      * @param lifecycle 清理过期记录和已配置保留期限的数据
-     * @param posts 删除旧版内置文章时同步处理其关联数据
+     * @param posts 删除旧版内置路线文章时同步清理关联数据
      */
     Maintenance(
             Database db,
@@ -104,8 +104,12 @@ class Maintenance implements ApplicationRunner {
         switch (commands.getFirst()) {
             case "init_db" -> System.out.println("数据库结构和默认站点已创建。");
             case "upgrade_db" -> {
+                DatabaseSetup.retireLearningRoute(db);
+                System.out.println("站点结构升级完成，已移除旧媒体结构。");
+            }
+            case "retire_learning_route" -> {
                 DatabaseSetup.removeRetiredContent(db, posts);
-                System.out.println("站点结构和旧栏目配置升级完成。");
+                System.out.println("旧版内置学习路线清理完成。");
             }
             case "check" -> {
                 checkRenderer();

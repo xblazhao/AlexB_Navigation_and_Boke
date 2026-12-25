@@ -36,20 +36,15 @@ class StaticSiteExport {
     /** 复用站内正文渲染与安全过滤。 */
     private final Markdown markdown;
 
-    /** 约束读取路径为当前站实际使用的媒体存储。 */
-    private final BlogSettings settings;
-
     /**
      * 建立静态站生成服务。
      *
      * @param db 用于读取公开内容的数据源
      * @param markdown 站点 Markdown 渲染服务
-     * @param settings 提供媒体文件目录
      */
-    StaticSiteExport(Database db, Markdown markdown, BlogSettings settings) {
+    StaticSiteExport(Database db, Markdown markdown) {
         this.db = db;
         this.markdown = markdown;
-        this.settings = settings;
     }
 
     /**
@@ -61,7 +56,7 @@ class StaticSiteExport {
     byte[] archive() throws IOException {
         var posts =
                 db.rows(
-                        "select id,slug,title,excerpt,body,cover_id from blog_post where "
+                        "select id,slug,title,excerpt,body from blog_post where "
                                 + BlogContent.PUBLIC
                                 + " order by publish_at desc,id desc",
                         Instant.now());
@@ -98,14 +93,6 @@ class StaticSiteExport {
             routes.put("/about/", routes.get("/page/about/"));
         }
         routes.put("/projects/", "projects.html");
-        var media = new LinkedHashMap<String, Map<String, Object>>();
-        var covers = new LinkedHashMap<Long, String>();
-        for (var row : db.rows("select id,key,image,alt_text from blog_media where public=true")) {
-            String url = string(BlogContent.media(row).get("get_absolute_url"));
-            media.put(url, row);
-            covers.put(number(row.get("id")), url);
-        }
-        var referenced = new LinkedHashMap<String, org.springframework.core.io.Resource>();
         String site = string(db.optional("select name from blog_site where id=1").get("name"));
         var output = new ByteArrayOutputStream();
         int size = 0;
@@ -124,7 +111,6 @@ class StaticSiteExport {
             for (var post : posts) {
                 var target = routes.get("/post/" + BlogContent.path(post.get("slug")) + "/");
                 appendLink(articleIndex, target, post.get("title"));
-                String cover = post.get("cover_id") == null ? null : covers.get(number(post.get("cover_id")));
                 size =
                         write(
                                 zip,
@@ -133,15 +119,10 @@ class StaticSiteExport {
                                         site,
                                         string(post.get("title")),
                                         "../",
-                                        (cover == null ? "" : image(cover, media, referenced))
-                                                + "<p>"
+                                        "<p>"
                                                 + escape(post.get("excerpt"))
                                                 + "</p>"
-                                                + body(
-                                                        string(post.get("body")),
-                                                        routes,
-                                                        media,
-                                                        referenced)),
+                                                + body(string(post.get("body")), routes)),
                                 size);
             }
             articleIndex.append("</ul><h2>独立页面</h2><ul>");
@@ -159,11 +140,7 @@ class StaticSiteExport {
                                         "<p>"
                                                 + escape(row.get("description"))
                                                 + "</p>"
-                                                + body(
-                                                        string(row.get("body")),
-                                                        routes,
-                                                        media,
-                                                        referenced)),
+                                                + body(string(row.get("body")), routes)),
                                 size);
             }
             var catalog = new StringBuilder();
@@ -180,16 +157,6 @@ class StaticSiteExport {
             appendLink(articleIndex, "projects.html", "项目");
             articleIndex.append("</ul>");
             size = write(zip, "index.html", page(site, site, "", articleIndex.toString()), size);
-            for (var file : referenced.entrySet()) {
-                try (var input = file.getValue().getInputStream()) {
-                    size =
-                            writeBytes(
-                                    zip,
-                                    file.getKey(),
-                                    input.readNBytes(MAX_BYTES - size + 1),
-                                    size);
-                }
-            }
         }
         return output.toByteArray();
     }
@@ -216,25 +183,18 @@ class StaticSiteExport {
     }
 
     /**
-     * 改写公开页面互链，去除站内私有资源和无法随归档读取的图片。
+     * 改写公开页面互链，不请求外部资源；图片只保留替代文字。
      *
      * @param source 正文原始 Markdown
      * @param routes 旧站公开路径到 ZIP 内路径的映射
-     * @param media 仅包含公开媒体的数据表
-     * @param referenced 实际写入当前归档的媒体文件
      * @return 静态页面的正文
      */
-    private String body(
-            String source,
-            Map<String, String> routes,
-            Map<String, Map<String, Object>> media,
-            Map<String, org.springframework.core.io.Resource> referenced) {
+    private String body(String source, Map<String, String> routes) {
         var parsed = Jsoup.parseBodyFragment(markdown.render(source).html());
         parsed.select("[src]:not(img),[srcset]:not(img),iframe,object,embed,video,audio,form")
                 .remove();
         for (var image : parsed.select("img")) {
-            String local = image(image.attr("src"), media, referenced);
-            image.before(local.isEmpty() ? escape(image.attr("alt")) : local);
+            image.before(new org.jsoup.nodes.TextNode(image.attr("alt")));
             image.remove();
         }
         for (var link : parsed.select("a[href]")) {
@@ -252,33 +212,6 @@ class StaticSiteExport {
             }
         }
         return parsed.body().html();
-    }
-
-    /**
-     * 将登记的公开图片加入导出文件清单，并生成指向内部资源的元素。
-     *
-     * @param url 站内媒体链接
-     * @param media 仅包含公开图片的索引
-     * @param referenced 正文或封面实际使用的文件
-     * @return 安全的内部图片元素，不可读取时为空
-     */
-    private String image(
-            String url,
-            Map<String, Map<String, Object>> media,
-            Map<String, org.springframework.core.io.Resource> referenced) {
-        var row = media.get(url);
-        if (row == null) {
-            return "";
-        }
-        String target = "images/" + row.get("id") + ".webp";
-        if (!referenced.containsKey(target)) {
-            var file = ReaderPages.checked(settings.data().resolve("media"), row.get("image"));
-            if (file == null) {
-                return "";
-            }
-            referenced.put(target, file);
-        }
-        return "<img src=\"../" + target + "\" alt=\"" + escape(row.get("alt_text")) + "\">";
     }
 
     /**

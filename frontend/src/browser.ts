@@ -42,10 +42,6 @@ function readIsland<T>(selector: string): T {
       const editor = holder.content.querySelector('template');
       if (!editor) continue;
       editor.dataset.draftKey = model.draft_key ?? '';
-      if (!model.can_upload_image) {
-        editor.content.querySelector('[data-editor-upload]')?.remove();
-        editor.content.querySelector('input[type=file]')?.remove();
-      }
     }
     marker.replaceWith(holder.content);
   }

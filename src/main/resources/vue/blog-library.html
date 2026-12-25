@@ -31,7 +31,6 @@
       <div class="list-items">
         <template v-if="truth(page?.object_list)"><template v-for="post in (page?.object_list)">
         <article class="entry panel">
-          <template v-if="truth(post?.cover)"><img class="entry-image" :src="str(post?.cover?.get_absolute_url)" :alt="str(post?.cover?.alt_text)" loading="lazy"></template>
           <div>
             <div class="entry-meta">
               <template v-if="!truth(book) &amp;&amp; truth(post?.library_book)"><a :href="str(post?.library_book?.get_absolute_url)">{{ post?.library_book?.title }}</a></template>

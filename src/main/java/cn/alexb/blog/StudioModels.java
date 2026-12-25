@@ -203,7 +203,6 @@ class StudioModels {
      * @param model 后台路径中的模型标识
      * @param id 编辑时的记录主键，新增时为空
      * @param blob 新增网盘记录时上传的文件
-     * @param image 新增媒体记录时上传的图片
      * @return 表单页面、带错误的回填表单或保存成功后的跳转
      */
     @RequestMapping(
@@ -217,8 +216,7 @@ class StudioModels {
             @PathVariable String app,
             @PathVariable String model,
             @PathVariable(required = false) Long id,
-            @RequestParam(name = "blob", required = false) MultipartFile blob,
-            @RequestParam(name = "image", required = false) MultipartFile image) {
+            @RequestParam(name = "blob", required = false) MultipartFile blob) {
         var type = lookup(app, model);
         if (type == null || model.equals("post")) {
             return pages.missing(req);
@@ -286,7 +284,7 @@ class StudioModels {
                 var changes = validate(req, type, definitions, id, errors);
                 values.putAll(changes);
                 if (errors.isEmpty()) {
-                    long saved = save(req, type, id, changes, blob, image, existing);
+                    long saved = save(req, type, id, changes, blob, existing);
                     if (req.getParameter("_popup") != null
                             || req.getQueryString() != null
                                     && req.getQueryString().contains("_popup=1")) {
@@ -320,7 +318,7 @@ class StudioModels {
                 errors.put(
                         model.equals("drivefile")
                                 ? "blob"
-                                : model.equals("media") ? "image" : definitions.getFirst().name(),
+                                : definitions.getFirst().name(),
                         e.getMessage());
             }
         }
@@ -345,7 +343,7 @@ class StudioModels {
                                     case "user" -> "用户";
                                     case "group" -> "角色";
                                     case "comment" -> "评论";
-                                    case "media" -> "图片";
+                                    case "project" -> "项目";
                                     default -> type.label();
                                 },
                         model + "_form",
@@ -365,7 +363,7 @@ class StudioModels {
                         errors,
                         writable,
                         tools,
-                        id == null && Set.of("drivefile", "media").contains(model),
+                        id == null && model.equals("drivefile"),
                         id != null
                                         && !Set.of("site", "user").contains(model)
                                         && (!model.equals("group") || user.superuser())
@@ -635,9 +633,9 @@ class StudioModels {
             case "project" ->
                     parse(
                             "name:项目名称:text:90!,description:项目简介:textarea:300,repository:GitHub"
-                                    + " 仓库（owner/repo）:text:140,demo_url:演示地址:url:200,"
+                                    + " 仓库链接:text:140,demo_url:使用链接:text:200,"
                                     + "technology:技术栈:text:120,order:排序:number!,public:公开展示:checkbox,"
-                                    + "synced:同步时间:readonly,github:Github:readonly");
+                                    + "synced:同步时间:readonly,github:GitHub 同步数据:readonly");
             case "link" ->
                     parse(
                             "name:名称:text:70!,url:网址:url:200!,description:简介:text:180,order:排序:number!");
@@ -647,7 +645,7 @@ class StudioModels {
                                     + " 正文:textarea:200000,public:公开:checkbox");
             case "site" ->
                     parse(
-                            "name:博客名称:text:28!,author:作者:text:50!,avatar:作者头像:select,"
+                            "name:博客名称:text:28!,author:作者:text:50!,"
                                     + "description:站点简介:text:220!,introduction:关于我"
                                     + " Markdown:textarea:200000!,navigation:导航链接:link-rows,"
                                     + "social:社交链接:link-rows,footer:页脚说明:text:130");
@@ -656,12 +654,6 @@ class StudioModels {
                             "post:文章:readonly,parent:回复对象:readonly,name:昵称:readonly,"
                                     + "email:邮箱:readonly,body:评论:readonly,created:提交时间:readonly,"
                                     + "status:状态:select!");
-            case "media" ->
-                    parse(
-                            adding
-                                    ? "label:名称:text:140!,image:图片:file!,public:允许公开访问:checkbox"
-                                    : "label:名称:text:140!,image:图片:readonly,public:允许公开访问:checkbox,"
-                                            + "address:图片地址:readonly");
             case "drivefile" ->
                     parse(
                             adding
@@ -747,6 +739,20 @@ class StudioModels {
                                 : def.type().equals("password") ? "" : value,
                         def.required(),
                         def.length());
+        if (def.name().equals("repository")) {
+            // 服务端最终存储 owner/repo。输入框保留完整链接，避免编辑时截去主机名。
+            doc.put("max", HomeTools.MAX_URL);
+            doc.put(
+                    "help",
+                    "选填。可填写用户名/仓库名，或粘贴 https://github.com/用户名/仓库名 与 Git 克隆地址。");
+        }
+        if (def.name().equals("demo_url")) {
+            // 接受完整应用网址和站内路由，实际数据库上限仍由服务端校验。
+            doc.put("max", HomeTools.MAX_URL);
+            doc.put(
+                    "help",
+                    "选填。粘贴在线使用或测试网址，也可输入 /tools/ 这样的站内路径。域名默认补全 HTTPS。");
+        }
         if (def.type().equals("textarea")) {
             doc.put("rows", Set.of("body", "introduction").contains(def.name()) ? 10 : 4);
         }
@@ -754,19 +760,9 @@ class StudioModels {
             doc.put("links", db.jsonList(value).stream().filter(Objects::nonNull).toList());
             doc.put("help", "每组最多 15 条。地址可填写站内路径或 HTTP / HTTPS 链接。");
         }
-        if (def.type().equals("file") && def.name().equals("image")) {
-            doc.put("accept", "image/*");
-        }
         if (def.type().equals("select")) {
             List<?> choices =
                     switch (def.name()) {
-                        case "avatar" ->
-                                Studio.choices(
-                                        db.rows(
-                                                "select id,label from blog_media order by"
-                                                        + " label,id"),
-                                        "label",
-                                        true);
                         case "reading_status" ->
                                 List.of(
                                         List.of("planned", "待读"),
@@ -810,27 +806,13 @@ class StudioModels {
                                             .toList();
                 }
             }
-            doc.putAll(
-                    map(
-                            "value",
-                            def.name().equals("avatar") ? values.get("avatar_id") : value,
-                            "options",
-                            choices,
-                            "multi",
-                            relation != null));
+            doc.putAll(map("value", value, "options", choices, "multi", relation != null));
         }
         if (def.type().equals("readonly")) {
             value =
                     switch (def.name()) {
                         case "password" ->
                                 "<a href=\"" + model.root() + id + "/password/\">更改密码</a>";
-                        case "address", "image" ->
-                                "<a href=\""
-                                        + Pages.escape(
-                                                BlogContent.media(values).get("get_absolute_url"))
-                                        + "\">"
-                                        + Pages.escape(values.get("get_absolute_url"))
-                                        + "</a>";
                         case "download_link" ->
                                 "<a href=\"" + model.root() + id + "/download/\">下载</a>";
                         case "share_link" -> display.shareLink(values, req);
@@ -891,6 +873,25 @@ class StudioModels {
                 }
                 continue;
             }
+            // 先转换为实际存储格式再校验长度。格式错误时保留输入供作者修正。
+            if (key.equals("repository") && !raw.isEmpty()) {
+                String repository = Projects.normalizeRepository(raw);
+                if (raw.length() > HomeTools.MAX_URL || !Projects.validRepository(repository)) {
+                    errors.put(key, "请填写 GitHub 仓库首页链接或用户名/仓库名。");
+                    changes.put(key, raw);
+                    continue;
+                }
+                raw = repository;
+            }
+            if (key.equals("demo_url") && !raw.isEmpty()) {
+                String address = Projects.normalizeUsageUrl(raw);
+                if (!Projects.validUsageUrl(address)) {
+                    errors.put(key, "请填写有效的 HTTP、HTTPS 网址或以 / 开头的站内路径。");
+                    changes.put(key, raw);
+                    continue;
+                }
+                raw = address;
+            }
             Object value = raw;
             if (f.required() && raw.isEmpty()) {
                 errors.put(key, "这个字段是必填项。");
@@ -919,21 +920,6 @@ class StudioModels {
             }
             if (key.equals("slug") && !raw.isBlank() && !raw.matches("(?U)[\\w-]+")) {
                 errors.put(key, "只能包含字母、数字、下划线或连字符。");
-            }
-            if (key.equals("repository") && !raw.isBlank() && !Projects.validRepository(raw)) {
-                errors.put(key, "请输入 owner/repo。");
-            }
-            if (key.equals("avatar")) {
-                value = null;
-                if (!raw.isBlank()) {
-                    int pk = integer(raw, -1);
-                    if (db.optional("select id from blog_media where id=?", pk) == null) {
-                        errors.put(key, "请选择一个有效的选项。");
-                    } else {
-                        value = pk;
-                    }
-                }
-                key = "avatar_id";
             }
             if (key.equals("status") && !Set.of("pending", "approved", "rejected").contains(raw)
                     || key.equals("reading_status") && !BlogContent.BOOK_STATES.containsKey(raw)) {
@@ -1092,7 +1078,6 @@ class StudioModels {
      * @param id 当前记录主键，新增时为空
      * @param data 通过校验的模型字段
      * @param blob 新增网盘记录时上传的文件
-     * @param image 新增媒体记录时上传的图片
      * @param existing 修改前的数据库记录，新增时可为空
      * @return 创建或更新后的记录主键
      */
@@ -1102,15 +1087,9 @@ class StudioModels {
             Long id,
             Map<String, Object> data,
             MultipartFile blob,
-            MultipartFile image,
             Map<String, Object> existing) {
         if (model.key().equals("drivefile")) {
             return id == null ? assets.addDrive(blob) : id;
-        }
-        if (model.key().equals("media") && id == null) {
-            return number(
-                    assets.addImage(image, string(data.get("label")), flag(data.get("public")))
-                            .get("id"));
         }
         String password =
                 model.key().equals("user") && id == null
@@ -1127,6 +1106,24 @@ class StudioModels {
                         }
                     }
                     switch (model.key()) {
+                        case "post" -> {
+                            boolean pinned = flag(values.get("pinned"));
+                            Map<String, Object> old =
+                                    id == null
+                                            ? null
+                                            : db.optional(
+                                                    "select pinned,pinned_at from blog_post where id=?",
+                                                    id);
+                            Instant pinnedAt =
+                                    pinned
+                                            ? old != null && flag(old.get("pinned"))
+                                                    ? instant(old.get("pinned_at")) == null
+                                                            ? Instant.now()
+                                                            : instant(old.get("pinned_at"))
+                                                    : Instant.now()
+                                            : null;
+                            values.put("pinned_at", pinnedAt);
+                        }
                         case "site" -> {
                             if (id == null) {
                                 values.put("id", 1);

@@ -153,9 +153,9 @@ $env:BLOG_DATA = 'C:/AlexB/data'
 
 1. **保留同一时间点的副本。** 停止站点写入，记下当前版本 `git rev-parse HEAD`。SQLite 停服后复制整个数据目录，包含可能存在的 WAL 和 SHM 文件。PostgreSQL 使用 `pg_dump`，另存 `media/`、`drive/`、部署配置和已启用的 MongoDB 数据。
 2. **先用副本演练。** 在独立目录和数据库还原备份，确认测试环境没有指向原库。拉取新版本可用 `git pull --ff-only`，随后重新构建。旧版数据库按[初始化和升级说明](docs/java-deployment.md#初始化和升级)执行 `java -jar target/alexb-blog.jar --blog.command=upgrade_db`。已有站点不要执行 `init_db`。
-3. **验证后切换。** 运行 `--blog.command=check`，核对文章数，试开旧文章、图片及网盘文件，测试后台登录。通过后再对正式环境执行相同步骤。回滚时一起恢复对应版本的程序、数据库和上传文件。
+3. **验证后切换。** 运行 `--blog.command=check`，核对文章数，试开旧文章、项目及网盘文件，测试后台登录。通过后再对正式环境执行相同步骤。回滚时一起恢复对应版本的程序、数据库和上传文件。
 
-> 旧站启动时会清理已退役的学习路线入口及进度。显式执行 `upgrade_db` 还会永久删除符合迁移条件的旧版内置路线文章及关联记录。具体匹配条件见[升级说明](docs/java-deployment.md#初始化和升级)。
+> 旧库须执行 `upgrade_db` 移除站内媒体表及关联字段；旧 `/media/` 图片链接不再可用，文章正文、项目和网盘保留。此命令不清理磁盘文件，也不会删除旧路线文章。详见[升级说明](docs/java-deployment.md#初始化和升级)。
 
 ## 常见问题
 

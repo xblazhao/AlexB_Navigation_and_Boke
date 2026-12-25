@@ -148,6 +148,15 @@ class AccountCenterTest {
         primary.register("reader_demo");
         other.register("reader_other");
         secondary.login("reader_demo", INITIAL_PASSWORD);
+        // 模拟设备在第 29 天重新访问，验证设备有效期和浏览器续期时间。
+        application.getBean(Database.class).execute(
+                "update blog_login_device set seen_at=? where client_label=?",
+                Instant.now().minus(29, java.time.temporal.ChronoUnit.DAYS), "Secondary device");
+        var renewed = secondary.get("/account/center/");
+        assertEquals(200, renewed.statusCode());
+        assertTrue(renewed.headers().allValues("Set-Cookie").stream()
+                .anyMatch(value -> value.startsWith("sessionid=")
+                        && value.contains("Max-Age=2592000") && value.contains("HttpOnly")));
         assertEquals(200, guest.get("/account/recovery/").statusCode());
         assertEquals(
                 401,
@@ -608,26 +617,6 @@ class AccountCenterTest {
             assertEquals(630, image.getHeight());
         }
 
-        String key = "ff112233445566778899aabbccddeeff";
-        long cover =
-                db.insert(
-                        "blog_media",
-                        Database.map(
-                                "key",
-                                key,
-                                "label",
-                                "文章头图",
-                                "image",
-                                "fixture.webp",
-                                "public",
-                                true,
-                                "created",
-                                Instant.now()));
-        db.execute("update blog_post set cover_id=? where id=?", cover, article);
-        var withCover = Jsoup.parse(browser.get(path).body());
-        assertEquals(
-                "https://public.example.test/media/ff112233-4455-6677-8899-aabbccddeeff/",
-                withCover.select("meta[property=og:image]").attr("content"));
         db.execute("update blog_post set status='draft' where id=?", article);
         assertEquals(404, browser.get(path).statusCode());
         assertEquals(404, browser.get(card).statusCode());
@@ -724,10 +713,10 @@ class AccountCenterTest {
          */
         private void login(String username, String password) throws Exception {
             get("/");
-            assertEquals(
-                    204,
-                    form("/account/login/", Map.of("username", username, "password", password))
-                            .statusCode());
+            var login = form("/account/login/", Map.of("username", username, "password", password));
+            assertEquals(204, login.statusCode());
+            assertTrue(login.headers().allValues("Set-Cookie").stream()
+                    .anyMatch(value -> value.startsWith("sessionid=") && value.contains("Max-Age=2592000")));
         }
 
         /**

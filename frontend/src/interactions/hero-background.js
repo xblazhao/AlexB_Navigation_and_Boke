@@ -3,8 +3,7 @@
   const root = document.documentElement;
   try {
     const saved = localStorage.getItem('alexb-home-scene');
-    root.dataset.scene = saved || 'yunqi';
-    if (saved === 'custom') root.style.setProperty('--scene-hue', String(Number(localStorage.getItem('alexb.hue')) || 203));
+    root.dataset.scene = saved && saved !== 'custom' ? saved : 'yunqi';
   } catch { root.dataset.scene = 'yunqi'; }
 })();
 

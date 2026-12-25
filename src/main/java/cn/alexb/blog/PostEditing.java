@@ -47,7 +47,6 @@ class PostEditing {
                     "kind",
                     "category_id",
                     "library_book_id",
-                    "cover_id",
                     "pinned",
                     "allow_comments");
 
@@ -104,8 +103,6 @@ class PostEditing {
                 "category_id",
                 null,
                 "library_book_id",
-                null,
-                "cover_id",
                 null,
                 "tag_ids",
                 List.of(),
@@ -185,7 +182,6 @@ class PostEditing {
                                                 false),
                                         true,
                                         ""),
-                                relation(p, "cover", "封面", "media", "label", account),
                                 field("pinned", "置顶", "checkbox", flag(p.get("pinned")), false, 0),
                                 field(
                                         "allow_comments",
@@ -197,7 +193,7 @@ class PostEditing {
     }
 
     /**
-     * 生成文章关联书目、分类或媒体的可选项。
+     * 生成文章关联书目与分类的可选项。
      *
      * @param post 当前文章记录及已组装的关联数据
      * @param field 文章表中的关联字段前缀
@@ -273,14 +269,9 @@ class PostEditing {
                         req.getParameter("pinned") != null,
                         "allow_comments",
                         req.getParameter("allow_comments") != null);
-        for (var field : List.of("library_book", "category", "cover")) {
-            var key =
-                    "library_book".equals(field)
-                            ? "librarybook"
-                            : "cover".equals(field) ? "media" : "category";
-            var value = param(req, field);
-            data.put(field + "_id", relationId(key, field, value, errors));
-        }
+        data.put(
+                "library_book_id", relationId("librarybook", "library_book", param(req, "library_book"), errors));
+        data.put("category_id", relationId("category", "category", param(req, "category"), errors));
         var values = req.getParameterValues("tags");
         var tags = new ArrayList<String>();
         if (values != null) {
@@ -478,6 +469,20 @@ class PostEditing {
                                     post.get("publish_at"),
                                     "updated",
                                     Instant.now()));
+                    Map<String, Object> oldPin =
+                            id == 0
+                                    ? null
+                                    : db.optional(
+                                            "select pinned,pinned_at from blog_post where id=?", id);
+                    boolean pinned = flag(post.get("pinned"));
+                    Instant pinnedAt =
+                            !pinned
+                                    ? null
+                                    : oldPin != null && flag(oldPin.get("pinned"))
+                                            ? Optional.ofNullable(instant(oldPin.get("pinned_at")))
+                                                    .orElseGet(Instant::now)
+                                            : Instant.now();
+                    columns.put("pinned_at", pinnedAt);
                     long pk = id == 0 ? db.insert("blog_post", columns) : id;
                     if (id != 0) {
                         db.update("blog_post", id, columns);
@@ -531,6 +536,8 @@ class PostEditing {
                 previous == null
                         ? new HashMap<String, Object>()
                         : new HashMap<>(db.jsonMap(previous.get("snapshot")));
+        // 已废弃的快照字段不参与比较。
+        original.keySet().retainAll(values.keySet());
         if (!original.containsKey("library_book_id")) {
             original.put("library_book_id", null);
         }
@@ -582,9 +589,7 @@ class PostEditing {
                                 "category_id",
                                 "category",
                                 "library_book_id",
-                                "librarybook",
-                                "cover_id",
-                                "media")
+                                "librarybook")
                         .entrySet()) {
             var value = values.get(pair.getKey());
             if (value != null
@@ -626,8 +631,6 @@ class PostEditing {
                         "分类",
                         "library_book_id",
                         "关联书目",
-                        "cover_id",
-                        "封面",
                         "pinned",
                         "置顶",
                         "allow_comments",
@@ -708,13 +711,9 @@ class PostEditing {
         if (value instanceof Boolean b) {
             return b ? "是" : "否";
         }
-        if (List.of("category_id", "cover_id", "library_book_id").contains(key)) {
-            var entry =
-                    switch (key) {
-                        case "category_id" -> List.of("category", "name");
-                        case "cover_id" -> List.of("media", "label");
-                        default -> List.of("librarybook", "title");
-                    };
+        if (List.of("category_id", "library_book_id").contains(key)) {
+            var entry = key.equals("category_id")
+                    ? List.of("category", "name") : List.of("librarybook", "title");
             var row =
                     db.optional(
                             "select " + entry.get(1) + " from blog_" + entry.get(0) + " where id=?",
@@ -762,7 +761,7 @@ class PostEditing {
      * 组装文章可迁移的属性，供不同下载格式使用同一套字段。
      *
      * @param post 当前文章及关联数据
-     * @return 标题、分类、标签、封面及文章选项
+     * @return 标题、分类、标签及文章选项
      */
     Map<String, Object> exportMetadata(Map<String, Object> post) {
         return map(
@@ -773,10 +772,6 @@ class PostEditing {
                 "topic", category(post, "name"),
                 "tags", tags(post).stream().map(tag -> string(tag.get("name"))).toList(),
                 "pinned", flag(post.get("pinned")),
-                "coverKey",
-                        post.get("cover") instanceof Map<?, ?> cover
-                                ? string(cover.get("key"))
-                                : "",
                 "allowComments", post.get("allow_comments"));
     }
 }

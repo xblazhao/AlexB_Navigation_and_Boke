@@ -2,6 +2,7 @@ package cn.alexb.blog;
 
 import static cn.alexb.blog.Database.*;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.stereotype.Service;
@@ -175,14 +176,12 @@ class HomeTools {
      * @param label 快捷入口显示名称
      * @param url 点击后访问的完整地址
      * @param group 导航分组名称
-     * @param icon 站内媒体路径，留空时由浏览器选择图标
      * @param members 是否仅对已登录工作人员显示
      * @param health 可选的状态检查地址
      * @author AlexB
      * @since 1.0.0
      */
-    record Link(
-            String label, String url, String group, String icon, boolean members, String health) {}
+    record Link(String label, String url, String group, boolean members, String health) {}
 
     /**
      * 专栏按稳定的文章主键维护顺序，改别名后仍能找到章节。
@@ -193,24 +192,22 @@ class HomeTools {
      * @param posts 按阅读顺序排列的文章主键
      * @param slug 专栏地址的短标识
      * @param intro 专栏简介
-     * @param cover 公开媒体库的封面地址
      * @author AlexB
      * @since 1.0.0
      */
-    record Series(String name, List<Long> posts, String slug, String intro, String cover) {
+    @JsonIgnoreProperties("cover")
+    record Series(String name, List<Long> posts, String slug, String intro) {
         /**
-         * 旧配置缺少地址、简介及封面时生成可复用的默认值。
+         * 兼容旧配置中缺少地址或简介的专栏。
          *
          * @param name 专栏名称
          * @param posts 按章节顺序排列的文章主键
          * @param slug 可为空的地址标识
          * @param intro 可为空的简介
-         * @param cover 可为空的公开封面
          */
         Series {
             slug = string(slug);
             intro = string(intro);
-            cover = string(cover);
         }
     }
 
@@ -221,24 +218,18 @@ class HomeTools {
      *
      * @param layout 站点默认布局标识 A、B 或 C
      * @param modules 启用的首页模块及其显示顺序
-     * @param wallpaper 自定义背景媒体路径，留空时跟随布局
      * @param rotation 手动、每日或每次访问的背景切换策略
      * @param series 管理员配置的有序专栏列表
      * @author AlexB
      * @since 1.0.0
      */
-    record Profile(
-            String layout,
-            List<String> modules,
-            String wallpaper,
-            String rotation,
-            List<Series> series) {
+    @JsonIgnoreProperties("wallpaper")
+    record Profile(String layout, List<String> modules, String rotation, List<Series> series) {
         /**
          * 根据旧专栏名称生成地址，同名旧专栏按原顺序分配独立地址。
          *
          * @param layout 首页默认布局
          * @param modules 启用的首页模块及顺序
-         * @param wallpaper 自定义壁纸地址
          * @param rotation 壁纸切换策略
          * @param series 原有的有序专栏配置
          */
@@ -270,11 +261,7 @@ class HomeTools {
                     }
                     updated.add(
                             new Series(
-                                    column.name(),
-                                    column.posts(),
-                                    slug,
-                                    column.intro(),
-                                    column.cover()));
+                                    column.name(), column.posts(), slug, column.intro()));
                 }
                 series = updated;
             }
@@ -286,13 +273,13 @@ class HomeTools {
          * @return 包含全部默认模块且没有自定义壁纸或专栏的配置
          */
         static Profile defaults() {
-            return new Profile("B", MODULES, "", "manual", List.of());
+            return new Profile("B", MODULES, "manual", List.of());
         }
 
         /**
          * 校验配置导入和手工编辑使用的同一份表单。
          *
-         * @return 布局、模块、轮换、图片和专栏是否均满足保存条件
+         * @return 布局、模块、轮换和专栏是否均满足保存条件
          */
         boolean valid() {
             if (layout == null
@@ -302,7 +289,6 @@ class HomeTools {
                     || modules == null
                     || !MODULES.containsAll(modules)
                     || modules.stream().distinct().count() != modules.size()
-                    || !image(wallpaper)
                     || series == null
                     || series.size() > 100) {
                 return false;
@@ -315,7 +301,6 @@ class HomeTools {
                         || !column.slug().matches("[a-z0-9]+(?:-[a-z0-9]+)*")
                         || column.slug().length() > 64
                         || column.intro().codePointCount(0, column.intro().length()) > 1000
-                        || !image(column.cover())
                         || column.posts() == null
                         || column.posts().size() > 500
                         || column.posts().stream().anyMatch(id -> id == null || id <= 0)
@@ -335,7 +320,7 @@ class HomeTools {
      * @param links 按配置顺序展示的快捷入口
      * @param mode 决定可用引擎集合的搜索模式
      * @param preferred 浏览器未选择引擎时的默认值
-     * @param profile 布局、模块、壁纸和专栏配置
+     * @param profile 布局、模块、背景切换策略和专栏配置
      * @author AlexB
      * @since 1.0.0
      */
@@ -400,9 +385,9 @@ class HomeTools {
     /**
      * 配置格式有误时拒绝保存，避免意外清空专栏。
      *
-     * @param data 序列化后的布局、壁纸和专栏配置
+     * @param data 序列化后的布局、模块、背景切换策略和专栏配置
      * @return 校验通过的首页布局，格式或内容不合法时拒绝保存
-     * @throws IllegalArgumentException 布局、壁纸、模块或专栏定义不合法时
+     * @throws IllegalArgumentException 布局、背景切换策略、模块或专栏定义不合法时
      */
     Profile parse(String data) {
         try {
@@ -414,7 +399,7 @@ class HomeTools {
                 | NullPointerException ignored) {
             // 表单统一展示中文错误。
         }
-        throw new IllegalArgumentException("布局、壁纸或专栏配置无效，请核对后重新保存。");
+        throw new IllegalArgumentException("布局、模块或专栏配置无效，请核对后重新保存。");
     }
 
     /**
@@ -440,7 +425,6 @@ class HomeTools {
                                                 string(item.get("label")),
                                                 string(item.get("url")),
                                                 string(item.getOrDefault("group", "常用")),
-                                                string(item.get("icon")),
                                                 flag(item.get("members")),
                                                 string(item.get("health"))))
                         .toList();
@@ -491,16 +475,6 @@ class HomeTools {
      */
     static Map<String, Object> option(String key, String label) {
         return map("key", key, "label", label);
-    }
-
-    /**
-     * 只允许系统媒体路径作为自定义图标和壁纸。
-     *
-     * @param value 壁纸或站点图标的配置值
-     * @return 空字符串或合法的站内媒体路径返回 {@code true}
-     */
-    static boolean image(String value) {
-        return value != null && (value.isEmpty() || value.matches("/media/[0-9a-fA-F-]{36}/"));
     }
 
     /**

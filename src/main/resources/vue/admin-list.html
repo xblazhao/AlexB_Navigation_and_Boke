@@ -1,6 +1,5 @@
 <!-- 后台模型列表根据当前过滤、排序和权限显示可用的列与批量动作。 -->
-<nav class="object-tools" aria-label="管理操作" v-if="add_url || home_tools_url || public_url_settings || media_governance_url">
-  <a v-if="media_governance_url" :href="media_governance_url">媒体治理</a>
+<nav class="object-tools" aria-label="管理操作" v-if="add_url || home_tools_url || public_url_settings">
   <a v-if="public_url_settings" :href="public_url_settings">网站公网地址</a>
   <a v-if="home_tools_url" :href="home_tools_url">首页工具</a>
   <a v-if="add_url" :href="add_url" class="studio-button primary"><nav-icon name="Plus" :size="17"/>{{ add_label }}</a>

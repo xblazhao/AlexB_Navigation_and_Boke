@@ -257,7 +257,7 @@ if ($LASTEXITCODE -ne 0) { throw '管理员创建失败' }
 
 为保持空站，**跳过** `import_knowledge`。知识库、文章、笔记、馆藏及网盘应为空。首页的默认布局、背景和快捷站点属于程序内置资源。
 
-**旧库升级**会补齐缺少的馆藏字段，并清理退役栏目对应的内置文章和记录。先备份数据库、媒体与网盘，对副本执行 `java.exe -jar .\target\alexb-blog.jar --blog.command=upgrade_db`，核对范围见 [Java 部署说明](java-deployment.md#初始化和升级)。
+**旧库升级**会补齐缺少的馆藏字段并移除旧站内媒体表和关联数据，不删除文章、项目、网盘记录或磁盘文件。先备份数据库、媒体与网盘，对副本执行 `java.exe -jar .\target\alexb-blog.jar --blog.command=upgrade_db`，核对范围见 [Java 部署说明](java-deployment.md#初始化和升级)。
 
 **启动检查**会读取数据库并验证 Vue 渲染。程序包的启动脚本每次都会设置配置和数据目录，重新打开 PowerShell 后也可使用。端口监听结果以正式启动后为准。
 

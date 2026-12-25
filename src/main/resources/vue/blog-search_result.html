@@ -1,6 +1,5 @@
 <!-- 公开文章、独立页和项目复用的搜索卡片，突出命中的标题、路径和正文片段。 -->
 <article class="entry panel search-result">
-  <template v-if="truth(result?.post?.cover)"><img class="entry-image" :src="str(result?.post?.cover?.get_absolute_url)" :alt="str(result?.post?.cover?.alt_text)" loading="lazy"></template>
   <div>
     <div class="entry-meta">
       <span>{{ result?.post?.get_kind_display }}</span>

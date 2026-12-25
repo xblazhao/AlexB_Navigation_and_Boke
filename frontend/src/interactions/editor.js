@@ -1,4 +1,4 @@
-/** 为 Markdown 写作提供本机和服务器草稿、实时预览及图片与文章链接插入。 */
+/** 为 Markdown 写作提供本机和服务器草稿、实时预览及文章链接插入。 */
 import {bindArticleLinks} from './article-links';
 (() => {
   const textarea = document.querySelector('#id_body');
@@ -162,26 +162,6 @@ import {bindArticleLinks} from './article-links';
     previewButton.setAttribute('aria-expanded', String(!preview.hidden));
     previewButton.textContent = preview.hidden ? '显示预览' : '收起预览';
     previewMarkdown();
-  });
-  const file = tools.querySelector('input[type=file]');
-  const uploadButton = tools.querySelector('[data-editor-upload]');
-  uploadButton?.addEventListener('click', () => file.click());
-  file?.addEventListener('change', async () => {
-    const image = file.files[0];
-    if (!image) return;
-    uploadButton.disabled = true;
-    status.textContent = '正在上传图片…';
-    const body = new FormData();
-    body.set('image', image);
-    try {
-      const response = await fetch(template.dataset.upload, {method: 'POST', headers: {'X-CSRFToken': csrf}, body});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      textarea.setRangeText(`\n![${data.label.replaceAll(/[\[\]\\]/g, '')}](${data.url})\n`, textarea.selectionStart, textarea.selectionEnd, 'end');
-      textarea.focus();
-      schedule();
-    } catch (error) { status.textContent = `上传失败。${error instanceof SyntaxError ? '请重新登录后再试。' : error.message}`; }
-    finally { uploadButton.disabled = false; file.value = ''; }
   });
   let otherChanges = false;
   form.addEventListener('change', () => { otherChanges = true; });

@@ -40,14 +40,14 @@ class Operations {
                     Map.entry("security", "账号安全"),
                     Map.entry("lifecycle", "数据保留"),
                     Map.entry("blog_post", "文章"),
-            Map.entry("blog_page", "独立页面"),
-            Map.entry("blog_project", "项目"),
-            Map.entry("blog_category", "分类"),
-            Map.entry("blog_tag", "标签"),
-            Map.entry("blog_link", "友链"),
-            Map.entry("blog_librarybook", "图书馆书目"),
+                    Map.entry("blog_page", "独立页面"),
+                    Map.entry("blog_project", "项目"),
+                    Map.entry("blog_category", "分类"),
+                    Map.entry("blog_tag", "标签"),
+                    Map.entry("blog_link", "友链"),
+                    Map.entry("blog_librarybook", "图书馆书目"),
                     Map.entry("blog_comment", "评论"),
-                    Map.entry("blog_media", "媒体"),
+                    Map.entry("blog_media", "历史媒体"),
                     Map.entry("blog_site", "站点信息"),
                     Map.entry("blog_site_presentation", "公告与搜索展示"),
                     Map.entry("blog_drivefile", "网盘"),
@@ -205,7 +205,7 @@ class Operations {
     }
 
     /**
-     * 保存公告、站点描述和公开分享图。
+     * 保存公告和站点搜索展示设置。
      *
      * @param request 已校验 CSRF 的后台请求
      * @return 保存后返回设置页，校验失败时保留提交内容
@@ -215,11 +215,10 @@ class Operations {
         requireOperator(request);
         var template = ReaderPages.param(request, "title_template").strip();
         var description = ReaderPages.param(request, "description").strip();
-        var image = ReaderPages.param(request, "image_path").strip();
         var notice = ReaderPages.param(request, "notice").strip();
         boolean maintenance = "on".equals(ReaderPages.param(request, "maintenance"));
         try {
-            presentation.save(template, description, image, notice, maintenance);
+            presentation.save(template, description, notice, maintenance);
             Studio.flash(request, "success", "公告与搜索展示已保存。");
             return ReaderPages.redirect("/admin/operations/presentation/");
         } catch (IllegalArgumentException e) {
@@ -239,8 +238,6 @@ class Operations {
                                     template,
                                     "description",
                                     description,
-                                    "image_path",
-                                    image,
                                     "notice",
                                     notice,
                                     "maintenance",
@@ -291,7 +288,7 @@ class Operations {
                     .contentLength(bytes.length)
                     .body(bytes);
         } catch (IllegalArgumentException | IOException e) {
-            return backupPage(request, null, "无法生成静态包，请核对公开媒体是否可读及站点体积。");
+            return backupPage(request, null, "无法生成静态包，请核对站点体积后重试。");
         }
     }
 

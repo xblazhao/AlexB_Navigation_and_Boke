@@ -38,7 +38,6 @@
       <ol><li v-for="chapter in column.chapters"><a :href="chapter.url" :aria-current="chapter.id===post.id?'page':null">{{ chapter.title }}</a></li></ol>
     </details>
   </template>
-  <template v-if="truth(post?.cover)"><img class="post-cover" :src="str(post?.cover?.get_absolute_url)" :alt="str(post?.cover?.alt_text)"></template>
   <div class="reading-grid" :class="{'no-toc':!truth(headings), 'wide-reading':readingStyle.width>760}">
     <template v-if="truth(headings)"><aside class="toc"><details open><summary>文章目录</summary><nav aria-label="文章目录"><template v-if="truth(headings)"><template v-for="[id, label, level] in (headings)"><a :class="(&quot;toc-&quot; + str(level))" :href="(&quot;#&quot; + str(id))">{{ label }}</a></template></template></nav></details></aside></template>
     <div class="reader-actions" v-if="!preview">
