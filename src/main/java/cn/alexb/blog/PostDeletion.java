@@ -6,6 +6,7 @@ import static cn.alexb.blog.Database.string;
 import static cn.alexb.blog.ReaderPages.param;
 import static cn.alexb.blog.ReaderPages.redirect;
 import static cn.alexb.blog.Studio.flash;
+import static cn.alexb.blog.Studio.listReturn;
 
 import com.mongodb.MongoException;
 import com.mongodb.client.model.Filters;
@@ -106,7 +107,7 @@ class PostDeletion {
                             "title",
                             "永久删除 " + rows.size() + " 篇内容",
                             "message",
-                            "删除后无法从回收站恢复。评论、历史版本、旧链接、访问统计和账号阅读记录也将删除。分类、标签、书目和媒体文件会保留。",
+                            "删除后无法从回收站恢复。评论、历史版本、旧链接、访问统计和账号阅读记录也将删除。分类、标签、书目和网盘文件不受影响。",
                             "objects",
                             rows.stream().map(PostDeletion::description).toList(),
                             "selected",
@@ -118,7 +119,7 @@ class PostDeletion {
                             "post_token",
                             pending.token(),
                             "cancel",
-                            batch ? model.root() : model.change(versions.firstKey()),
+                            listReturn(req, model),
                             "confirm_label",
                             "确认永久删除"));
         }
@@ -126,25 +127,25 @@ class PostDeletion {
                 || !pending.token().equals(param(req, "post_token"))
                 || !pending.versions().equals(versions)) {
             flash(req, "warning", "确认页已失效或文章有变化，未删除任何内容。请重新核对。");
-            return redirect(model.root());
+            return redirect(listReturn(req, model));
         }
         session.removeAttribute(PENDING);
         try {
             deletePermanently(versions, false);
         } catch (ConcurrentModificationException ex) {
             flash(req, "warning", "文章或专栏已更新，未删除任何内容。请重新核对。");
-            return redirect(model.root());
+            return redirect(listReturn(req, model));
         } catch (Database.DatabaseException ex) {
             flash(req, "error", "永久删除失败，本次操作已回滚。请检查文章关联数据。");
-            return redirect(model.root());
+            return redirect(listReturn(req, model));
         }
         String success = "已永久删除 " + versions.size() + " 篇内容。";
         if (!clearExternalVisits(versions.keySet())) {
             flash(req, "warning", success + "外部访问统计将在维护任务中重试。");
-            return redirect(model.root());
+            return redirect(listReturn(req, model));
         }
         flash(req, "success", success);
-        return redirect(model.root());
+        return redirect(listReturn(req, model));
     }
 
     /**

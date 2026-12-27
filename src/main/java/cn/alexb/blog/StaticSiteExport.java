@@ -36,15 +36,25 @@ class StaticSiteExport {
     /** 复用站内正文渲染与安全过滤。 */
     private final Markdown markdown;
 
+    /** 与线上页面保持项目展示顺序及手填回退字段一致。 */
+    private final BlogContent content;
+
+    /** 读取本站公开根地址，用于导出本站名片。 */
+    private final PublicAddress publicAddress;
+
     /**
      * 建立静态站生成服务。
      *
      * @param db 用于读取公开内容的数据源
      * @param markdown 站点 Markdown 渲染服务
+     * @param content 复用线上项目展示顺序和字段回退
+     * @param publicAddress 读取对外站点根地址
      */
-    StaticSiteExport(Database db, Markdown markdown) {
+    StaticSiteExport(Database db, Markdown markdown, BlogContent content, PublicAddress publicAddress) {
         this.db = db;
         this.markdown = markdown;
+        this.content = content;
+        this.publicAddress = publicAddress;
     }
 
     /**
@@ -64,10 +74,7 @@ class StaticSiteExport {
                 db.rows(
                         "select id,slug,title,description,body from blog_page where public=true"
                             + " order by id");
-        var projects =
-                db.rows(
-                        "select id,name,description,repository,demo_url from blog_project where"
-                            + " public=true order by id");
+        var projects = content.projects();
         var routes = new LinkedHashMap<String, String>();
         // 手写中文地址、改名前的旧地址和编辑器生成的编码链接都指向同一个静态文件。
         var articleFiles = new LinkedHashMap<Long, String>();
@@ -85,15 +92,15 @@ class StaticSiteExport {
             }
         }
         for (var page : pages) {
-            routes.put(
-                    "/page/" + BlogContent.path(page.get("slug")) + "/",
-                    "pages/" + page.get("id") + ".html");
+            String target = "pages/" + page.get("id") + ".html";
+            routes.put("/page/" + BlogContent.path(page.get("slug")) + "/", target);
+            routes.put("/page/" + page.get("slug") + "/", target);
         }
-        if (routes.containsKey("/page/about/")) {
-            routes.put("/about/", routes.get("/page/about/"));
-        }
+        routes.put("/about/", "about.html");
+        routes.put("/links/", "links.html");
         routes.put("/projects/", "projects.html");
-        String site = string(db.optional("select name from blog_site where id=1").get("name"));
+        var siteConfig = db.optional("select name,description from blog_site where id=1");
+        String site = string(siteConfig.get("name"));
         var output = new ByteArrayOutputStream();
         int size = 0;
         try (var zip = new ZipOutputStream(output, StandardCharsets.UTF_8);
@@ -143,6 +150,11 @@ class StaticSiteExport {
                                                 + body(string(row.get("body")), routes)),
                                 size);
             }
+            var about = db.optional("select author,introduction from blog_site where id=1");
+            String aboutBody = "<p>作者：" + escape(about.get("author")) + "</p>"
+                    + body(string(about.get("introduction")), routes);
+            size = write(zip, "about.html", page(site, "关于", "", aboutBody), size);
+            appendLink(articleIndex, "about.html", "关于");
             var catalog = new StringBuilder();
             for (var project : projects) {
                 catalog.append("<section><h2 id=\"project-")
@@ -150,10 +162,44 @@ class StaticSiteExport {
                         .append("\">")
                         .append(escape(project.get("name")))
                         .append("</h2><p>")
-                        .append(escape(project.get("description")))
-                        .append("</p></section>");
+                        .append(escape(project.get("display_description")))
+                        .append("</p><p>")
+                        .append(escape(project.get("display_technology")))
+                        .append("</p>");
+                String repository = string(project.get("repository_url"));
+                String demo = string(project.get("demo_url"));
+                if (!repository.isBlank()) {
+                    catalog.append("<a rel=\"noopener noreferrer\" href=\"")
+                            .append(escape(repository)).append("\">GitHub ↗</a> ");
+                }
+                if (Projects.validUsageUrl(demo)) {
+                    catalog.append("<a rel=\"noopener noreferrer\" href=\"")
+                            .append(escape(demo)).append("\">打开项目 ↗</a>");
+                }
+                catalog.append("</section>");
             }
             size = write(zip, "projects.html", page(site, "项目", "", catalog.toString()), size);
+            var linksBody = new StringBuilder("<section><h2>本站信息</h2><p><strong>")
+                    .append(escape(site)).append("</strong></p><p>")
+                    .append(escape(siteConfig.get("description"))).append("</p><p><a href=\"")
+                    .append(escape(publicAddress.configured().isBlank() ? "/" : publicAddress.configured()))
+                    .append("\">")
+                    .append(escape(publicAddress.configured().isBlank() ? "/" : publicAddress.configured()))
+                    .append("</a></p></section><h2>交换友链</h2><ul>");
+            for (var link : db.rows("select name,url,description from blog_link order by \"order\",id")) {
+                String safe = ExternalUrls.normalize(string(link.get("url")));
+                if (safe.isEmpty()) continue;
+                linksBody.append("<li><a rel=\"noopener noreferrer\" href=\"")
+                        .append(escape(safe)).append("\">").append(escape(link.get("name")))
+                        .append("</a>");
+                if (!string(link.get("description")).isBlank()) {
+                    linksBody.append("<p>").append(escape(link.get("description"))).append("</p>");
+                }
+                linksBody.append("</li>");
+            }
+            linksBody.append("</ul>");
+            size = write(zip, "links.html", page(site, "友链", "", linksBody.toString()), size);
+            appendLink(articleIndex, "links.html", "友链");
             appendLink(articleIndex, "projects.html", "项目");
             articleIndex.append("</ul>");
             size = write(zip, "index.html", page(site, site, "", articleIndex.toString()), size);
@@ -176,7 +222,7 @@ class StaticSiteExport {
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <title>%1$s</title><link rel="stylesheet" href="%2$sstyle.css"></head>
         <body><main class="offline-sheet"><nav><a href="%2$sindex.html">%3$s</a>
-        <a href="%2$sprojects.html">项目</a></nav><h1>%1$s</h1><article>%4$s</article></main>
+        <a href="%2$sprojects.html">项目</a><a href="%2$slinks.html">友链</a></nav><h1>%1$s</h1><article>%4$s</article></main>
         </body></html>
         """
                 .formatted(escape(title), prefix, escape(site), body);

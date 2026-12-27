@@ -73,7 +73,11 @@ final class DatabaseSetup {
                                     map("label", "知识库", "url", "/knowledge/"),
                                     map("label", "图书馆", "url", "/library/"),
                                     map("label", "项目", "url", "/projects/"),
-                                    map("label", "关于", "url", "/about/"));
+                                    map("label", "关于", "url", "/about/"),
+                                    map("label", "友链", "url", "/links/"),
+                                    map("label", "摸鱼", "url", "/moyu/"),
+                                    map("label", "看剧", "url", "/kanju/"),
+                                    map("label", "我的阅读", "url", "/reading-list/"));
                     db.insert(
                             "blog_site",
                             map(

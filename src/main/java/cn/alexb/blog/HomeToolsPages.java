@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 管理首页工具设置，并将公开搜索请求转发给所选引擎。
@@ -107,6 +108,9 @@ class HomeToolsPages {
             var engine = Engine.from(param(request, "default_engine"));
             if (mode == null || engine == null) {
                 errors.add("请选择有效的搜索设置。");
+            } else if (!mode.engines.contains(engine) && !mode.engines.isEmpty()) {
+                // 保持有效配置并在回显中显示本模式实际可用的首选引擎。
+                engine = mode.engines.getFirst();
             }
             var links = readLinks(request, errors);
             var profile = form.profile();
@@ -118,6 +122,7 @@ class HomeToolsPages {
                 }
             }
             if (errors.isEmpty()) {
+                saveSeriesRedirects(form.profile(), profile);
                 homeTools.save(
                         new Settings(
                                 links.stream().filter(link -> !link.label().isEmpty()).toList(),
@@ -145,6 +150,8 @@ class HomeToolsPages {
                 map(
                         "title",
                         "首页工具",
+                        "settings_links",
+                        settingsLinks(user.superuser()),
                         "crumb_model",
                         "站点设置",
                         "crumb_url",
@@ -214,11 +221,12 @@ class HomeToolsPages {
         for (int i = 0; i < count; i++) {
             var label = i < labels.length ? labels[i].strip() : "";
             var url = i < urls.length ? urls[i].strip() : "";
+            var normalizedUrl = ExternalUrls.normalize(url);
             if (!label.isEmpty() || !url.isEmpty()) {
                 if (label.isEmpty() || label.length() > MAX_LABEL) {
                     errors.add("第 " + (i + 1) + " 行请输入 1–" + MAX_LABEL + " 个字符的按钮名称。");
                 }
-                if (url.length() > MAX_URL || !validUrl(url)) {
+                if (url.length() > MAX_URL || normalizedUrl.isEmpty()) {
                     errors.add("第 " + (i + 1) + " 行请输入完整的 HTTP 或 HTTPS 地址。");
                 }
             }
@@ -230,10 +238,62 @@ class HomeToolsPages {
             links.add(
                     new Link(
                             label,
-                            url,
+                            normalizedUrl.isEmpty() ? url : normalizedUrl,
                             group.isEmpty() ? "常用" : group,
                             i < visibility.length && "1".equals(visibility[i]),
                             health));
+        }
+        var seen = new java.util.HashSet<String>();
+        for (var link : links) {
+            if (link.url().isEmpty() || seen.add(link.url())) {
+                continue;
+            }
+            errors.add("公共快捷链接不能重复使用同一网址。");
+            break;
+        }
+        return links;
+    }
+
+    /**
+     * 专栏按名称识别同一条目，改地址后保存旧地址跳转。
+     *
+     * @param previous 修改前的专栏布局
+     * @param next 将要保存的专栏布局
+     */
+    private void saveSeriesRedirects(Profile previous, Profile next) {
+        for (var old : previous.series()) {
+            var replacement =
+                    next.series().stream()
+                            .filter(item -> item.name().equals(old.name()))
+                            .findFirst()
+                            .orElse(null);
+            if (replacement != null && !old.slug().equals(replacement.slug())) {
+                db.execute(
+                        "delete from blog_slug_redirect where model='series' and old_slug=?",
+                        replacement.slug());
+                db.execute(
+                        "insert into blog_slug_redirect(model,old_slug,target) values('series',?,?)"
+                                + " on conflict(model,old_slug) do update set target=excluded.target",
+                        old.slug(),
+                        "/series/" + replacement.slug() + "/");
+            }
+        }
+    }
+
+    /**
+     * 首页工具页可直接跳转到同一组站点配置。
+     *
+     * @param superuser 当前账号是否可以编辑超管专属配置
+     * @return 当前账号可访问的站点设置入口
+     */
+    private List<Map<String, Object>> settingsLinks(boolean superuser) {
+        var links =
+                new ArrayList<>(
+                        List.of(
+                                map("label", "站点资料", "url", "/admin/blog/site/"),
+                                map("label", "网站公网地址", "url", PublicAddress.PATH)));
+        if (superuser) {
+            links.add(map("label", "公告与搜索展示", "url", "/admin/operations/presentation/"));
         }
         return links;
     }

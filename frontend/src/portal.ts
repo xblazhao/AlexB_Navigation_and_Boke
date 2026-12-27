@@ -101,6 +101,7 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
     const text=query.value.trim();
     const current=engine.value+'|'+text;
     if(!text){requested='';live.value=[];activeHint.value=-1;return;}
+    if([...text].length>100){requested='';live.value=[];activeHint.value=-1;return;}
     if(current===requested)return;
     requested=current;
     live.value=[];
@@ -110,11 +111,11 @@ export function portal(Vue:typeof Runtime,model:PageModel) {
     hintTimer=window.setTimeout(async()=>{
       try {
         const response=await fetch('/web-search/suggest/?engine=baidu&q='+encodeURIComponent(text),{cache:'no-store',signal:AbortSignal.timeout(4000)});
-        if(!response.ok)return;
+        if(!response.ok){if(requested===current)requested='';return;}
         const data=await response.json();
         if(turn!==hintTurn||requested!==current)return;
         live.value=(Array.isArray(data.items)?data.items:[]).filter((item:unknown)=>typeof item==='string'&&item.trim()).slice(0,8);
-      } catch { /* 联想词只用于辅助输入，网络异常时仍显示本机搜索历史。 */ }
+      } catch { if(requested===current)requested=''; /* 联想词只用于辅助输入，网络异常时仍显示本机搜索历史。 */ }
     },180);
   }
   function openHints() {window.clearTimeout(hintBlur);hintsOpen.value=true;requestHints();}

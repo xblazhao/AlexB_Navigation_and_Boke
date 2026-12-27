@@ -31,6 +31,7 @@ FRP 入口支持访客直接浏览、用户自行注册和登录、个人导航�
 - Java 默认兼容读取现有 .env.django 的键值。可以通过 BLOG_CONFIG 或 --blog.config 指向独立配置。通过进程环境变量设置 POSTGRES_PASSWORD 和 MONGO_URI 时，这些值优先于配置文件。
 - 对独立部署设置 BLOG_SITE_URL 为入口的完整根 URL，ALLOWED_HOSTS 为允许的主机名列表，以逗号分隔。HTTP 反向代理应保留原始 Host。受控反向代理部署可设置 SERVER_FORWARD_HEADERS_STRATEGY=native。
 - 可选统计配置沿用 MONGO_URI、MONGO_DB 和 MONGO_ENABLED。站点时区沿用 BLOG_TIME_ZONE。多个本机监听启用时，DJANGO_TUNNEL_URL 沿用已有 FRP 公网入口，frpc 进程仍由部署方管理。
+- 转发入口限流默认按访客会话隔离。若前置 HTTP 代理会覆盖 `X-Forwarded-For`，可把该代理的来源 IP 放入 `BLOG_TRUSTED_PROXIES`，应用只从这些显式可信代理读取客户端地址。不要把公网客户端地址加入该配置。
 - 后台 `/admin/blog/site/public-url/` 可单独设置对外链接根地址。该设置优先于部署默认值，清空后回落到原配置。该地址也用来识别 FRP 入口的表单来源，不改变本机监听地址。桌面多入口模式下转发目标为 `127.0.0.1:8197`，独立部署仍需自行配置反向代理与允许的主机名。详见 [Windows 部署说明](windows10-deployment.md) 的「网站公网地址和网盘分享」。
 - 切换期间先停止写入并制作完整备份。SQLite 需在服务停止后复制数据库及可能存在的 WAL 和 SHM 文件，或使用 SQLite 在线备份工具。PostgreSQL 使用 pg_dump。两种配置都需备份 media 和 drive。回滚时停止服务，恢复备份和对应的应用版本。活动会话需重新登录。
 
@@ -50,7 +51,7 @@ docker run --rm -p 127.0.0.1:8198:8198 \
 
 ## 维护命令
 
-使用 java -jar target/alexb-blog.jar --blog.command=<命令>。常用命令包括 check、upgrade_db、bootstrap_admin、import_knowledge、prune_blog、clearsessions、sync_github、backup_assets 和 restore_assets。资产命令需加 --blog.archive=<文件路径>，用于可选的 MongoDB 访问统计归档与恢复。数据库和网盘文件另行备份。
+使用 java -jar target/alexb-blog.jar --blog.command=<命令>。常用命令包括 check、upgrade_db、bootstrap_admin、import_knowledge、prune_blog、clearsessions、sync_github、backup_assets 和 restore_assets。资产命令仅处理可选的 MongoDB 访问统计，需加 --blog.archive=<文件路径>。数据库和网盘文件另行备份。
 
 常驻服务启动一小时后首次运行清理，之后每轮结束一小时再执行，也可手动运行 `java -jar target/alexb-blog.jar --blog.command=prune_blog`。它会清理过期的频控记录、登录失败计数、邮箱验证与找回令牌、文章预览链接和设备会话。回收站内容与应用审计日志默认永久保留。
 

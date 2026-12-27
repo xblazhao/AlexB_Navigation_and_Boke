@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 维护账号和角色管理的授权边界，以及用现有模型权限构成的角色模板。
@@ -23,7 +24,7 @@ class AdminRoles {
     /** 角色模板采用现有权限代码，已保存的角色以后仍可逐项编辑。 */
     private static final Map<String, List<String>> TEMPLATES =
             Map.of(
-                    "contributor", List.of("add_post"),
+                    "contributor", List.of("view_post", "add_post", "change_post"),
                     "editor",
                             List.of(
                                     "view_post",
@@ -31,7 +32,7 @@ class AdminRoles {
                                     "change_post",
                                     "view_category",
                                     "view_tag"),
-                    "moderator", List.of("view_comment", "change_comment", "view_post"),
+                    "moderator", List.of("view_comment", "change_comment", "view_post", "add_comment"),
                     "operator",
                             List.of(
                                     "view_site",
@@ -39,9 +40,11 @@ class AdminRoles {
                                     "view_link",
                                     "add_link",
                                     "change_link",
+                                    "delete_link",
                                     "view_page",
                                     "add_page",
-                                    "change_page"));
+                                    "change_page",
+                                    "delete_page"));
 
     /**
      * 为新库和兼容的旧库补齐普通账号和角色的模型权限，复用已有授权编号。
@@ -114,9 +117,9 @@ class AdminRoles {
     static List<List<String>> options() {
         return List.of(
                 List.of("", "手动选择"),
-                List.of("contributor", "撰稿者 · 新建文章和上传媒体"),
+                List.of("contributor", "撰稿者 · 查看、新建和编辑文章"),
                 List.of("editor", "内容编辑 · 编辑文章及查看分类和标签"),
-                List.of("moderator", "评论审核 · 审核评论及查看关联文章"),
+                List.of("moderator", "评论审核 · 审核、回复评论并查看关联文章"),
                 List.of("operator", "站点运营 · 编辑站点、友链和独立页面"));
     }
 
@@ -161,12 +164,14 @@ class AdminRoles {
                                 + " join django_content_type c on p.content_type_id=c.id order by c.app_label,c.model,p.codename")) {
             var model = Studio.lookup(string(row.get("app_label")), string(row.get("model")));
             var code = string(row.get("codename"));
-            if (model == null || !code.endsWith("_" + model.key())) {
+            if (model == null
+                    || !code.endsWith("_" + model.key())
+                    || Set.of("delete_site", "add_site", "delete_user", "add_group", "change_group", "delete_group").contains(code)) {
                 continue;
             }
             String operation =
                     switch (code.substring(0, code.indexOf('_'))) {
-                        case "add" -> "新增";
+                        case "add" -> model.key().equals("comment") ? "回复" : "新增";
                         case "change" -> "修改";
                         case "delete" -> "删除";
                         case "view" -> "查看";

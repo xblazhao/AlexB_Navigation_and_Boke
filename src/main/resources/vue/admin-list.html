@@ -35,6 +35,7 @@
     </nav>
     <form id="changelist-form" method="post">
       <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+      <input type="hidden" name="list_return" :value="list_return">
       <div class="actions" v-if="actions.length && rows.length">
         <label><select aria-label="批量操作" name="action" required><option value="" selected>批量操作</option>
           <option v-for="action in actions" :value="action[0]">{{ action[1] }}</option></select></label>

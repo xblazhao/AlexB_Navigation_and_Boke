@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.*;
 import java.util.*;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 提供写作后台、登录以及其他后台页面共用的布局数据。
@@ -93,6 +96,52 @@ class Studio {
                 .filter(model -> model.app().equals(app) && model.key().equals(key))
                 .findFirst()
                 .orElse(null);
+    }
+
+    /**
+     * 回到当前模型列表并保留搜索、排序、分页和已知筛选条件。
+     *
+     * @param request 刚完成写操作的请求
+     * @param model 当前对象模型
+     * @return 站内且仅指向当前模型列表的地址
+     */
+    static String listReturn(HttpServletRequest request, Model model) {
+        String provided = param(request, "list_return");
+        if (!provided.isBlank()) {
+            try {
+                URI uri = URI.create(provided);
+                if (!uri.isAbsolute()
+                        && uri.getRawAuthority() == null
+                        && uri.getRawFragment() == null
+                        && model.root().equals(uri.getPath())) {
+                    return provided;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 不信任表单携带的返回链接，按当前筛选条件重新生成。
+            }
+        }
+        var allowed = new HashSet<>(List.of("q", "o", "p"));
+        allowed.addAll(
+                switch (model.key()) {
+                    case "post" -> Set.of("publication", "kind", "category", "tag", "pinned", "comments", "updated__year", "updated__month", "updated__day");
+                    case "comment" -> Set.of("status", "post");
+                    case "project", "page" -> Set.of("public");
+                    case "librarybook" -> Set.of("reading_status");
+                    case "user" -> Set.of("staff", "active", "is_staff", "is_active", "is_superuser", "group");
+                    case "drivefile" -> Set.of("shared");
+                    default -> Set.of();
+                });
+        var parts = new ArrayList<String>();
+        request.getParameterMap().forEach(
+                (key, values) -> {
+                    if (allowed.contains(key) && values.length > 0) {
+                        for (String value : values) {
+                            parts.add(URLEncoder.encode(key, StandardCharsets.UTF_8)
+                                    + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                        }
+                    }
+                });
+        return model.root() + (parts.isEmpty() ? "" : "?" + String.join("&", parts));
     }
 
     /**
@@ -277,7 +326,8 @@ class Studio {
                     account.can("add_" + item.key())
                             && !Set.of("site", "comment").contains(item.key())
                             && (!item.key().equals("group") || account.superuser());
-            if (account.view(item.key()) || canAdd) {
+            if (app && (account.view(item.key()) || canAdd)
+                    || !app && canAdd && !account.view(item.key())) {
                 modules.add(
                         map(
                                 "name",
@@ -297,7 +347,7 @@ class Studio {
                                         "models",
                                         modules,
                                         "label",
-                                        authApp ? "用户与角色" : "内容管理",
+                                        authApp ? "用户与角色" : app ? "内容管理" : "快捷新增",
                                         "url",
                                         authApp ? "/admin/auth/" : "/admin/blog/")));
         if (app) {
@@ -402,14 +452,18 @@ class Studio {
             var second = string(req.getParameter("new_password2"));
             if (!first.equals(second)) {
                 errors.put("new_password2", "两次输入的密码不一致。");
-            } else if (!strongPassword(first, account.name())) {
-                errors.put("new_password2", "密码至少需要 8 个字符，不能全部为数字、过于常见或与用户名过于相似。");
+            } else if (first.length() > 128 || !strongPassword(first, account.name())) {
+                errors.put("new_password2", "密码须为 8～128 个字符，不能全部为数字、过于常见或与用户名过于相似。");
             }
             if (errors.isEmpty()) {
                 db.execute(
                         "update auth_user set password=? where id=?",
                         SessionGate.encodePassword(first),
                         account.id());
+                access.revokeAll(account.id());
+                db.execute(
+                        "delete from blog_login_failure where account_key=?",
+                        LoginGuard.accountKey(account.name()));
                 access.signIn(req, account.id());
                 flash(req, "success", "您的密码已设置。");
                 return redirect("/admin/password_change/done/");
@@ -695,23 +749,13 @@ class Studio {
             if (!account.view(model.key())) {
                 continue;
             }
-            String label =
-                    switch (model.key()) {
-                        case "post" -> "内容";
-                        case "comment" -> "评论";
-                        case "project" -> "项目管理";
-                        case "site", "drivefile" -> model.label();
-                        default -> "";
-                    };
-            if (!label.isEmpty()) {
-                boolean active =
-                        path.startsWith(model.root())
-                                || model.key().equals("post")
-                                        && (path.startsWith("/admin/editor/")
-                                                || path.startsWith("/admin/library/")
-                                                || path.equals("/admin/blog/"));
-                items.add(List.of(label, model.root(), active));
-            }
+            boolean active =
+                    path.startsWith(model.root())
+                            || model.key().equals("post")
+                                    && (path.startsWith("/admin/editor/")
+                                            || path.startsWith("/admin/library/")
+                                            || path.equals("/admin/blog/"));
+            items.add(List.of(model.label(), model.root(), active));
         }
         if (account.view("user") || account.view("group") || account.can("add_user")) {
             items.add(List.of("用户与角色", "/admin/auth/", path.startsWith("/admin/auth/")));

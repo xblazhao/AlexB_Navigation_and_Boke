@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
@@ -221,10 +222,11 @@ class SessionGate extends OncePerRequestFilter {
      * @return 是否成功建立对应入口允许的登录状态
      */
     boolean login(HttpServletRequest request, String username, String password, boolean staffOnly) {
-        var row =
-                db.optional(
-                        "select id,password,is_staff,is_active from auth_user where username=?",
+        var matches =
+                db.rows(
+                        "select id,password,is_staff,is_active from auth_user where lower(username)=lower(?) limit 2",
                         username.strip());
+        var row = matches.size() == 1 ? matches.getFirst() : null;
         if (row == null
                 || !checkPassword(password, string(row.get("password")))
                 || (staffOnly && !flag(row.get("is_staff")))
@@ -233,6 +235,16 @@ class SessionGate extends OncePerRequestFilter {
         }
         signIn(request, number(row.get("id")), string(row.get("password")));
         return true;
+    }
+
+    /**
+     * 判断是否为工作人员主动切换的访客预览。
+     *
+     * @param request 当前页面请求
+     * @return 工作人员带有访客预览参数时为真
+     */
+    boolean guestView(HttpServletRequest request) {
+        return user(request).staff() && "guest".equals(request.getParameter("mode"));
     }
 
     /**
@@ -414,15 +426,19 @@ class SessionGate extends OncePerRequestFilter {
             response.sendError(400);
             return;
         }
-        var path = request.getRequestURI();
+        var path = normalizedPath(request);
+        if (path == null) {
+            response.sendError(400);
+            return;
+        }
         var method = request.getMethod();
-        boolean read = Set.of("GET", "HEAD").contains(method);
+        boolean read = Set.of("GET", "HEAD", "OPTIONS").contains(method);
         boolean admin = path.equals("/admin") || path.startsWith("/admin/");
         boolean account = path.startsWith("/account/");
         if (forwarded(request)) {
             // 转发入口只新增账号、个人导航及原有后台表单。其他公开页仍按只读方式处理。
             if (!read && !admin && !account) {
-                response.setHeader("Allow", "GET, HEAD");
+                response.setHeader("Allow", "GET, HEAD, OPTIONS");
                 response.sendError(405);
                 return;
             }
@@ -452,12 +468,15 @@ class SessionGate extends OncePerRequestFilter {
         }
         if (admin && !path.equals("/admin/login/") && !user(request).staff()) {
             var destination =
-                    path + (request.getQueryString() == null ? "" : "?" + request.getQueryString());
+                    (path.equals("/admin") ? "/admin/" : path)
+                            + (request.getQueryString() == null ? "" : "?" + request.getQueryString());
             response.sendRedirect(
                     "/admin/login/?next=" + BlogContent.path(destination).replace("%2F", "/"));
             return;
         }
         if (!admin && !account && !path.startsWith("/static/") && !path.equals("/offline-worker.js")
+                && !path.equals("/offline/") && !path.startsWith("/offline/entry/")
+                && !path.equals("/preview/post/") && !path.startsWith("/preview/post/view/")
                 && presentation.maintenance() && !user(request).staff()) {
             response.setStatus(503);
             response.setContentType("text/html;charset=UTF-8");
@@ -492,7 +511,7 @@ class SessionGate extends OncePerRequestFilter {
      */
     boolean rate(HttpServletRequest request, String action, int limit, int window) {
         long bucket = Instant.now().getEpochSecond() / window;
-        String merged = action + "/" + request.getRemoteAddr() + "/" + bucket;
+        String merged = action + "/" + rateClient(request) + "/" + bucket;
         String key;
         try {
             key =
@@ -517,6 +536,75 @@ class SessionGate extends OncePerRequestFilter {
                                     limit)
                             != 0;
                 });
+    }
+
+    /**
+     * 仅信任显式登记的代理地址。FRP 原始 TCP 入口没有客户端地址头时按会话隔离限流桶。
+     *
+     * @param request 当前请求
+     * @return 用于本次操作限流的客户端标识
+     */
+    String rateClient(HttpServletRequest request) {
+        String remote = request.getRemoteAddr();
+        var trusted =
+                Arrays.stream(settings.get("BLOG_TRUSTED_PROXIES", "").split(","))
+                        .map(String::strip)
+                        .filter(value -> !value.isEmpty())
+                        .collect(java.util.stream.Collectors.toSet());
+        if (trusted.contains(remote)) {
+            String forwardedFor = request.getHeader("X-Forwarded-For");
+            if (forwardedFor != null && !forwardedFor.isBlank()) {
+                var chain = Arrays.stream(forwardedFor.split(","))
+                        .map(String::strip)
+                        .filter(value -> value.matches("[0-9a-fA-F:.]{3,64}"))
+                        .toList();
+                for (int index = chain.size() - 1; index >= 0; index--) {
+                    String candidate = chain.get(index);
+                    if (!trusted.contains(candidate)) {
+                        return candidate;
+                    }
+                }
+            }
+            String real = request.getHeader("X-Real-IP");
+            if (real != null && real.strip().matches("[0-9a-fA-F:.]{3,64}")) {
+                return real.strip();
+            }
+        }
+        if (forwarded(request)) {
+            return remote + "/session/" + request.getSession(true).getId();
+        }
+        return remote;
+    }
+
+    /**
+     * 对原始 URI 解码、去除矩阵参数并拒绝路径穿越或二次编码。
+     *
+     * @param request 本次 HTTP 请求
+     * @return 规范化路径，输入不安全或无法解码时返回 null
+     */
+    private static String normalizedPath(HttpServletRequest request) {
+        String raw = request.getRequestURI();
+        String context = request.getContextPath();
+        if (!context.isEmpty() && raw.startsWith(context)) {
+            raw = raw.substring(context.length());
+        }
+        try {
+            String decoded = URLDecoder.decode(raw.replace("+", "%2B"), StandardCharsets.UTF_8);
+            if (!decoded.startsWith("/") || decoded.contains("\\") || decoded.contains("%")) {
+                return null;
+            }
+            var clean = new ArrayList<String>();
+            for (String segment : decoded.split("/", -1)) {
+                String plain = segment.split(";", 2)[0];
+                if (plain.equals("..") || plain.equals(".")) {
+                    return null;
+                }
+                clean.add(plain);
+            }
+            return String.join("/", clean);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     /**

@@ -60,7 +60,25 @@ class BlogContent {
      */
     Map<String, Object> site() {
         var site = db.optional("select * from blog_site where id = 1");
-        site.put("navigation", db.jsonList(site.get("navigation")));
+        var navigation = db.jsonList(site.get("navigation"));
+        var oldDefaults =
+                List.of(
+                        map("label", "首页", "url", "/"),
+                        map("label", "文章", "url", "/articles/"),
+                        map("label", "笔记", "url", "/notes/"),
+                        map("label", "知识库", "url", "/knowledge/"),
+                        map("label", "图书馆", "url", "/library/"),
+                        map("label", "项目", "url", "/projects/"),
+                        map("label", "关于", "url", "/about/"));
+        if (navigation.isEmpty() || navigation.equals(oldDefaults)) {
+            var updated = new ArrayList<>(navigation.isEmpty() ? oldDefaults : navigation);
+            updated.add(map("label", "友链", "url", "/links/"));
+            updated.add(map("label", "摸鱼", "url", "/moyu/"));
+            updated.add(map("label", "看剧", "url", "/kanju/"));
+            updated.add(map("label", "我的阅读", "url", "/reading-list/"));
+            navigation = updated;
+        }
+        site.put("navigation", navigation);
         site.put("social", db.jsonList(site.get("social")));
         var author = string(site.get("author")).strip();
         site.put(
@@ -172,7 +190,8 @@ class BlogContent {
             post.put("pinned", flag(post.get("pinned")));
             post.put("allow_comments", flag(post.get("allow_comments")));
         }
-        entries.sort(NEWEST);
+        // 关联字段补全不能改变调用方的次序。普通列表由 SQL 按发布时间排序，
+        // 置顶列表则必须保留 pinned_at 的顺序。
         return entries;
     }
 

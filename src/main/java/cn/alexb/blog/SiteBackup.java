@@ -251,6 +251,22 @@ class SiteBackup {
                 || !assets.path("drive").isArray()) {
             throw new IOException("站点索引的格式有误。");
         }
+        for (var link : configs.path("blog_link")) {
+            String name = link.path("name").asText("").strip();
+            String url = link.path("url").asText("");
+            String description = link.path("description").asText("");
+            if (!link.path("name").isTextual()
+                    || !link.path("url").isTextual()
+                    || !link.path("description").isTextual()
+                    || name.isEmpty()
+                    || name.codePointCount(0, name.length()) > 70
+                    || description.codePointCount(0, description.length()) > 180
+                    || ExternalUrls.normalize(url).isEmpty()
+                    || !link.path("order").isIntegralNumber()
+                    || link.path("order").asLong(-1) < 0) {
+                throw new IOException("友链字段无效，请检查名称、网址、简介和排序值。");
+            }
+        }
         var posts = new HashSet<Long>();
         for (var article : articles) {
             long id = article.path("id").asLong(-1);

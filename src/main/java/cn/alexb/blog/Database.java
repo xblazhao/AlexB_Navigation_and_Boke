@@ -108,6 +108,17 @@ class Database {
                       description varchar(240) not null, notice varchar(280) not null,
                       maintenance boolean not null default false)
                     """);
+            execute(
+                    """
+                    create table if not exists blog_slug_redirect(
+                      model varchar(32) not null, old_slug varchar(100) not null,
+                      target varchar(200) not null, primary key(model,old_slug))
+                    """);
+            execute(
+                    "create table if not exists blog_site_category_binding(binding varchar(32) primary key,category_id bigint not null)");
+            execute(
+                    "insert into blog_site_category_binding(binding,category_id) select 'reading',id"
+                            + " from blog_category where slug='reading' on conflict(binding) do nothing");
             if (postgres) {
                 execute(
                         "alter table blog_site_presentation add column if not exists maintenance"

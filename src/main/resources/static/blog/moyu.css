@@ -78,7 +78,7 @@
 .trend-board h2 { font: 670 20px/1.5 var(--serif); letter-spacing: .03em; }
 .trend-board small { color: var(--muted); margin-left: auto; font-size: 12px; }
 .trend-board small.is-stale { color: var(--seal); }
-.trend-board header button { justify-content: center; width: 33px; height: 33px; margin-right: -7px; color: var(--muted); }
+.trend-board header button { justify-content: center; width: 33px; height: 33px; color: var(--muted); }
 .trend-board header button[aria-pressed=true], .trend-board a:hover, .trend-board button:hover { color: var(--seal); }
 .board-mark {
   flex: none;
@@ -160,12 +160,12 @@
 @media (max-width: 760px) {
   .moyu-wrap { width: min(92%,560px); }
   .moyu-head { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; padding: 24px 0 10px; }
-  .moyu-head::before { inset: 4px -2% auto auto; width: 56%; height: 110px; }
+  .moyu-head::before { inset: 4px 0 auto auto; width: 56%; height: 110px; }
   .moyu-title span { font-size: 13px; }
   .moyu-actions { gap: 8px; }
   .moyu-search { flex: 1; min-width: 0; padding: 0 10px; }
   .moyu-search input { font-size: 16px; }
-  .moyu-tabs { justify-content: space-between; gap: 12px; overflow: auto; margin-bottom: 16px; }
+  .moyu-tabs { justify-content: space-between; gap: 0 6px; flex-wrap: wrap; margin-bottom: 16px; }
   .moyu-tabs button { font-size: 15px; letter-spacing: 0; }
   .moyu-tabs button[aria-pressed=true]::after { bottom: 0; }
   .moyu-grid { grid-template-columns: minmax(0,1fr); }

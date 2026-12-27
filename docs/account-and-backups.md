@@ -9,7 +9,7 @@
 - 站长可为工作人员配置 TOTP。在密钥管理工具中为每个账号生成独立 Base32 密钥，通过受保护的环境变量 `BLOG_STAFF_TOTP_SECRETS` 向应用提供用户名与密钥的 JSON 对象。随后在工作人员自己的验证器中登记对应密钥，时间步为 30 秒，算法 HMAC-SHA1，验证码 6 位。启用后，该账号从任一登录入口登录都要输入验证码。
 - 公网 FRP 入口的文章页展示已公开评论和只读说明。站点直连入口保持原评论与审核流程。
 - 默认按文章和日期累加浏览量。配置 `BLOG_ANALYTICS=0` 可以停止新增统计。浏览器的 DNT 和 GPC 信号会跳过当前文章的计数。
-- 后台「公告与 SEO」可编辑公告、标题模板、默认描述及分享图。维护模式对访客的公开页面返回 HTTP 503，工作人员仍可通过后台登录检查内容并关闭维护模式。已保存的离线副本受本机控制。
+- 后台「公告与搜索展示」可编辑公告、标题模板和默认描述。维护模式对访客的公开页面返回 HTTP 503，工作人员仍可通过后台登录检查内容并关闭维护模式。已保存的离线副本受本机控制。
 
 ## 数据保留
 
@@ -39,13 +39,13 @@
 
 1. 安排短暂维护窗口并停止站点写入，记录应用版本。存放配置文件及密钥的副本使用独立、受控的目录。
 2. SQLite 使用 SQLite 在线备份命令，或停止应用后复制 `data/blog.sqlite3` 及实际存在的 WAL、SHM 伴随文件。不要混用不同日期的文件。PostgreSQL 使用 `pg_dump --format=custom --file=alexb.dump alexb_blog`，通过 PostgreSQL 凭据配置向命令提供账号。
-3. 复制 `data/media`、`data/drive` 及自定义文件目录。若启用 MongoDB 统计，可在另一个主机使用 MongoDB 备份工具，或使用项目的 `backup_assets` 命令同时归档媒体和 MongoDB 访问统计。
+3. 复制 `data/drive` 及部署自定义文件目录。若启用 MongoDB 统计，可在另一个主机使用 MongoDB 备份工具，或使用项目的 `backup_assets` 命令归档访问统计。
 4. 对数据库、网盘副本和资产归档保存 SHA-256 文件摘要。Windows 上可使用 `Get-FileHash -Algorithm SHA256 -LiteralPath <文件路径>`。
 
 ### 在独立环境演练
 
 1. 为演练准备新数据目录及独立配置。SQLite 将数据库复制到该目录。PostgreSQL 为演练创建全新空库，再使用 `pg_restore --exit-on-error --dbname=alexb_restore alexb.dump`；确认演练配置指向新库。
-2. 把媒体与网盘恢复到演练目录。若使用 `backup_assets` 生成的归档，先恢复数据库，保持目标媒体目录和 MongoDB 统计集合为空，再运行 `java -jar target/alexb-blog.jar --blog.command=restore_assets --blog.archive=<归档路径>`，同时给命令指定演练实例的配置与数据目录。
+2. 把网盘文件恢复到演练目录。若使用 `backup_assets` 生成的归档，保持 MongoDB 统计集合为空，再运行 `java -jar target/alexb-blog.jar --blog.command=restore_assets --blog.archive=<归档路径>`，同时给命令指定演练实例的配置与数据目录。关系数据库由站点 ZIP 或数据库备份单独恢复。
 3. 用相同演练配置执行 `--blog.command=check`，再把应用启动在仅本机可访问的备用端口。检查公开文章、草稿、评论计数，抽查封面与网盘下载，测试工作人员登录。保存比对结果后再决定实际恢复时间。
 4. 检查通过后，仍应先备份待替换的线上状态。在维护窗口切换配置和数据目录。具有有效会话的用户需重新登录。
 

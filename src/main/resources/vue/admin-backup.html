@@ -7,7 +7,7 @@
   <div class="studio-grid">
     <section class="studio-panel">
       <h2>导出站点内容</h2>
-      <p>便携包包含草稿、回收站文章、分类、标签、站点导航、独立页面和网盘清单。请妥善保管下载文件。</p>
+      <p>便携包包含草稿、回收站文章、分类、标签、站点配置与导航、友链、独立页面、书目、项目和网盘清单。请妥善保管下载文件。</p>
       <form method="post" action="/admin/operations/backup/export/">
         <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
         <button class="studio-button primary" type="submit">下载备份 ZIP</button>
@@ -21,7 +21,7 @@
     </section>
     <section class="studio-panel">
       <h2>校验与演练</h2>
-      <p>校验文件清单、完整性和文章评论的关联。演练只读取上传包，建议定期在隔离环境启动完整备份。</p>
+      <p>校验文件清单、完整性、友链字段以及文章评论的关联。演练只读取上传包，建议定期在隔离环境启动完整备份。</p>
       <form method="post" action="/admin/operations/backup/verify/" enctype="multipart/form-data">
         <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
         <label for="restore-archive">便携包（ZIP，48 MB 以内）</label>

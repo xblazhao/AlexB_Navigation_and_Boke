@@ -170,10 +170,11 @@ class LoginGuard {
         if (failure != null && number(failure.get("count")) >= FAILURE_LIMIT) {
             return 429;
         }
-        var user =
-                db.optional(
-                        "select id,password,is_staff,is_active from auth_user where username=?",
+        var matches =
+                db.rows(
+                        "select id,password,is_staff,is_active from auth_user where lower(username)=lower(?) limit 2",
                         name);
+        var user = matches.size() == 1 ? matches.getFirst() : null;
         if (user != null
                 && flag(user.get("is_active"))
                 && (!staffOnly || flag(user.get("is_staff")))
@@ -329,7 +330,7 @@ class LoginGuard {
      * @param name 用户输入的登录名
      * @return 统一大小写后的 SHA-256 摘要
      */
-    private static String accountKey(String name) {
+    static String accountKey(String name) {
         try {
             return HexFormat.of()
                     .formatHex(

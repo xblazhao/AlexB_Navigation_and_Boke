@@ -162,7 +162,7 @@
 
 /* 朱砂短线标识当前栏目，移动端继续沿用展开菜单的选中底色。 */
 @media (min-width: 1021px) {
-  :is(.studio-topbar, body:not(.layout-C) .site-header) #navigation a[aria-current]::after {
+  body:not(.layout-C) .site-header #navigation a[aria-current]::after {
     content: "";
     position: absolute;
     bottom: 3px;
@@ -172,7 +172,7 @@
   }
 }
 @media (min-width: 1021px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :is(.studio-topbar, body:not(.layout-C) .site-header) #navigation a:not([aria-current])::after {
+  body:not(.layout-C) .site-header #navigation a:not([aria-current])::after {
     content: "";
     position: absolute;
     inset: auto calc(50% - 9px) 3px;
@@ -180,7 +180,7 @@
     transform: scaleX(0);
     transition: transform 180ms var(--ease-out);
   }
-  :is(.studio-topbar, body:not(.layout-C) .site-header) #navigation a:not([aria-current]):hover::after { transform: scaleX(1); }
+  body:not(.layout-C) .site-header #navigation a:not([aria-current]):hover::after { transform: scaleX(1); }
 }
 
 /* 栏目题签沿用导航短线的比例，让首页和后台的分隔线有相同的起笔。 */

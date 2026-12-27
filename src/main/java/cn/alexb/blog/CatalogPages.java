@@ -55,6 +55,9 @@ class CatalogPages {
     /** 首页用户的私有导航偏好，独立于站长维护的公共链接。 */
     private final HomeAccounts accounts;
 
+    /** 生成与实际站点入口一致的本站友链名片地址。 */
+    private final PublicAddress publicAddress;
+
     /**
      * 组合公开内容、首页设置和当前访问身份，用于生成各栏目页面。
      *
@@ -66,6 +69,7 @@ class CatalogPages {
      * @param homeTools 提供首页导航、布局和搜索设置的服务
      * @param accounts 读取当前用户的个人导航设置
      * @param access 当前账号和后台访问权限的查询入口
+     * @param publicAddress 生成与站点设置一致的对外地址
      */
     CatalogPages(
             Database db,
@@ -75,7 +79,8 @@ class CatalogPages {
             Markdown markdown,
             HomeTools homeTools,
             SessionGate access,
-            HomeAccounts accounts) {
+            HomeAccounts accounts,
+            PublicAddress publicAddress) {
         this.accounts = accounts;
         this.access = access;
         this.db = db;
@@ -84,6 +89,7 @@ class CatalogPages {
         this.views = views;
         this.markdown = markdown;
         this.homeTools = homeTools;
+        this.publicAddress = publicAddress;
     }
 
     /**
@@ -104,7 +110,7 @@ class CatalogPages {
         var engine = shortcuts.engine("");
         var profile = shortcuts.profile();
         var user = access.user(req);
-        boolean guestView = user.staff() && "guest".equals(req.getParameter("mode"));
+        boolean guestView = access.guestView(req);
         boolean personal = user.staff() && !guestView;
         var links = shortcuts.links().stream().filter(link -> personal || !link.members()).toList();
         var scenes =
@@ -160,8 +166,12 @@ class CatalogPages {
                         take(select(latest, p -> "note".equals(p.get("kind"))), 3),
                         "projects",
                         take(content.projects(), 2),
+                        "friend_links",
+                        profile.modules().contains("projects") ? take(friendLinks(), 2) : List.of(),
                         "system_links",
                         links,
+                        "links_configured",
+                        homeTools.hasConfiguredLinks(),
                         "web_search_engines",
                         shortcuts.mode().engines.stream()
                                 .map(value -> HomeTools.option(value.key(), value.label))
@@ -181,6 +191,9 @@ class CatalogPages {
     @GetMapping({"/articles/", "/notes/", "/reading/"})
     ResponseEntity<String> list(HttpServletRequest req) {
         var posts = content.publicPosts();
+        var readingBinding =
+                db.optional(
+                        "select category_id from blog_site_category_binding where binding='reading'");
         return switch (req.getRequestURI()) {
             case "/articles/" ->
                     listing(
@@ -204,7 +217,10 @@ class CatalogPages {
                             select(
                                     posts,
                                     p ->
-                                            "reading".equals(category(p, "slug"))
+                                            readingBinding != null
+                                                    && sameId(
+                                                            p.get("category_id"),
+                                                            readingBinding.get("category_id"))
                                                     && !"library".equals(p.get("kind"))),
                             Map.of());
         };
@@ -238,7 +254,8 @@ class CatalogPages {
         String tag = limit(requestedTag.strip(), 100);
         String sort = Set.of("latest", "title").contains(requestedSort) ? requestedSort : "";
         boolean browsing =
-                !query.isEmpty() || !kind.isEmpty() || !category.isEmpty() || !tag.isEmpty();
+                !query.isEmpty() || !kind.isEmpty() || !category.isEmpty() || !tag.isEmpty()
+                        || !sort.isEmpty();
 
         var posts = content.publicPosts();
         var categories =
@@ -584,7 +601,7 @@ class CatalogPages {
                         ? null
                         : book(db.optional("select * from blog_librarybook where slug=?", slug));
         if (slug != null && item == null) {
-            return views.missing(req);
+            return oldSlug(req, "librarybook", slug);
         }
         List<Map<String, Object>> books = List.of();
         if (item == null) {
@@ -633,7 +650,7 @@ class CatalogPages {
         if (slug != null) {
             var row = db.optional("select * from " + table + " where slug=?", slug);
             return row == null
-                    ? views.missing(req)
+                    ? oldSlug(req, category ? "category" : "tag", slug)
                     : listing(
                             req,
                             string(row.get("name")),
@@ -752,7 +769,7 @@ class CatalogPages {
         }
         var page = db.optional("select * from blog_page where public=true and slug=?", slug);
         return page == null
-                ? views.missing(req)
+                ? oldSlug(req, "page", slug)
                 : views.page(
                         req,
                         "blog-page",
@@ -763,6 +780,28 @@ class CatalogPages {
                                 page.get("description"),
                                 "html",
                                 markdown.render(string(page.get("body"))).html()));
+    }
+
+    /**
+     * 已改名的栏目对象按历史地址跳转，普通未知地址仍返回站点 404。
+     *
+     * @param req 本次页面请求
+     * @param model 记录历史地址的模型
+     * @param slug 旧的地址标识
+     * @return 永久跳转或站点 404 页面
+     */
+    private ResponseEntity<String> oldSlug(HttpServletRequest req, String model, String slug) {
+        var redirect =
+                db.optional(
+                        "select target from blog_slug_redirect where model=? and old_slug=?",
+                        model,
+                        slug);
+        if (redirect == null) {
+            return views.missing(req);
+        }
+        return ResponseEntity.status(301)
+                .location(java.net.URI.create(string(redirect.get("target"))))
+                .build();
     }
 
     /**
@@ -784,14 +823,42 @@ class CatalogPages {
      */
     @GetMapping("/links/")
     ResponseEntity<String> links(HttpServletRequest req) {
+        var site = content.site();
+        var ownUrl = publicAddress.origin(req);
+        var name = string(site.get("name"));
+        var description = string(site.get("description"));
+        var copyText = "名称：" + name + "\n网址：" + ownUrl + "\n简介：" + description;
         return views.page(
                 req,
                 "blog-links",
                 map(
                         "title",
                         "友链",
-                        "links",
-                        db.rows("select * from blog_link order by \"order\",id")));
+                        "links", friendLinks(),
+                        "site_card", map(
+                                "name", name,
+                                "description", description,
+                                "url", ownUrl,
+                                "copy_text", copyText)));
+    }
+
+    /**
+     * 按后台顺序读取友链，首页与友链页共用网址校验，过滤历史记录里的无效地址。
+     *
+     * @return 可公开展示的站点名称、简介与地址
+     */
+    private List<Map<String, Object>> friendLinks() {
+        return db.rows("select name,description,url from blog_link order by \"order\",id").stream()
+                        .map(
+                                link -> {
+                                    var safeUrl = ExternalUrls.normalize(string(link.get("url")));
+                                    return map(
+                                            "name", link.get("name"),
+                                            "description", link.get("description"),
+                                            "url", safeUrl);
+                                })
+                        .filter(link -> !string(link.get("url")).isEmpty())
+                        .toList();
     }
 
     /**
@@ -1040,6 +1107,17 @@ class CatalogPages {
                                     Math.min(
                                             teaser.length(),
                                             Math.max(start + 150, found ? match.end() + 20 : 0));
+                            if (start > 0
+                                    && Character.isLowSurrogate(teaser.charAt(start))
+                                    && Character.isHighSurrogate(teaser.charAt(start - 1))) {
+                                start--;
+                            }
+                            if (end < teaser.length()
+                                    && end > 0
+                                    && Character.isHighSurrogate(teaser.charAt(end - 1))
+                                    && Character.isLowSurrogate(teaser.charAt(end))) {
+                                end++;
+                            }
                             var snippet =
                                     (start > 0 ? "…" : "")
                                             + teaser.substring(start, end)

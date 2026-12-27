@@ -157,7 +157,7 @@ class AccountMail {
      *
      * @param account 当前已核验的账号行
      * @param purpose verify 或 reset
-     * @return 已交付或近期刚交付过时为 true
+     * @return 本次成功交付时为 true，节流或交付失败时为 false
      */
     boolean issue(Map<String, Object> account, String purpose) {
         String email = normalize(string(account.get("email")));
@@ -178,7 +178,7 @@ class AccountMail {
                 values (?,?,?,?,?,?,?) on conflict (owner_id,purpose) do update set
                 digest=excluded.digest, address=excluded.address, pwd_mark=excluded.pwd_mark,
                 created_at=excluded.created_at, expires_at=excluded.expires_at
-                where blog_account_token.created_at<=?
+                where blog_account_token.address<>? or blog_account_token.created_at<=?
                 """,
                         owner,
                         purpose,
@@ -187,9 +187,10 @@ class AccountMail {
                         AccountDevices.digest(string(account.get("password"))),
                         now,
                         now.plus(TOKEN_AGE),
+                        email,
                         now.minus(RESEND_DELAY));
         if (written == 0) {
-            return true;
+            return false;
         }
         String url = origin() + "/account/recovery/" + purpose + "/?token=" + token;
         String action = purpose.equals("verify") ? "验证邮箱" : "重置密码";

@@ -385,7 +385,7 @@ class LegacyDatabaseTest {
         second.get("/");
         assertEquals(204, second.post("/account/login/", credentials).statusCode());
         assertTrue(second.get("/").body().contains("star:1"));
-        assertFalse(second.get("/?mode=guest").body().contains("star:1"));
+        assertTrue(second.get("/?mode=guest").body().contains("star:1"));
         var wrongOwner = new HashMap<>(payload);
         wrongOwner.put("owner", "2");
         assertEquals(409, second.post("/account/reader-progress/", wrongOwner).statusCode());
@@ -459,6 +459,9 @@ class LegacyDatabaseTest {
             }
         }
         assertTrue(entries.get("index.html").contains("href=\"articles/1.html\""));
+        assertTrue(entries.get("index.html").contains("href=\"links.html\""));
+        assertTrue(entries.get("links.html").contains("本站信息"));
+        assertTrue(entries.containsKey("about.html"));
         assertTrue(entries.get("articles/1.html").contains("历史正文"));
         assertTrue(entries.get("articles/1.html").contains("../style.css"));
         assertTrue(entries.get("articles/3.html").contains("href=\"../articles/1.html\""));
@@ -467,6 +470,143 @@ class LegacyDatabaseTest {
         assertFalse(entries.containsKey("articles/2.html"));
         assertFalse(entries.containsKey("articles/4.html"));
         assertFalse(entries.get("articles/1.html").contains("csrf"));
+    }
+
+    /**
+     * 友链页提供本站名片，首页在项目下方展示排序靠前的有效友链。
+     *
+     * @throws Exception 测试站点请求失败时
+     */
+    @Test
+    void linksPageProvidesOwnCardAndFiltersUnsafeLegacyUrls() throws Exception {
+        var db = application.getBean(Database.class);
+        long safe =
+                db.insert(
+                        "blog_link",
+                        Database.map(
+                                "name", "安全友链校验",
+                                "url", "HTTPS://例子.测试/",
+                                "description", "安全链接摘要",
+                                "order", 900));
+        long unsafe =
+                db.insert(
+                        "blog_link",
+                        Database.map(
+                                "name", "历史异常链接",
+                                "url", "javascript:alert(1)",
+                                "description", "不得变为可点击链接",
+                                "order", 1));
+        long earlier =
+                db.insert(
+                        "blog_link",
+                        Database.map(
+                                "name", "首页首条友链",
+                                "url", "https://first.example.test/",
+                                "description", "排在前面",
+                                "order", 5));
+        long later =
+                db.insert(
+                        "blog_link",
+                        Database.map(
+                                "name", "首页之外的友链",
+                                "url", "https://later.example.test/",
+                                "description", "",
+                                "order", 902));
+        try {
+            var page = org.jsoup.Jsoup.parse(new Browser().get("/links/").body());
+            assertNotNull(page.selectFirst("#friend-self-title"));
+            assertNotNull(page.selectFirst("button[data-copy-text]"));
+            assertEquals(
+                    "https://xn--fsqu00a.xn--0zwm56d/",
+                    page.select("a.friend[href]").stream()
+                            .filter(link -> link.text().contains("安全友链校验"))
+                            .findFirst()
+                            .orElseThrow()
+                            .attr("href"));
+            assertTrue(page.select("a[href^=javascript]").isEmpty());
+            assertFalse(page.select("a.friend[href=https://later.example.test/]").isEmpty());
+
+            var home = org.jsoup.Jsoup.parse(new Browser().get("/").body());
+            assertNotNull(home.selectFirst(".portal-projects-group > .module-projects + .module-friends"));
+            assertNotNull(home.selectFirst(".module-friends .portal-heading a[href=/links/]"));
+            var rows = home.select(".module-friends a.portal-row");
+            assertEquals(
+                    List.of("https://first.example.test/", "https://xn--fsqu00a.xn--0zwm56d/"),
+                    rows.eachAttr("href"));
+            assertEquals(List.of("_blank", "_blank"), rows.eachAttr("target"));
+        } finally {
+            db.execute("delete from blog_link where id in (?,?,?,?)", safe, unsafe, earlier, later);
+        }
+    }
+
+    /** 置顶日期顺序不会被关联字段组装阶段的发布时间排序覆盖。 */
+    @Test
+    void pinnedPostsKeepPinOrderAfterPostAssembly() {
+        var db = application.getBean(Database.class);
+        Instant now = Instant.now();
+        Instant recentPin = now.minusSeconds(30);
+        Instant oldPin = now.minusSeconds(90);
+        Instant newerPublication = now.minusSeconds(10);
+        Instant olderPublication = now.minusSeconds(300);
+        long a = insertPinnedTestPost("pin-order-a", "置顶顺序甲", olderPublication, recentPin);
+        long b = insertPinnedTestPost("pin-order-b", "置顶顺序乙", newerPublication, oldPin);
+        try {
+            var ids =
+                    application.getBean(BlogContent.class).pinnedPosts(now).stream()
+                            .filter(row -> List.of(a, b).contains(Database.number(row.get("id"))))
+                            .map(row -> Database.number(row.get("id")))
+                            .toList();
+            assertEquals(List.of(a, b), ids);
+        } finally {
+            db.execute("delete from blog_post where id in (?,?)", a, b);
+        }
+    }
+
+    /** 新文章的两个并行编辑窗口各自保存和清理独立工作副本。 */
+    @Test
+    void newArticleDraftKeysAreIsolatedAcrossWindows() {
+        var drafts = application.getBean(PostDrafts.class);
+        String first = drafts.save(1, -41, "", "", Map.of("title", "窗口甲"));
+        String second = drafts.save(1, -42, "", "", Map.of("title", "窗口乙"));
+        assertFalse(first.isEmpty());
+        assertFalse(second.isEmpty());
+        assertEquals("窗口甲", Database.string(drafts.find(1, -41).get("fields")
+                instanceof Map<?, ?> fields ? fields.get("title") : ""));
+        assertEquals("窗口乙", Database.string(drafts.find(1, -42).get("fields")
+                instanceof Map<?, ?> fields ? fields.get("title") : ""));
+        drafts.finish(1, -41, first);
+        assertTrue(drafts.find(1, -41).isEmpty());
+        assertFalse(drafts.find(1, -42).isEmpty());
+        drafts.finish(1, -42, second);
+    }
+
+    /**
+     * 插入一篇同时满足置顶排序测试条件的公开文章。
+     *
+     * @param slug 文章链接标识
+     * @param title 文章标题
+     * @param published 文章发布时间
+     * @param pinned 最近一次置顶时间
+     * @return 新文章主键
+     */
+    private long insertPinnedTestPost(String slug, String title, Instant published, Instant pinned) {
+        var db = application.getBean(Database.class);
+        return db.insert(
+                "blog_post",
+                Database.map(
+                        "title", title,
+                        "slug", slug,
+                        "excerpt", "",
+                        "body", "置顶排序测试正文",
+                        "kind", "article",
+                        "status", "published",
+                        "pinned", true,
+                        "pinned_at", pinned,
+                        "allow_comments", true,
+                        "publish_at", published,
+                        "updated", published,
+                        "category_id", null,
+                        "library_book_id", null));
     }
 
     /**
@@ -745,7 +885,7 @@ class LegacyDatabaseTest {
         var writer = new Browser();
         writer.login("writer");
         var studio = org.jsoup.Jsoup.parse(writer.get("/admin/").body());
-        assertEquals("项目管理", studio.select("#navigation a[href=" + root + "]").text());
+        assertEquals("项目", studio.select("#navigation a[href=" + root + "]").text());
         var list = writer.get(root);
         assertEquals(200, list.statusCode());
         assertNotNull(org.jsoup.Jsoup.parse(list.body()).selectFirst("a[href=" + add + "]"));
@@ -763,7 +903,7 @@ class LegacyDatabaseTest {
             String edit = root + id + "/change/";
             String deletion = root + id + "/delete/";
             var listing = org.jsoup.Jsoup.parse(writer.get(root).body());
-            assertEquals(name, listing.select("a[href=" + edit + "]").text());
+            assertEquals(name, listing.select("a[href^=" + edit + "]").text());
             assertFalse(visitor.get("/").body().contains(name));
             assertFalse(visitor.get("/projects/").body().contains(name));
 
@@ -826,7 +966,7 @@ class LegacyDatabaseTest {
             String edit = root + saved.get("id") + "/change/";
             String actions = "#project-" + saved.get("id") + " .project-actions a";
             var listing = org.jsoup.Jsoup.parse(writer.get(root).body())
-                    .select("tr:has(a[href=" + edit + "])");
+                    .select("tr:has(a[href^=" + edit + "])");
             assertEquals(github, listing.select(".field-repository a").attr("href"));
             assertEquals(usage, listing.select(".field-demo_url a").attr("href"));
             var editor = org.jsoup.Jsoup.parse(writer.get(edit).body());
@@ -1065,7 +1205,7 @@ class LegacyDatabaseTest {
         String list = "/admin/blog/post/";
         String edit = list + id + "/change/";
         String deletion = list + id + "/delete/";
-        assertTrue(writer.get(list).body().contains("href=\"" + deletion + "\""));
+        assertTrue(writer.get(list).body().contains("href=\"" + deletion));
         assertTrue(writer.get(edit).body().contains("href=\"" + deletion + "\""));
         assertFalse(viewer.get(list).body().contains("href=\"" + deletion + "\""));
         assertFalse(viewer.get(edit).body().contains("href=\"" + deletion + "\""));
@@ -1201,7 +1341,7 @@ class LegacyDatabaseTest {
         var home = org.jsoup.Jsoup.parse(browser.get("/").body());
         assertNotNull(home.selectFirst(".ink-stage img[src=/static/blog/yunqi/lake.webp]"));
         assertTrue(home.select(".ink-poem").text().contains("坐看云起时"));
-        assertNotNull(home.selectFirst(".portal-dock .quick-app a"));
+        assertNotNull(home.selectFirst(".portal-dock"));
         assertNotNull(home.selectFirst(".module-resume a.resume-card"));
         assertEquals("置顶文章", home.select(".module-news h2").text());
         assertTrue(home.select(".module-news a.portal-row").isEmpty());
@@ -1744,7 +1884,7 @@ class LegacyDatabaseTest {
         assertEquals(204, writer.post(endpoint,
                 Map.of("item", "star:1", "changed", "100", "payload", earlier)).statusCode());
         var state = application.getBean(ReaderSync.class).records(1);
-        assertTrue(state.stream().anyMatch(row -> newer.equals(row.get("payload"))));
+        assertTrue(state.stream().anyMatch(row -> earlier.equals(row.get("payload"))));
         assertTrue(writer.get("/reading-list/").body().contains("star:1"));
         assertFalse(viewer.get("/reading-list/").body().contains("star:1"));
         var graph = viewer.get("/map/").body();

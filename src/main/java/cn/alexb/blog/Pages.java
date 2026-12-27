@@ -12,6 +12,7 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,7 +30,7 @@ class Pages {
     private static final String MOTION_REVISION = "?v=20261218-ink";
 
     /** 阅读页的分享脚本版本，避免旧缓存缺失新按钮的行为。 */
-    private static final String SITE_SCRIPT = "blog/site.js?v=20261218-header";
+    private static final String SITE_SCRIPT = "blog/site.js?v=20261227-links";
 
     /** 沿用旧表结构的数据库访问对象。 */
     private final Database db;
@@ -156,6 +157,7 @@ class Pages {
         }
         var routeName = string(context.get("route_name"));
         var user = access.user(req);
+        boolean guestView = access.guestView(req);
         var ctx =
                 map(
                         "site",
@@ -181,7 +183,7 @@ class Pages {
                         "has_permission",
                         user.staff(),
                         "signed_in",
-                        user.id() > 0,
+                        user.id() > 0 && !guestView,
                         "registration_mode",
                         loginGuard.registration(),
                         "staff_totp_available",
@@ -200,10 +202,22 @@ class Pages {
         }
         if (user.id() > 0
                 && !flag(ctx.get("preview"))
-                && !"guest".equals(req.getParameter("mode"))
+                && !guestView
                 && Set.of("blog-home", "blog-post", "blog-reading_list")
                         .contains(view)) {
             ctx.put("reader_state", readerSync.records(user.id()));
+        }
+        if (view.equals("blog-reading_list")) {
+            var paths = new ArrayList<String>();
+            Instant now = Instant.now();
+            db.rows("select slug from blog_post where " + BlogContent.PUBLIC, now)
+                    .forEach(row -> paths.add("/post/" + BlogContent.path(row.get("slug")) + "/"));
+            db.rows(
+                            "select s.slug from blog_postslug s join blog_post p on p.id=s.post_id where "
+                                    + "p." + BlogContent.PUBLIC,
+                            now)
+                    .forEach(row -> paths.add("/post/" + BlogContent.path(row.get("slug")) + "/"));
+            ctx.put("public_post_paths", String.join("|", paths));
         }
         var shell = new LinkedHashMap<String, String>();
         var components = new ArrayList<>(List.of(view, string(ctx.get("shell")), "site-wordmark"));

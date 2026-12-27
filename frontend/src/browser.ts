@@ -1,6 +1,7 @@
 /** 浏览器入口。读取服务端传入的数据，接管已生成的 HTML，并恢复原生模板。 */
 import {createBlogApp, type PageModel} from './vue-model';
 import {bindHeader} from './interactions/header';
+import {bindStudioSidebar} from './interactions/studio-navigation';
 import {bindListFilters} from './interactions/list-filters';
 import {prepareProgress} from './progress';
 import type * as VueRuntime from 'vue';
@@ -33,6 +34,7 @@ function readIsland<T>(selector: string): T {
   prepareProgress(model);
   createBlogApp(Vue, model, templates, root.hasChildNodes()).mount(root);
   bindHeader();
+  if (model.shell === 'admin-shell') bindStudioSidebar();
   if (model.view === 'admin-list') bindListFilters();
   // Vue 模板编译后再还原 HTML template，以维持浏览器原生的惰性模板行为。
   for (const marker of document.querySelectorAll<HTMLElement>('[data-native]')) {

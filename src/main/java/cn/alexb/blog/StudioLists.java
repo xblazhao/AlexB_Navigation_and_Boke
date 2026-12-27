@@ -57,6 +57,9 @@ class StudioLists {
     /** 列表与表单共享的日期、文件大小和分享链接格式。 */
     private final StudioDisplay display;
 
+    /** 统一后台批量审核和详情审核的评论状态规则。 */
+    private final CommentThreads comments;
+
     /**
      * 组合后台模型查找、权限、批量操作与列表显示所需的服务。
      *
@@ -70,6 +73,7 @@ class StudioLists {
      * @param postDeletion 核对确认清单并永久删除文章的服务
      * @param projects 处理项目同步和关联记录清理的服务
      * @param display 格式化列表的日期、文件大小和分享链接
+     * @param comments 统一评论审核状态转换
      */
     StudioLists(
             Database db,
@@ -81,7 +85,8 @@ class StudioLists {
             PostEditing editing,
             PostDeletion postDeletion,
             Projects projects,
-            StudioDisplay display) {
+            StudioDisplay display,
+            CommentThreads comments) {
         this.postDeletion = postDeletion;
         this.display = display;
         this.db = db;
@@ -92,6 +97,7 @@ class StudioLists {
         this.access = access;
         this.editing = editing;
         this.projects = projects;
+        this.comments = comments;
     }
 
     /**
@@ -125,26 +131,6 @@ class StudioLists {
             if (!action.isBlank()) {
                 return action(req, model, entries, actions, action);
             }
-            if (name.equals("link")
-                    && account.can("change_link")
-                    && req.getParameter("_save") != null) {
-                db.transaction(
-                        () -> {
-                            int total = integer(param(req, "form-TOTAL_FORMS"), 0);
-                            for (int i = 0; i < Math.min(100, total); i++) {
-                                var id = integer(param(req, "form-" + i + "-id"), -1);
-                                var order = integer(param(req, "form-" + i + "-order"), -1);
-                                if (id >= 0 && order >= 0) {
-                                    db.execute(
-                                            "update blog_link set \"order\"=? where id=?",
-                                            order,
-                                            id);
-                                }
-                            }
-                            return null;
-                        });
-                return redirect(model.root());
-            }
         }
         var columns = columns(name);
         int size = name.equals("drivefile") ? 25 : 100;
@@ -156,11 +142,12 @@ class StudioLists {
         req.getParameterMap()
                 .forEach(
                         (k, value) -> {
-                            if (!Set.of("q", "p").contains(k) && value.length > 0) {
+                            if (!Set.of("q", "p", "_facets").contains(k) && value.length > 0) {
                                 params.add(map("name", k, "value", value[0]));
                             }
                         });
-        boolean canDeletePost = name.equals("post") && account.can("delete_post");
+        String returnUrl = listReturn(req, model);
+        String returnQuery = "?list_return=" + java.net.URLEncoder.encode(returnUrl, StandardCharsets.UTF_8);
         var cells =
                 entries.subList(start, end).stream()
                         .map(
@@ -169,10 +156,12 @@ class StudioLists {
                                                 "id",
                                                 row.get("id"),
                                                 "url",
-                                                model.change(row.get("id")),
+                                                model.change(row.get("id")) + returnQuery,
                                                 "delete_url",
-                                                canDeletePost
-                                                        ? model.root() + row.get("id") + "/delete/"
+                                                account.can("delete_" + name)
+                                                                && !Set.of("site", "user").contains(name)
+                                                                && (!name.equals("group") || account.superuser())
+                                                        ? model.root() + row.get("id") + "/delete/" + returnQuery
                                                         : "",
                                                 "name",
                                                 row.get(model.display()),
@@ -189,10 +178,16 @@ class StudioLists {
                                                                                 req))
                                                         .toList()))
                         .toList();
-        int sorted =
-                integer(
-                        param(req, "o").split("\\.", 2)[0],
-                        name.equals("post") ? -6 : name.equals("drivefile") ? -3 : 0);
+        int sorted = integer(
+                param(req, "o").split("\\.", 2)[0],
+                switch (name) {
+                    case "post" -> -6;
+                    case "comment" -> -5;
+                    case "drivefile" -> -3;
+                    case "project" -> 4;
+                    case "link" -> 4;
+                    default -> 1;
+                });
         for (int i = 0; i < columns.size(); i++) {
             var column = columns.get(i);
             if (Set.of("state", "review_state", "download_link", "share_link", "address")
@@ -249,6 +244,8 @@ class StudioLists {
                                 : name.equals("comment") ? "评论" : model.label(),
                         "crumb_model",
                         model.label(),
+                        "list_return",
+                        returnUrl,
                         "query",
                         param(req, "q"),
                         "searchable",
@@ -648,6 +645,7 @@ class StudioLists {
                         + "</span>";
             }
             case "excerpt" -> Pages.escape(limit(string(row.get("body")), 70));
+            case "description" -> Pages.escape(limit(string(value), 80));
             case "post" -> Pages.escape(row.get("post"));
             case "download_link" ->
                     "<a href=\"" + model.root() + row.get("id") + "/download/\">下载</a>";
@@ -663,7 +661,7 @@ class StudioLists {
             case "formatted_size" -> display.formatSize(number(row.get("size")));
             case "created", "share_until", "publish_at", "updated", "synced" ->
                     display.formatTime(value);
-            case "pinned", "allow_comments", "public", "is_staff", "is_active" ->
+            case "pinned", "allow_comments", "public", "is_staff", "is_active", "is_superuser" ->
                     flag(value) ? "是" : "否";
             default -> value == null || string(value).isBlank() ? "-" : Pages.escape(value);
         };
@@ -699,6 +697,7 @@ class StudioLists {
                 case "post" ->
                         result.addAll(
                                 List.of(
+                                        List.of("publish", "发布所选草稿"),
                                         List.of("withdraw", "撤回为草稿"),
                                         List.of("trash", "移至回收站"),
                                         List.of("recover", "从回收站恢复到草稿"),
@@ -717,7 +716,23 @@ class StudioLists {
                                 List.of(
                                         List.of("create_share", "生成或更新分享外链（7 天有效）"),
                                         List.of("revoke_share", "撤销分享外链")));
-                case "project" -> result.add(List.of("sync", "同步 GitHub 公开仓库"));
+                case "project" ->
+                        result.addAll(
+                                List.of(
+                                        List.of("sync", "同步 GitHub 公开仓库"),
+                                        List.of("make_public", "公开所选记录"),
+                                        List.of("make_private", "设为私有")));
+                case "page" ->
+                        result.addAll(
+                                List.of(
+                                        List.of("make_public", "公开所选记录"),
+                                        List.of("make_private", "设为私有")));
+                case "librarybook" ->
+                        result.addAll(
+                                List.of(
+                                        List.of("book_reading", "标记为在读"),
+                                        List.of("book_finished", "标记为已读"),
+                                        List.of("book_planned", "标记为待读")));
             }
         }
         if (name.equals("post") && user.view("post")) {
@@ -760,12 +775,12 @@ class StudioLists {
                                         || ids.contains(string(p.get("id"))));
         if (rows.isEmpty()) {
             flash(req, "warning", "没有选中任何项目。");
-            return redirect(model.root());
+            return redirect(listReturn(req, model));
         }
         if (action.equals("export_selected")) {
             if (rows.size() > 200) {
                 flash(req, "error", "一次最多导出 200 篇。请缩小筛选范围后重试。");
-                return redirect(model.root());
+                return redirect(listReturn(req, model));
             }
             var buffer = new ByteArrayOutputStream();
             try (var zip = new ZipOutputStream(buffer)) {
@@ -806,15 +821,24 @@ class StudioLists {
                                 "action",
                                 action,
                                 "cancel",
-                                model.root(),
+                                listReturn(req, model),
                                 "confirm_label",
                                 "是的，我确定"));
             }
             try {
-                projects.delete(model, rows);
+                db.transaction(
+                        () -> {
+                            if (Set.of("category", "tag", "librarybook").contains(model.key())) {
+                                for (var row : rows) {
+                                    snapshotRelatedPosts(model.key(), number(row.get("id")));
+                                }
+                            }
+                            projects.delete(model, rows);
+                            return null;
+                        });
             } catch (IllegalArgumentException e) {
                 flash(req, "error", e.getMessage());
-                return redirect(model.root());
+                return redirect(listReturn(req, model));
             }
         } else if (action.equals("sync")) {
             for (var row : rows) {
@@ -826,6 +850,7 @@ class StudioLists {
                 }
             }
         } else {
+            var actionErrors = new ArrayList<String>();
             int changed =
                     db.transaction(
                             () -> {
@@ -833,7 +858,7 @@ class StudioLists {
                                 var when = Instant.now();
                                 var deadline = when.plus(Duration.ofDays(7));
                                 boolean recordsVersion =
-                                        Set.of("pin", "unpin", "open_comments", "close_comments")
+                                        Set.of("pin", "unpin", "open_comments", "close_comments", "publish")
                                                 .contains(action);
                                 for (var row : rows) {
                                     long id = number(row.get("id"));
@@ -842,6 +867,12 @@ class StudioLists {
                                     }
                                     count +=
                                             switch (action) {
+                                                case "publish" ->
+                                                        db.execute(
+                                                                "update blog_post set status='published',publish_at=?,updated=? where id=? and status='draft'",
+                                                                when,
+                                                                when,
+                                                                id);
                                                 case "withdraw" ->
                                                         db.execute(
                                                                 "update blog_post set"
@@ -891,16 +922,22 @@ class StudioLists {
                                                                 action.equals("open_comments"),
                                                                 when,
                                                                 id);
-                                                case "approve", "reject", "return_to_queue" ->
-                                                        db.execute(
-                                                                "update blog_comment set status=?"
-                                                                        + " where id=?",
-                                                                action.equals("approve")
-                                                                        ? "approved"
-                                                                        : action.equals("reject")
-                                                                                ? "rejected"
-                                                                                : "pending",
-                                                                id);
+                                                case "approve", "reject", "return_to_queue" -> {
+                                                    try {
+                                                        yield comments.moderate(
+                                                                        id,
+                                                                        action.equals("approve")
+                                                                                ? "approved"
+                                                                                : action.equals("reject")
+                                                                                        ? "rejected"
+                                                                                        : "pending")
+                                                                ? 1
+                                                                : 0;
+                                                    } catch (IllegalArgumentException ex) {
+                                                        actionErrors.add(ex.getMessage());
+                                                        yield 0;
+                                                    }
+                                                }
                                                 case "create_share" ->
                                                         db.execute(
                                                                 "update blog_drivefile set"
@@ -916,6 +953,18 @@ class StudioLists {
                                                                     + " where id=? and share_token"
                                                                     + " is not null",
                                                                 id);
+                                                case "make_public", "make_private" ->
+                                                        db.execute(
+                                                                "update " + model.table() + " set public=? where id=?",
+                                                                action.equals("make_public"),
+                                                                id);
+                                                case "book_reading", "book_finished", "book_planned" ->
+                                                        db.execute(
+                                                                "update blog_librarybook set reading_status=? where id=?",
+                                                                action.equals("book_reading")
+                                                                        ? "reading"
+                                                                        : action.equals("book_finished") ? "finished" : "planned",
+                                                                id);
                                                 default -> 0;
                                             };
                                     if (recordsVersion) {
@@ -927,24 +976,56 @@ class StudioLists {
             String message =
                     switch (action) {
                         case "withdraw" -> "已将 " + changed + " 项撤回为草稿。";
+                        case "publish" -> "已发布 " + changed + " 篇草稿。";
                         case "trash" -> "已将 " + changed + " 项移至回收站。";
                         case "recover" -> "已将 " + changed + " 项恢复为草稿。";
                         case "pin" -> "已置顶 " + changed + " 项内容。";
                         case "unpin" -> "已取消 " + changed + " 项置顶。";
                         case "close_comments" -> "已关闭 " + changed + " 项内容的新评论。";
                         case "open_comments" -> "已开放 " + changed + " 项内容的新评论。";
-                        case "approve" -> "已通过 " + changed + " 条评论。";
-                        case "reject" -> "已拒绝 " + changed + " 条评论。";
-                        case "return_to_queue" -> "已将 " + changed + " 条评论退回待审核。";
+                        case "approve" -> changed == 0 ? "" : "已通过 " + changed + " 条评论。";
+                        case "reject" -> changed == 0 ? "" : "已拒绝 " + changed + " 条评论。";
+                        case "return_to_queue" -> changed == 0 ? "" : "已将 " + changed + " 条评论退回待审核。";
                         case "create_share" -> "已为 " + changed + " 个文件生成链接。请从「分享外链」列复制地址。";
                         case "revoke_share" -> "已撤销 " + changed + " 个文件的分享链接。";
+                        case "make_public" -> "已公开 " + changed + " 项记录。";
+                        case "make_private" -> "已将 " + changed + " 项记录设为私有。";
+                        case "book_reading" -> "已将 " + changed + " 本书标记为在读。";
+                        case "book_finished" -> "已将 " + changed + " 本书标记为已读。";
+                        case "book_planned" -> "已将 " + changed + " 本书标记为待读。";
                         default -> "";
                     };
             if (!message.isBlank()) {
                 flash(req, "success", message);
             }
+            if (!actionErrors.isEmpty()) {
+                flash(req, "warning", String.join(" ", actionErrors));
+            }
         }
-        return redirect(model.root());
+        return redirect(listReturn(req, model));
+    }
+
+    /**
+     * 为批量删除的目录对象保留所有关联文章的变更前版本。
+     *
+     * @param model 目录模型键
+     * @param id 当前目录对象编号
+     */
+    private void snapshotRelatedPosts(String model, long id) {
+        String sql =
+                switch (model) {
+                    case "category" -> "select id from blog_post where category_id=?";
+                    case "librarybook" -> "select id from blog_post where library_book_id=?";
+                    case "tag" -> "select post_id as id from blog_post_tags where tag_id=?";
+                    default -> "";
+                };
+        if (sql.isEmpty()) return;
+        Instant now = Instant.now();
+        for (var post : db.rows(sql, id)) {
+            long postId = number(post.get("id"));
+            editing.snapshot(postId);
+            db.execute("update blog_post set updated=? where id=?", now, postId);
+        }
     }
 
     /**
@@ -1063,10 +1144,10 @@ class StudioLists {
                     case "project" ->
                             "name:项目名称,technology:技术栈,repository:GitHub 仓库,order:排序,public:公开展示,synced:同步时间,demo_url:使用链接";
                     case "category", "tag" -> "name:名称,slug:链接标识";
-                    case "link" -> "name:名称,url:网址,order:排序";
+                    case "link" -> "name:名称,url:网址,description:简介,order:排序";
                     case "page" -> "title:页面标题,slug:链接标识,public:公开,updated:最后更新";
                     case "user" ->
-                            "username:用户名,email:电子邮件地址,first_name:名字,last_name:姓氏,is_staff:职员状态";
+                            "username:用户名,email:电子邮件地址,first_name:名字,last_name:姓氏,is_staff:职员状态,is_active:允许登录,is_superuser:超级管理员";
                     default -> "name:名称";
                 };
         return Arrays.stream(spec.split(","))
@@ -1093,8 +1174,9 @@ class StudioLists {
             case "site" -> List.of();
             case "librarybook" -> List.of("title", "author");
             case "project" -> List.of("name", "repository");
-            case "link" -> List.of("name", "url");
+            case "link" -> List.of("name", "url", "description");
             case "user" -> List.of("username", "first_name", "last_name", "email");
+            case "group" -> List.of("name");
             default -> List.of("name", "slug");
         };
     }

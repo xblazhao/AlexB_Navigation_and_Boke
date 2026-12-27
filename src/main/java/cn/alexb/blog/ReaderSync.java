@@ -57,7 +57,31 @@ class ReaderSync {
      */
     List<Map<String, Object>> records(long owner) {
         return db.rows(
-                "select item,changed,payload from blog_reader_progress where owner_id=?", owner);
+                        "select item,changed,payload from blog_reader_progress where owner_id=?",
+                        owner)
+                .stream()
+                .filter(
+                        row -> {
+                            String item = string(row.get("item"));
+                            if (item.startsWith("series:")) {
+                                return true;
+                            }
+                            String[] parts = item.split(":", 2);
+                            if (parts.length != 2) {
+                                return false;
+                            }
+                            try {
+                                return db.optional(
+                                                "select id from blog_post where id=? and "
+                                                        + BlogContent.PUBLIC,
+                                                Long.parseLong(parts[1]),
+                                                java.time.Instant.now())
+                                        != null;
+                            } catch (NumberFormatException ex) {
+                                return false;
+                            }
+                        })
+                .toList();
     }
 
     /**
@@ -80,11 +104,11 @@ class ReaderSync {
     }
 
     /**
-     * 按会话保存读者进度，离线重试按最后修改时间合并。
+     * 按服务端接收顺序保存读者进度，避免客户端时钟偏差静默丢弃修改。
      *
      * @param request 当前 HTTP 请求
      * @param item 文章的同步键
-     * @param changed 浏览器记录的最后修改时间，单位为毫秒
+     * @param changed 浏览器记录的修改时间，仅用于格式和时钟范围校验
      * @param payload 文章阅读状态的 JSON 文本
      * @param owner 新客户端发送当前页面的账号编号，防止换号后提交旧记录
      * @return 接收成功返回 204，数据无效返回 400，无权同步返回 403
@@ -125,15 +149,15 @@ class ReaderSync {
                         == null) {
             return ResponseEntity.badRequest().build();
         }
+        long accepted = System.currentTimeMillis();
         db.execute(
                 """
                 insert into blog_reader_progress(owner_id,item,changed,payload) values(?,?,?,?)
                 on conflict(owner_id,item) do update set changed=excluded.changed,payload=excluded.payload
-                where excluded.changed>blog_reader_progress.changed
                 """,
                 user.id(),
                 item,
-                changed,
+                accepted,
                 payload);
         return ResponseEntity.noContent().build();
     }

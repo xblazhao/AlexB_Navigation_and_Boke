@@ -11,6 +11,11 @@
         <option value="">全部</option>
         <option v-for="(label, key) in subjects" :key="key" :value="key" :selected="key===filter">{{ label }}</option>
       </select>
+      <label for="audit-action">操作</label>
+      <select id="audit-action" name="action">
+        <option value="">全部</option>
+        <option v-for="(label, key) in actions" :key="key" :value="key" :selected="key===action_filter">{{ label }}</option>
+      </select>
       <button class="studio-button" type="submit">筛选</button>
     </form>
     <p v-if="!events.length">暂无审计记录。</p>
@@ -18,7 +23,13 @@
       <table>
         <thead><tr><th scope="col">时间（{{ zone }}）</th><th scope="col">操作者</th><th scope="col">对象</th><th scope="col">操作</th><th scope="col">详情</th></tr></thead>
         <tbody>
-          <tr v-for="event in events"><td>{{ date(event.occurred_at, 'Y-m-d H:i:s') }}</td><td>{{ event.actor || '访客' }}</td><td>{{ event.subject }}</td><td>{{ event.action }}</td><td>{{ event.detail }}</td></tr>
+          <tr v-for="event in events">
+            <td>{{ date(event.occurred_at, 'Y-m-d H:i:s') }}<span class="audit-zone">（{{ zone }}）</span></td>
+            <td data-label="操作者">{{ event.actor || '访客' }}</td>
+            <td data-label="对象">{{ event.subject }}</td>
+            <td data-label="操作">{{ event.action }}</td>
+            <td>{{ event.detail }}</td>
+          </tr>
         </tbody>
       </table>
     </div>

@@ -1,5 +1,6 @@
 <!-- 首页布局、模块和专栏与原导航设置一起提交，查看账号不显示保存操作。 -->
 <div id="content-main">
+<nav class="object-tools" aria-label="站点配置"><a v-for="item in settings_links" :href="item.url">{{ item.label }}</a></nav>
 <form method="post" id="home-tools-form" :data-max-links="max_links">
   <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
   <input type="hidden" name="profile" :value="profileText">
@@ -58,7 +59,7 @@
     <button type="button" v-if="editable" @click="profile.series.push({name:'',posts:[],slug:'',intro:''})">添加专栏</button>
   </fieldset>
   <div class="portal-ops" v-if="editable">
-    <button type="button" @click="exportAdmin">导出站点配置</button>
+    <button type="button" @click="exportAdmin">导出首页与导航配置</button>
     <label>载入站点配置<input type="file" accept=".json" @change="importAdmin"></label>
   </div>
   <div class="submit-row" v-if="editable"><input type="submit" class="default" value="保存"></div>

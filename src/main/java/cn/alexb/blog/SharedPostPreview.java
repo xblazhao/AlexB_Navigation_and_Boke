@@ -309,7 +309,19 @@ class SharedPostPreview {
                 join blog_post post on post.id=link.post_id
                 join auth_user owner on owner.id=link.owner_id
                 where link.digest=? and link.expires>? and post.status<>'trash'
-                  and owner.is_active=true and owner.is_staff=true
+                  and owner.is_active=true and owner.is_staff=true and (
+                    owner.is_superuser=true or exists (
+                      select 1 from auth_user_user_permissions up
+                      join auth_permission p on p.id=up.permission_id
+                      join django_content_type c on c.id=p.content_type_id
+                      where up.user_id=owner.id and c.app_label='blog' and c.model='post'
+                        and p.codename='change_post') or exists (
+                      select 1 from auth_user_groups ug
+                      join auth_group_permissions gp on gp.group_id=ug.group_id
+                      join auth_permission p on p.id=gp.permission_id
+                      join django_content_type c on c.id=p.content_type_id
+                      where ug.user_id=owner.id and c.app_label='blog' and c.model='post'
+                        and p.codename='change_post'))
                 """,
                 digest,
                 Instant.now().getEpochSecond());

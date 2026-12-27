@@ -58,6 +58,8 @@
 .stage-control button:hover{background:#061b2299}
 .portal-content{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:42px clamp(30px,5.2vw,90px);padding:38px 0 65px;--accent:var(--p-accent)}
 .portal-content section{min-width:0}
+.portal-projects-group{display:grid;align-content:start;gap:clamp(24px,3vw,42px);min-width:0}
+.module-friends .portal-row small{max-width:36%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-inline-start:auto}
 .portal-heading{padding-bottom:20px;border-bottom:1px solid var(--p-line);justify-content:space-between}
 .portal-heading h2{font-size:24px;letter-spacing:-.5px;line-height:1.25}
 .portal-heading :is(a,button),.resume-card small,.portal-row small,.portal-row>svg{color:var(--p-accent);font-size:13px;gap:6px}

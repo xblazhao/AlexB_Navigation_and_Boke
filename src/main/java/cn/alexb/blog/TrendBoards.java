@@ -249,7 +249,13 @@ class TrendBoards {
             if (slot.last == null || now() - slot.last.updatedAt() > MAX_AGE) {
                 slot.last = null;
                 return ResponseEntity.status(503)
-                        .header("Retry-After", Long.toString(TimeUnit.MILLISECONDS.toSeconds(RETRY)))
+                        .header(
+                                "Retry-After",
+                                Long.toString(
+                                        Math.max(
+                                                0,
+                                                TimeUnit.MILLISECONDS.toSeconds(
+                                                        slot.next - now()))))
                         .cacheControl(CacheControl.noStore())
                         .body(map("error", "暂时无法获取" + platform.name() + "榜单，请稍后再试。"));
             }

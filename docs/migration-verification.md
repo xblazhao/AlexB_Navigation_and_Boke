@@ -32,7 +32,7 @@ mvn "-Djava.version=21" clean verify
 
 ## 复验与尚存差异
 
-- 用独立 MongoDB 设置 `MONGO_URI` 与 `MONGO_DB`。访问文章后检查工作台趋势。用 `backup_assets` 生成 ZIP，再在空媒体目录与空集合运行 `restore_assets`，复核数据和文件哈希。
+- 用独立 MongoDB 设置 `MONGO_URI` 与 `MONGO_DB`。访问文章后检查工作台趋势。用 `backup_assets` 生成统计 ZIP，再对空集合运行 `restore_assets`，复核统计记录。关系数据库和网盘目录分别执行备份与恢复演练。
 - 站点现有项目的 GitHub 配置未改动。需要同步时可为该项目填写公开仓库并执行 Java 同步命令。
 - 在装有 Docker 的环境运行部署说明中的容器命令，使用数据库及上传目录的副本。再从真实同一 Wi-Fi 和 FRP 外网网络分别检查后台访问边界。
 - 已有 Java 密码强度规则与 Django 的常用密码表、属性相似度算法仍有差异。后台系统表单、代码高亮、公式 HTML 与历史输出也还有未逐项对照的细节。业务接口兼容验证覆盖上表列出的用例。

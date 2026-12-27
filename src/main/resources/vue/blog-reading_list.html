@@ -1,5 +1,5 @@
 <!-- 展示收藏、稍后读和最近阅读记录，访客在本机保存，登录后可同步。 -->
-<div class="wrap inner reading-list" data-reading-list>
+<div class="wrap inner reading-list" data-reading-list :data-public-paths="public_post_paths">
   <header class="page-title">
     <h1>{{ title }}</h1>
     <p>{{ signed_in ? '收藏、稍后读和阅读进度随账号同步。离线操作在下次访问时重试。' : '收藏、稍后读和阅读进度保存在当前浏览器。' }}</p>

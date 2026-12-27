@@ -2,7 +2,8 @@
 export function bindListFilters() {
   const filters = document.querySelector<HTMLDetailsElement>('#changelist-filter');
   if (!filters) return;
-  const narrow = matchMedia('(max-width: 1020px)');
+  // 左侧导航展开时优先为表格保留空间，与 studio-list.css 的筛选断点保持一致。
+  const narrow = matchMedia('(max-width: 1280px)');
   const arrange = () => { filters.open = !narrow.matches; };
   arrange();
   narrow.addEventListener('change', arrange);

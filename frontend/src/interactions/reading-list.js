@@ -81,6 +81,7 @@
   }
 
   function setupList(root) {
+    const publicPaths = new Set((root.dataset.publicPaths || '').split('|').filter(Boolean));
     const shelves = root.querySelector('[data-reading-shelves]');
     const unavailable = root.querySelector('[data-reading-unavailable]');
     const template = root.querySelector('[data-reading-template]');
@@ -110,7 +111,8 @@
         const later = section.dataset.readingShelf === 'later';
         const prop = saved ? 'savedAt' : later ? 'laterAt' : 'readAt';
         const entries = [...records.values()]
-          .filter((item) => item[prop] && (!saved || !groups.value || item.group === groups.value))
+          .filter((item) => publicPaths.has(item.path)
+            && item[prop] && (!saved || !groups.value || item.group === groups.value))
           .sort((a, b) => b[prop] - a[prop]);
         const list = section.querySelector('[data-reading-items]');
         section.querySelector('[data-reading-empty]').hidden = entries.length > 0;

@@ -1,20 +1,28 @@
 <!-- 通用后台编辑表单。字段只读、编辑按钮和历史操作由页面权限决定。 -->
 <nav class="object-tools" v-if="tools.length" aria-label="当前记录操作">
-  <a v-for="tool in tools" :key="tool.url" :href="tool.url" :class="tool.css || ''"
+  <template v-for="tool in tools" :key="tool.url">
+    <form v-if="tool.method==='post'" :action="tool.url" method="post" class="object-tool-form">
+      <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+      <button type="submit" :class="tool.css || ''">{{ tool.label }}</button>
+    </form>
+    <a v-else :href="tool.url" :class="tool.css || ''"
       :target="tool.target || null" :rel="tool.target ? 'noopener' : null">{{ tool.label }}</a>
+  </template>
   <details v-if="exports?.length" data-menu>
     <summary>导出文章 <nav-icon name="ChevronDown" :size="15"/></summary>
     <div class="studio-popover"><a v-for="file in exports" :key="file.url" :href="file.url">{{ file.label }}</a></div>
   </details>
 </nav>
 <div id="content-main">
+  <p v-if="reply_disabled_reason" class="help" role="status">{{ reply_disabled_reason }}</p>
   <form method="post" :id="form_id" :enctype="upload ? 'multipart/form-data' : null" novalidate>
     <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+    <input v-if="list_return" type="hidden" name="list_return" :value="list_return">
     <input v-if="popup" type="hidden" name="_popup" value="1">
     <template v-if="authoring && editable">
       <input type="hidden" name="base_updated" :value="draft_base_updated">
       <input type="hidden" name="draft_revision" :value="draft_revision">
-      <input type="hidden" name="draft_post" :value="post_id || 0">
+      <input type="hidden" name="draft_post" :value="draft_post || post_id || 0">
       <section v-if="edit_conflict" class="editorial-check" aria-labelledby="edit-conflict-title">
         <h2 id="edit-conflict-title">编辑冲突</h2>
         <p role="alert">{{ edit_conflict.message }}</p>
@@ -102,7 +110,7 @@
   <ul data-check-results hidden></ul>
 </section>
       </template>
-      <div class="submit-row" v-if="editable || (authoring && delete_url)">
+      <div class="submit-row" v-if="editable || delete_url">
         <template v-if="editable">
           <input type="submit" value="保存" class="default" name="_save">
           <input v-if="can_add && !popup" type="submit" value="保存并增加另一个" name="_addanother">

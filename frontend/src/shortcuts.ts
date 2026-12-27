@@ -39,7 +39,7 @@ export function shortcuts(Vue:typeof Runtime,model:PageModel,key:string) {
   const {ref,computed,onMounted,onUnmounted}=Vue;
   const account=model.navigationAccount;
   const links=(model.system_links as Shortcut[]).map(row=>({...row,url:address(row.url)})).filter(row=>row.url);
-  const base=links.length?links:defaults;
+  const base=links.length?links:(model.links_configured?[]:defaults);
   const prefs=ref<Preferences>(cleanPreferences(account?.preferences ?? empty()));
   const revision=ref(account?.revision ?? '0');
   const syncing=ref(false);
@@ -262,12 +262,17 @@ export function shortcuts(Vue:typeof Runtime,model:PageModel,key:string) {
       if(file.size>10*1024*1024)throw Error('请选择小于 10 MB 的书签文件。');
       const doc=document.createElement('template');
       doc.innerHTML=await file.text();
-      const existing=new Set(allLinks.value.map(item=>item.url));
+      const hidden=new Set(prefs.value.hidden);
+      const existing=new Set([...base,...prefs.value.extra].map(item=>item.url));
+      for(const url of hidden)existing.add(url);
+      const restoreHidden=new Set<string>();
       const rows:Shortcut[]=[];
       const targets=doc.content.querySelectorAll('a[href]');
       for(const a of targets) {
         const url=address(a.getAttribute('href')||'');
-        if(!url||existing.has(url)||prefs.value.extra.length+rows.length>=500)continue;
+        if(!url)continue;
+        if(hidden.has(url)) {restoreHidden.add(url);continue;}
+        if(existing.has(url)||prefs.value.extra.length+rows.length>=500)continue;
         const folder=a.closest('dl')?.previousElementSibling;
         rows.push(normalize({...blankLink(),url,label:a.textContent?.trim()||new URL(url).host,
           group:folder?.tagName==='H3'?folder.textContent||'导入':'导入'}));
@@ -275,10 +280,11 @@ export function shortcuts(Vue:typeof Runtime,model:PageModel,key:string) {
       }
       const next=copyPrefs(prefs.value);
       next.extra.push(...rows);
-      next.hidden=next.hidden.filter(url=>!existing.has(url));
-      if(rows.length && !await commit(next))return;
+      next.hidden=next.hidden.filter(url=>!restoreHidden.has(url));
+      if((rows.length||restoreHidden.size) && !await commit(next))return;
       if(rows.length) group.value=rows[0].group;
-      feedback.value='已导入 '+rows.length+' 个，跳过 '+(targets.length-rows.length)+' 个重复、无效或超出限额的书签。';
+      const imported=rows.length+restoreHidden.size;
+      feedback.value='已导入或恢复 '+imported+' 个，跳过 '+(targets.length-imported)+' 个重复、无效或超出限额的书签。';
     } catch(e) {feedback.value=String(e);} finally {input.value='';}
   }
   /** 创建可携带的导航、主题、背景与布局快照，不导出便签或阅读历史。 */

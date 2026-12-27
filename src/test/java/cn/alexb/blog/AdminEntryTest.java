@@ -47,6 +47,41 @@ class AdminEntryTest {
     }
 
     /**
+     * 后台别名和矩阵参数形式也必须经过工作人员检查。
+     *
+     * @throws Exception 无法创建临时站点或执行模拟请求时
+     */
+    @Test
+    void normalizedAdminAliasesStillRequireStaff() throws Exception {
+        var access = gate(true);
+        for (String path :
+                new String[] {"/%61dmin/", "/admin;x/", "/%61dmin/password_change/"}) {
+            var response = request(access, "GET", path, 8197, null);
+            assertEquals(302, response.getStatus(), path);
+            assertTrue(response.getRedirectedUrl().startsWith("/admin/login/?next=/admin/"), path);
+        }
+    }
+
+    /**
+     * FRP 回环入口缺少可信客户端头时按会话分开限流。
+     *
+     * @throws Exception 无法创建临时站点或执行模拟请求时
+     */
+    @Test
+    void forwardedVisitorsHaveIndependentRateBuckets() throws Exception {
+        var access = gate(true);
+        var first = new MockHttpServletRequest("POST", "/account/register/");
+        first.setLocalPort(BlogSettings.FORWARD_PORT);
+        first.addHeader("X-Forwarded-For", "203.0.113.10");
+        var second = new MockHttpServletRequest("POST", "/account/register/");
+        second.setLocalPort(BlogSettings.FORWARD_PORT);
+        second.addHeader("X-Forwarded-For", "203.0.113.20");
+        assertTrue(access.rate(first, "register-test", 1, 900));
+        assertFalse(access.rate(first, "register-test", 1, 900));
+        assertTrue(access.rate(second, "register-test", 1, 900));
+    }
+
+    /**
      * 验证私网地址补斜线时保留登录跳转参数。
      *
      * @throws Exception 无法创建临时站点或执行模拟请求时

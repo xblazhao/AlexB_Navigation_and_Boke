@@ -103,6 +103,23 @@ class LifecycleCleanup {
         }
     }
 
+    /** 将到期文章迁移为普通已发布状态，统一后台状态与公开查询结果。 */
+    @Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
+    void publishDuePosts() {
+        if (!settings.property("blog.command").isBlank()) {
+            return;
+        }
+        Instant now = Instant.now();
+        try {
+            db.execute(
+                    "update blog_post set status='published',updated=? where status='scheduled' and publish_at<=?",
+                    now,
+                    now);
+        } catch (Database.DatabaseException ex) {
+            LOG.warn("定时发布状态迁移失败，将在下一分钟重试。");
+        }
+    }
+
     /**
      * 清理已过期的计数和凭据。只有明确配置保留天数才处理回收站和应用审计日志。
      *

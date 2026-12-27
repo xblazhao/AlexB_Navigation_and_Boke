@@ -77,15 +77,14 @@
       <section class="studio-panel" aria-labelledby="studio-sources-title">
         <div class="studio-section-head"><h2 id="studio-sources-title">外部数据源</h2></div>
         <dl class="studio-status">
-          <div><dt><a href="/moyu/">摸鱼热榜</a></dt><dd>{{ operations.trends }}</dd></div>
-          <div><dt><a href="/kanju/">追剧周历</a></dt><dd>{{ operations.watch.state }}
+          <div><dt>摸鱼热榜</dt><dd>{{ operations.trends }}</dd></div>
+          <div><dt>追剧周历</dt><dd>{{ operations.watch.state }}
             <template v-if="operations.watch.time"> · {{ date(operations.watch.time, 'Y-m-d H:i') }}</template>
           </dd></div>
-          <div><dt><a href="/projects/">GitHub 项目</a></dt><dd>
+          <div><dt><a href="/admin/blog/project/">GitHub 项目</a></dt><dd>
             <template v-if="operations.github">最近同步成功 · {{ date(operations.github, 'Y-m-d H:i') }}</template>
             <template v-else>未检测</template>
           </dd></div>
-          <div><dt>GitHub 短片播放</dt><dd>未检测</dd></div>
         </dl>
       </section>
       <section class="studio-panel" aria-labelledby="studio-runtime-title">
@@ -104,7 +103,7 @@
   </div>
 
   <template v-if="truth(app_list)"><section class="studio-panel studio-modules" aria-labelledby="modules-title">
-    <div class="studio-section-head"><h2 id="modules-title">内容与站点管理</h2></div>
+    <div class="studio-section-head"><h2 id="modules-title">{{ app_list[0]?.label || '快捷新增' }}</h2></div>
     <div class="studio-module-grid">
       <template v-if="truth(app_list)"><template v-for="app in (app_list)"><template v-if="truth(app?.models)"><template v-for="model in (app?.models)">
         <div class="studio-module">

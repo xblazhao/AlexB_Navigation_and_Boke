@@ -55,6 +55,9 @@ class Operations {
                     Map.entry("blog_home_tools", "首页快捷方式"),
                     Map.entry("blog_home_profile", "首页布局"),
                     Map.entry("blog_post_preview", "预览分享"),
+                    Map.entry("内容便携包", "站点备份"),
+                    Map.entry("公开站点", "静态站点"),
+                    Map.entry("恢复演练", "恢复演练"),
                     Map.entry("auth_user", "用户"),
                     Map.entry("auth_group", "角色"),
                     Map.entry("auth_user_user_permissions", "用户直接权限"),
@@ -67,10 +70,21 @@ class Operations {
                     Map.entry("insert", "新增"),
                     Map.entry("update", "修改"),
                     Map.entry("delete", "删除"),
+                    Map.entry("新增或保存", "新增或保存"),
+                    Map.entry("修改", "修改"),
+                    Map.entry("删除", "删除"),
                     Map.entry("password_reset", "找回密码"),
+                    Map.entry("password_change", "修改密码"),
                     Map.entry("email_verified", "验证邮箱"),
                     Map.entry("device_revoke", "撤销设备"),
-                    Map.entry("account_closed", "注销账号"));
+                    Map.entry("account_closed", "注销账号"),
+                    Map.entry("登录成功", "登录成功"),
+                    Map.entry("登录失败", "登录失败"),
+                    Map.entry("注册成功", "注册成功"),
+                    Map.entry("退出登录", "退出登录"),
+                    Map.entry("导出站点备份", "导出站点备份"),
+                    Map.entry("导出静态站点", "导出静态站点"),
+                    Map.entry("校验站点备份", "校验站点备份"));
 
     /** 查询审计记录。 */
     private final Database db;
@@ -120,6 +134,7 @@ class Operations {
      *
      * @param request 后台操作请求
      * @param subject 允许过滤的审计对象
+     * @param action 允许过滤的审计操作
      * @param page 当前页码
      * @return 审计列表
      */
@@ -127,17 +142,21 @@ class Operations {
     ResponseEntity<String> audit(
             HttpServletRequest request,
             @RequestParam(defaultValue = "") String subject,
+            @RequestParam(defaultValue = "") String action,
             @RequestParam(defaultValue = "1") int page) {
         requireOperator(request);
         String filter = SUBJECTS.containsKey(subject) ? subject : "";
+        String actionFilter = ACTIONS.containsKey(action) ? action : "";
         int current = Math.min(10_000, Math.max(1, page));
         var rows =
                 db.rows(
                         "select occurred_at,actor,action,subject,detail from blog_audit_event where"
-                                + " (?='' or subject=?) order by occurred_at desc,id desc limit ?"
+                                + " (?='' or subject=?) and (?='' or action=?) order by occurred_at desc,id desc limit ?"
                                 + " offset ?",
                         filter,
                         filter,
+                        actionFilter,
+                        actionFilter,
                         PAGE_SIZE + 1,
                         (current - 1) * PAGE_SIZE);
         rows.forEach(
@@ -159,12 +178,16 @@ class Operations {
                         rows.stream().limit(PAGE_SIZE).toList(),
                         "subjects",
                         SUBJECTS,
+                        "actions",
+                        ACTIONS,
+                        "action_filter",
+                        actionFilter,
                         "filter",
                         filter,
                         "previous",
-                        current > 1 ? auditLink(filter, current - 1) : "",
+                        current > 1 ? auditLink(filter, actionFilter, current - 1) : "",
                         "next",
-                        rows.size() > PAGE_SIZE ? auditLink(filter, current + 1) : "",
+                        rows.size() > PAGE_SIZE ? auditLink(filter, actionFilter, current + 1) : "",
                         "page_number",
                         current));
     }
@@ -356,10 +379,16 @@ class Operations {
      * 建立保持对象筛选状态的后台翻页地址。
      *
      * @param subject 固定审计对象之一，或空串
+     * @param action 固定审计操作之一，或空串
      * @param page 需要打开的页码
      * @return 站内地址
      */
-    private static String auditLink(String subject, int page) {
-        return "/admin/operations/audit/?subject=" + subject + "&page=" + page;
+    private static String auditLink(String subject, String action, int page) {
+        return "/admin/operations/audit/?subject="
+                + java.net.URLEncoder.encode(subject, java.nio.charset.StandardCharsets.UTF_8)
+                + "&action="
+                + java.net.URLEncoder.encode(action, java.nio.charset.StandardCharsets.UTF_8)
+                + "&page="
+                + page;
     }
 }

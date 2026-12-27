@@ -30,6 +30,19 @@
   const shareUrl = () => document.querySelector('link[rel="canonical"]')?.href
     || new URL(location.pathname, location.origin).href;
   link?.addEventListener('click', () => copy(link, shareUrl()));
+  for (const button of document.querySelectorAll('[data-copy-text]')) {
+    button.addEventListener('click', async () => {
+      const text = button.dataset.copyText || '';
+      try {
+        await navigator.clipboard.writeText(text);
+        const label = button.textContent;
+        button.textContent = '已复制';
+        setTimeout(() => { button.textContent = label; }, 1300);
+      } catch {
+        window.prompt('按 Ctrl+C 或 ⌘C 复制', text);
+      }
+    });
+  }
   const share = document.querySelector('[data-share-article]');
   // 设备不支持原生分享时，沿用剪贴板写入和手动复制框。
   share?.addEventListener('click', async () => {

@@ -181,7 +181,9 @@ class PostEditing {
                                                 "name",
                                                 false),
                                         true,
-                                        ""),
+                                        account.can("add_tag")
+                                                ? "/admin/blog/tag/add/?_popup=1"
+                                                : ""),
                                 field("pinned", "置顶", "checkbox", flag(p.get("pinned")), false, 0),
                                 field(
                                         "allow_comments",
@@ -354,6 +356,19 @@ class PostEditing {
         }
         if (!STATUS.containsKey(data.get("status"))) {
             errors.put("status", "请选择一个有效的选项。");
+        }
+        if (id > 0) {
+            var previous = db.optional("select status from blog_post where id=?", id);
+            if (previous != null
+                    && "trash".equals(previous.get("status"))
+                    && Set.of("published", "scheduled").contains(data.get("status"))) {
+                errors.put("status", "请先将文章恢复为草稿，再进行发布或定时发布。");
+            }
+        }
+        if ("scheduled".equals(data.get("status"))
+                && data.get("publish_at") instanceof Instant due
+                && !due.isAfter(Instant.now())) {
+            data.put("status", "published");
         }
         if ("scheduled".equals(data.get("status")) && data.get("publish_at") == null) {
             errors.putIfAbsent("publish_at", "请填写定时发布时间。");
@@ -764,13 +779,22 @@ class PostEditing {
      * @return 标题、分类、标签及文章选项
      */
     Map<String, Object> exportMetadata(Map<String, Object> post) {
+        Object book = post.get("library_book");
+        String bookSlug =
+                book instanceof Map<?, ?> row ? string(row.get("slug")) : "";
+        Instant publishAt = instant(post.get("publish_at"));
         return map(
                 "title", post.get("title"),
                 "slug", post.get("slug"),
                 "excerpt", post.get("excerpt"),
                 "kind", post.get("kind"),
+                "status", post.get("status"),
+                "publish_at", publishAt == null ? "" : publishAt.toString(),
                 "topic", category(post, "name"),
+                "category_slug", category(post, "slug"),
                 "tags", tags(post).stream().map(tag -> string(tag.get("name"))).toList(),
+                "tag_slugs", tags(post).stream().map(tag -> string(tag.get("slug"))).toList(),
+                "library_book_slug", bookSlug,
                 "pinned", flag(post.get("pinned")),
                 "allowComments", post.get("allow_comments"));
     }

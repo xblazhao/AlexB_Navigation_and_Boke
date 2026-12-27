@@ -9,6 +9,7 @@ import {adminTools} from './interactions/home-tools-admin';
 import {readingMode,graph} from './reading';
 import {driveShare} from './interactions/drive-share';
 import {siteSettings} from './interactions/site-settings';
+import {studioNavigation} from './interactions/studio-navigation';
 
 /** Java 根据当前请求挑选外壳、页面和站点时区，其余键由各页面控制器提供。 */
 export interface PageModel extends Record<string, unknown> {
@@ -90,6 +91,7 @@ export function createBlogApp(Vue: typeof VueRuntime, model: PageModel, template
       const data: Record<string, unknown> = {...state, ...helpers};
       // 将交互状态限制在对应页面，服务端和浏览器使用完全相同的组件树。
       if(name==='blog-home')Object.assign(data,portal(Vue,model));
+      if(name==='admin-header') data.sections = studioNavigation(model);
       if(name==='admin-home_tools')Object.assign(data,adminTools(Vue,model));
       if (name === 'admin-form' && model.form_id === 'site_form') Object.assign(data, siteSettings(Vue,model));
       if(name==='blog-post')Object.assign(data,readingMode(Vue));

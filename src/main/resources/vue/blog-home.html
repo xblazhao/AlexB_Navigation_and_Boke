@@ -78,12 +78,33 @@
   <a href="/?mode=guest">访客视图</a>
 </nav>
 <div class="portal-content" v-if="!focus">
-  <section v-for="key in modules" :key="key" :class="'module-'+key">
+  <template v-for="key in modules" :key="key">
+    <!-- 项目与友链共占一个布局位置。切换布局或调整项目模块顺序时，友链仍在项目下方。 -->
+    <div v-if="key==='projects'" class="portal-projects-group">
+      <section class="module-projects" aria-labelledby="home-projects-title">
+        <div class="portal-heading">
+          <h2 id="home-projects-title">{{ moduleNames.projects }}</h2>
+          <a href="/projects/">查看项目 ↗</a>
+        </div>
+        <a class="portal-row" v-for="p in projects" :key="p.pk" :href="'/projects/#project-'+p.pk"><nav-icon name="Github"/>{{ p.name }} <small>{{ p.display_technology }}</small></a>
+        <p v-if="!projects.length">暂无公开项目。</p>
+      </section>
+      <section class="module-friends" aria-labelledby="home-friends-title">
+        <div class="portal-heading">
+          <h2 id="home-friends-title">友链</h2>
+          <a href="/links/">查看友链 ↗</a>
+        </div>
+        <a class="portal-row" v-for="link in friend_links" :href="link.url" target="_blank" rel="noopener noreferrer">
+          <nav-icon name="Link"/><span>{{ link.name }}</span><small v-if="link.description">{{ link.description }}</small>
+        </a>
+        <p v-if="!friend_links.length">暂未添加友链。</p>
+      </section>
+    </div>
+  <section v-else :class="'module-'+key">
     <div class="portal-heading">
-      <h2 :id="key==='projects'?'home-projects-title':key==='systems'?'home-systems-title':undefined">{{ key==='news'?'置顶文章':moduleNames[key] }}</h2>
+      <h2 :id="key==='systems'?'home-systems-title':undefined">{{ key==='news'?'置顶文章':moduleNames[key] }}</h2>
       <a v-if="key==='news'" href="/articles/">浏览归档 <nav-icon name="ArrowRight" :size="17"/></a>
       <a v-else-if="key==='notes'" href="/notes/">全部笔记 ↗</a>
-      <a v-else-if="key==='projects'" href="/projects/">查看项目 ↗</a>
       <a v-else-if="key==='resume'||key==='recent'" href="/reading-list/">我的阅读 <nav-icon name="ArrowRight" :size="17"/></a>
       <a v-else-if="key==='review'" href="/random/">随机阅读 ↗</a>
       <button v-else-if="key==='systems'" @click="refreshHealth">刷新状态</button>
@@ -117,7 +138,6 @@
     </template>
     <a v-else-if="key==='review'" class="review-card" :href="review.get_absolute_url"><h3>{{ review.title }}</h3><p>{{ review.excerpt }}</p></a>
     <template v-else-if="key==='notes'"><a class="portal-row" v-for="p in notes" :href="p.get_absolute_url"><time>{{ date(p.publish_at,'m.d') }}</time>{{ p.title }}</a><p v-if="!notes.length">暂无公开笔记。</p></template>
-    <template v-else-if="key==='projects'"><a class="portal-row" v-for="p in projects" :href="'/projects/#project-'+p.pk"><nav-icon name="Github"/>{{ p.name }} <small>{{ p.display_technology }}</small></a><p v-if="!projects.length">暂无公开项目。</p></template>
     <div class="portal-tags" v-else-if="key==='systems'">
       <a v-for="item in system_links" :href="item.url" target="_blank" rel="noopener noreferrer" @click="visit(item)">{{ item.label }} {{ status[item.url] }} ↗</a>
     </div>
@@ -126,6 +146,7 @@
       <template v-if="!modules.includes('resume')"><a href="/map/">知识图谱</a><a href="/series/">文章专栏</a><a href="/random/">随机阅读</a></template><a href="/categories/">分类</a><a href="/tags/">标签</a><a href="/feed.xml">订阅 RSS ↗</a>
     </div>
   </section>
+  </template>
 </div>
 <!-- 原生对话框管理键盘焦点，关闭工具后计时、笔记和待办状态仍在首页保留。 -->
 <dialog class="portal-dialog" :class="{'account-dialog':['登录','注册','我的账号'].includes(panel),'nav-dialog':panel==='导航'}"
@@ -301,7 +322,7 @@
     <div v-for="q in history" class="manage-row"><button @click="query=q;dialog.close()">{{ q }}</button></div>
   </template>
   <template v-else-if="panel==='备份与恢复'">
-    <p>导出的文件包含当前可见站点地址。站点级备份可在后台「首页工具」导出。</p>
+    <p>浏览器书签和个人配置可在这里导出。完整文章、评论和站点配置备份可在后台「运维 → 备份与恢复」下载。</p>
     <div class="panel-form"><button @click="bookmarks">导出浏览器书签</button><label>导入 Chrome / Edge 书签<input type="file" accept=".html,.htm" @change="importBookmarks"></label>
       <button @click="exportPrefs">导出个人配置</button><label>恢复个人配置<input type="file" accept=".json" @change="restorePrefs"></label></div>
   </template>

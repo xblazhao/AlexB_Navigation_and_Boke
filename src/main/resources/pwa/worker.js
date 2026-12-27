@@ -1,5 +1,5 @@
 /** 管理离线书架和显式保存的公开访客文章，不存储普通页面的响应。 */
-const ASSETS = 'alexb-offline-assets-v3';
+const ASSETS = 'alexb-offline-assets-v4';
 const SAVED = 'alexb-offline-articles-v1';
 const SHELF = '/offline/';
 const STATIC = new Set([
@@ -67,6 +67,10 @@ async function openReading(request, slug, snapshot) {
     return new Response('当前离线，且此文章尚未保存。', {
       status: 503, headers: {'Content-Type': 'text/plain;charset=UTF-8'},
     });
+  }
+  if (fresh.status >= 500) {
+    const old = await caches.match(key, {cacheName: SAVED}).catch(() => undefined);
+    if (publicSnapshot(old)) return old;
   }
   try {
     if (snapshot || [404, 410].includes(fresh.status)) {

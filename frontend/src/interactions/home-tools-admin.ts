@@ -32,15 +32,42 @@ export function adminTools(Vue:typeof Runtime, model:PageModel) {
     try {
       const data=JSON.parse(await file.text());
       const options=data.profile;
+      const modes:Record<string,string[]>={
+        all:['baidu','google','bing','github','site'],both:['google','baidu'],
+        google:['google'],baidu:['baidu'],off:[]
+      };
+      const engines=['baidu','google','bing','github','site'];
+      const allowedModules=model.module_keys as string[];
+      const validUrl=(value:string) => {
+        try {const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password;}
+        catch {return false;}
+      };
       if(data.version!==1 || !Array.isArray(data.links)||data.links.length>Number(model.max_links)
-          || data.links.some((x:Shortcut)=>typeof x.label!=='string'||typeof x.url!=='string')
-          || !Array.isArray(options.series) || !Array.isArray(options.modules)
-          || options.series.some((s:Series)=>!Array.isArray(s.posts))
-          || !['A','B','C'].includes(options.layout)) throw Error();
-      // 保留当前支持的字段和模块，忽略旧备份中的图片配置。
+          || !options || !Array.isArray(options.series) || options.series.length>100
+          || !Array.isArray(options.modules) || !['A','B','C'].includes(options.layout)
+          || !['manual','daily','visit'].includes(options.rotation)
+          || options.modules.some((key:string)=>!allowedModules.includes(key))
+          || new Set(options.modules).size!==options.modules.length
+          || !Object.hasOwn(modes,data.searchMode) || !engines.includes(data.defaultEngine)
+          || modes[data.searchMode].length>0&&!modes[data.searchMode].includes(data.defaultEngine)
+          || options.series.some((s:Series)=>!s || typeof s.name!=='string'||!s.name.trim()
+            ||s.name.length>60||!Array.isArray(s.posts)||s.posts.length>500
+            ||s.posts.some((id:number)=>!Number.isSafeInteger(id)||id<=0)
+            ||new Set(s.posts).size!==s.posts.length
+            ||s.slug!==undefined&&(typeof s.slug!=='string'||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s.slug)||s.slug.length>64)
+            ||s.intro!==undefined&&(typeof s.intro!=='string'||s.intro.length>1000))) throw Error();
+      const seen=new Set<string>();
+      for(const row of data.links as Shortcut[]) {
+        if(!row||typeof row.label!=='string'||row.label.length>40||typeof row.url!=='string'
+            ||row.url.length>Number(model.max_url)||typeof row.group!=='string'||row.group.length>24
+            ||typeof row.members!=='boolean'||typeof row.health!=='string'
+            ||(row.label.trim()==='')!==(row.url==='')
+            ||(row.url!==''&&!validUrl(row.url))||(row.health!==''&&!validUrl(row.health))) throw Error();
+        if(row.url) {const normalized=new URL(row.url).href;if(seen.has(normalized))throw Error();seen.add(normalized);}
+      }
+      // 完整验证通过后再替换响应式表单，失败时保留现有编辑内容。
       profile.value={layout:options.layout,rotation:options.rotation,
-        modules:options.modules.filter((key:string)=>(model.module_keys as string[]).includes(key)),
-        series:options.series.map(({name,posts,slug,intro}:Series)=>({name,posts,slug,intro}))};
+        modules:[...options.modules],series:options.series.map(({name,posts,slug,intro}:Series)=>({name,posts:[...posts],slug,intro}))};
       links.value=data.links.map(({label,url,group,members,health}:Shortcut)=>({label,url,group,members,health}));
       searchMode.value=data.searchMode;
       defaultEngine.value=data.defaultEngine;

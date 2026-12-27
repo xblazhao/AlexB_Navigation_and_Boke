@@ -67,6 +67,9 @@ class AccountCenter {
     /** 邮箱验证状态和邮件交付。 */
     private final AccountMail mail;
 
+    /** 注销时清理或匿名化该账号发表的评论。 */
+    private final CommentThreads comments;
+
     /**
      * 为已有站点补充账号资料表，头像随关系库一起备份。
      *
@@ -74,12 +77,14 @@ class AccountCenter {
      * @param access 当前账号和设备认证服务
      * @param pages 生成站点公开界面
      * @param mail 邮箱验证服务
+     * @param comments 注销账号时清理其评论
      */
-    AccountCenter(Database db, SessionGate access, Pages pages, AccountMail mail) {
+    AccountCenter(Database db, SessionGate access, Pages pages, AccountMail mail, CommentThreads comments) {
         this.db = db;
         this.access = access;
         this.pages = pages;
         this.mail = mail;
+        this.comments = comments;
         db.execute(
                 """
                 create table if not exists blog_account_profile (
@@ -384,7 +389,7 @@ class AccountCenter {
             return view(request, 429, "", "发送过于频繁，请稍后重试。");
         }
         if (!mail.issue(account, "verify")) {
-            return view(request, 503, "", "邮件发送失败，请稍后重试。");
+            return view(request, 503, "", "60 秒内已发送过验证邮件，或邮件服务暂不可用。请稍后重试。");
         }
         return saved(request, "请查收邮箱验证邮件。");
     }
@@ -444,7 +449,7 @@ class AccountCenter {
                                             "blog_user_navigation")) {
                                 db.execute("delete from " + table + " where owner_id=?", id);
                             }
-                            db.execute("delete from blog_comment_owner where owner_id=?", id);
+                            comments.withdrawOwner(id);
                             db.execute("delete from blog_editor_draft where owner_id=?", id);
                             db.execute("delete from blog_post_preview where owner_id=?", id);
                             db.execute("delete from blog_inbox_preferences where owner_id=?", id);

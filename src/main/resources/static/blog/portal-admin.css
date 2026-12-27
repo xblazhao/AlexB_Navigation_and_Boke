@@ -19,7 +19,7 @@
   #home-tools-form .portal-fields { gap: 14px; }
   #home-tools-form button { min-height: 42px; }
 }
-#home-tools-form .portal-message{position:sticky;top:8px;background:var(--btn);color:var(--btn-text);z-index:2;padding:12px}
+#home-tools-form .portal-message{position:sticky;top:76px;background:var(--btn);color:var(--btn-text);z-index:2;padding:12px}
 #home-tools-form .series-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;margin-bottom:12px}
 #home-tools-form .series-settings label{display:grid;gap:6px;width:auto;float:none;padding:0}
 #home-tools-form .series-introduction{grid-column:1/-1}

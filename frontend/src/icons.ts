@@ -10,7 +10,8 @@ import {
   NotebookPen, PanelsTopLeft, PawPrint, PencilLine, Pin, PinOff, Play,
   Plus, Radio, RefreshCw, Search, Send, Settings2, ShoppingBag,
   ShoppingCart, Shuffle, SlidersHorizontal, SquareTerminal, Sun, SunMoon, Timer,
-  Trash2, Trees, TvMinimalPlay, Type, UserRound, Waypoints, X
+  Trash2, Trees, TvMinimalPlay, Type, UserRound, Waypoints, X,
+  ContactRound, DatabaseBackup, FolderOpen, ListTree, Megaphone, PanelLeft, ScrollText, ShieldCheck, Tags, UsersRound
 } from 'lucide';
 
 const icons = {
@@ -23,7 +24,8 @@ const icons = {
   NotebookPen, PanelsTopLeft, PawPrint, PencilLine, Pin, PinOff, Play,
   Plus, Radio, RefreshCw, Search, Send, Settings2, ShoppingBag,
   ShoppingCart, Shuffle, SlidersHorizontal, SquareTerminal, Sun, SunMoon, Timer,
-  Trash2, Trees, TvMinimalPlay, Type, UserRound, Waypoints, X
+  Trash2, Trees, TvMinimalPlay, Type, UserRound, Waypoints, X,
+  ContactRound, DatabaseBackup, FolderOpen, ListTree, Megaphone, PanelLeft, ScrollText, ShieldCheck, Tags, UsersRound
 };
 
 /** 保持模板中可用的图标名称固定，为旧导航中缺失的名称提供后备图形。 */

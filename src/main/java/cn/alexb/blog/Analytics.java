@@ -248,8 +248,9 @@ class Analytics {
                 db.optional("select max(synced) as time from blog_project where repository<>''");
         var backup =
                 db.optional(
-                        "select max(occurred_at) as time from blog_audit_event where action=?",
-                        "导出站点备份");
+                        "select max(occurred_at) as time from blog_audit_event where action in (?,?)",
+                        "导出站点备份",
+                        "导出静态站点");
         String mongo = client == null ? "未启用" : "未检测";
         if (client != null) {
             var descriptions = client.getClusterDescription().getServerDescriptions();

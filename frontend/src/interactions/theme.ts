@@ -2,6 +2,10 @@
 (() => {
   // 色板由文档根节点决定，系统外观与减弱动效单独读取。
   const root = document.documentElement;
+  // 在首屏绘制前恢复桌面侧栏，页面跳转时正文宽度保持稳定。
+  if (location.pathname.startsWith('/admin/')) {
+    try { root.classList.toggle('studio-collapsed', sessionStorage.getItem('alexb.studio.collapsed') === 'true'); } catch {}
+  }
   const system = matchMedia('(prefers-color-scheme: dark)');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const options = ['system', 'light', 'dark', 'timed'] as const;

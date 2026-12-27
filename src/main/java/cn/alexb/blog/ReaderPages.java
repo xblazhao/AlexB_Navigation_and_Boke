@@ -269,11 +269,12 @@ class ReaderPages {
                         "noindex",
                         preview);
         if (!preview) {
-            boolean readonlyComments = access.forwarded(req);
+            boolean readonlyComments = access.forwarded(req) || access.guestView(req);
             var account = access.user(req);
             long postId = number(post.get("id"));
             long commentOwner = readonlyComments ? 0 : account.id();
-            String accountName = CommentThreads.displayName(account.name());
+            String accountName =
+                    commentOwner == 0 ? "" : CommentThreads.displayName(account.name());
             var published = content.publicPosts();
             data.putAll(readingMap.forArticle(req, published, number(post.get("id"))));
             summaries(published);
@@ -393,7 +394,9 @@ class ReaderPages {
      * @return 候选内容是否与当前文章存在可展示的关联
      */
     private boolean related(Map<String, Object> p, Map<String, Object> q) {
-        return "library".equals(p.get("kind")) && p.get("library_book_id") != null
+        return "library".equals(p.get("kind"))
+                        && p.get("library_book_id") != null
+                        && sameId(p.get("library_book_id"), q.get("library_book_id"))
                 || p.get("category_id") != null
                         && sameId(p.get("category_id"), q.get("category_id"))
                 || tags(p).stream()
@@ -776,7 +779,8 @@ class ReaderPages {
     ResponseEntity<String> robots(HttpServletRequest req) {
         return text(
                 200,
-                "User-agent: *\nDisallow: /admin/\nSitemap: "
+                "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /preview/\n"
+                        + "Disallow: /reading-list/\nSitemap: "
                         + publicAddress.origin(req)
                         + "/sitemap.xml\n");
     }

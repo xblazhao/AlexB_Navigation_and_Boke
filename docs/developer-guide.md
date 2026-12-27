@@ -62,9 +62,9 @@ java --enable-native-access=ALL-UNNAMED -jar target/alexb-blog.jar @opts --serve
 
 - `blog.config` 指定配置文件，默认值为根目录的 `.env.django`。Spring 环境优先于本地配置文件。`blog.data` 可覆盖 `ALEXB_DATA_DIR`，源码站点默认使用 `.alexb-runtime/data`。
 - `POSTGRES_HOST` 非空时使用 PostgreSQL，留空使用数据目录中的 `blog.sqlite3`。数据库连接信息以部署环境为准。磁盘上存在 SQLite 文件不代表当前实例正在使用它。
-- 新站使用 `init_db`，旧站升级前阅读[升级说明](java-deployment.md#初始化和升级)，`upgrade_db` 包含内置内容清理。首页配置、公开网址和阅读进度由 HomeTools、PublicAddress、ReaderSync 分别维护。首次运行前先核对连接目标，不能把 `check` 当成完全无写入的离线扫描。
+- 新站使用 `init_db`，旧站升级前阅读[升级说明](java-deployment.md#初始化和升级)。`upgrade_db` 迁移馆藏字段并退役旧媒体结构，旧版内置学习路线由 `retire_learning_route` 单独清理。首页配置、公开网址和阅读进度由 HomeTools、PublicAddress、ReaderSync 分别维护。首次运行前先核对连接目标，不能把 `check` 当成完全无写入的离线扫描。
 - 正文使用 `blog_post`，历史链接使用 `blog_postslug`，版本使用 `blog_version`。书目与文章分表保存。编辑别名后验证旧链接跳转、图谱和文章互链。新文章别名留空时按标题生成，同名时追加随机后缀。编辑时留空沿用原地址。
-- `backup_assets` 处理媒体与可选的访问统计。迁移还要独立备份关系数据库和网盘目录，参见 [部署手册](java-deployment.md)。
+- `backup_assets` 只归档可选 MongoDB 访问统计。迁移还要独立备份关系数据库和网盘目录，参见 [部署手册](java-deployment.md)。
 - 首页账号复用 `auth_user`，注册仅写入普通用户。`blog_user_navigation` 按账号保存新增项、隐藏网址和顺序。该表由 HomeAccounts 启动时补齐，备份站点时与关系库一起保存。
 - 访客收藏、阅读历史和界面偏好依赖浏览器本地存储。已登录读者和工作人员可同步收藏、稍后读和阅读进度。便签、待办和浏览器偏好不要当作服务端数据库的一部分。
 
@@ -135,6 +135,7 @@ java --enable-native-access=ALL-UNNAMED -jar target/alexb-blog.jar @opts --serve
 | 文件 | 用途与修改提示 |
 | --- | --- |
 | [README.md](../README.md) | 项目入口、构建命令和部署文档链接。首次接手先确认所用 JDK 和 Node.js 版本。 |
+| [RELEASE.md](../RELEASE.md) | 本版变化、附件说明及旧站升级注意事项。 |
 | [pom.xml](../pom.xml) | 定义 Spring Boot 依赖、Java 目标版本与资源合并规则。修改前端输出路径时同步修改 resources。 |
 | [Dockerfile](../Dockerfile) | 分三阶段打包。先构建前端，再用 Maven 生成兼容 Java 21 的 JAR，最后将 JAR 与 Node.js 放进运行镜像。 |
 | [.dockerignore](../.dockerignore) | Docker 构建上下文使用白名单，排除数据库、IDE、依赖目录和本机配置。新增构建输入时记得放行。 |
@@ -159,7 +160,8 @@ java --enable-native-access=ALL-UNNAMED -jar target/alexb-blog.jar @opts --serve
 | 文件 | 用途与修改提示 |
 | --- | --- |
 | [developer-guide.md](../docs/developer-guide.md) | 本指南。添加、改名或移除源码、资源和脚本时同步更新下方文件表。 |
-| [home.png](home.png) | README 展示的空站首页截图。更新时使用访客视图，避开账号和个人数据。 |
+| [home.png](home.png) | 早期版本的空站首页截图。 |
+| [studio.png](studio.png)、[studio-posts.png](studio-posts.png)、[studio-mobile.png](studio-mobile.png) | README 的演示站截图，分别展示工作台、文章列表和手机侧栏。 |
 | [account-and-backups.md](../docs/account-and-backups.md) | 注册模式、邮箱网关、TOTP、定期备份及独立环境恢复演练。 |
 | [java-deployment.md](../docs/java-deployment.md) | 服务端构建、配置优先级、Docker 运行、维护命令与数据恢复说明。 |
 | [windows10-deployment.md](../docs/windows10-deployment.md) | Windows 空站从程序包校验、安装、数据库配置到上线的操作手册。新库与已有库步骤不同。 |
@@ -215,7 +217,7 @@ java --enable-native-access=ALL-UNNAMED -jar target/alexb-blog.jar @opts --serve
 | [PostDrafts.java](../src/main/java/cn/alexb/blog/PostDrafts.java) | 保存文章编辑工作副本，用版本校验拒绝过期写入。 |
 | [SharedPostPreview.java](../src/main/java/cn/alexb/blog/SharedPostPreview.java) | 生成并验证会过期或可撤销的文章预览链接。 |
 | [SiteBackup.java](../src/main/java/cn/alexb/blog/SiteBackup.java) | 从数据库快照导出内容 ZIP，验证归档文件、校验值和内容引用。 |
-| [SitePresentation.java](../src/main/java/cn/alexb/blog/SitePresentation.java) | 维护公告、公共 SEO、默认分享图片和维护模式设置。 |
+| [SitePresentation.java](../src/main/java/cn/alexb/blog/SitePresentation.java) | 维护公告、公共 SEO 标题与默认描述以及维护模式设置。 |
 | [StaticSiteExport.java](../src/main/java/cn/alexb/blog/StaticSiteExport.java) | 导出可单独打开的公开文章、独立页、项目目录和引用的公开图片。 |
 | [HomeToolsPages.java](../src/main/java/cn/alexb/blog/HomeToolsPages.java) | 将网页搜索转为选定引擎的跳转，处理首页工具的设置表单和配图上传。 |
 | [ReadingMap.java](../src/main/java/cn/alexb/blog/ReadingMap.java) | 从公开文章及历史别名构建引用关系，生成图谱、专栏、文章反向引用和随机阅读入口。 |
@@ -307,7 +309,8 @@ java --enable-native-access=ALL-UNNAMED -jar target/alexb-blog.jar @opts --serve
 | 文件 | 用途与修改提示 |
 | --- | --- |
 | [drive-share.ts](../frontend/src/interactions/drive-share.ts) | 后台网盘列表和详情页共用的分享链接复制控件。地址和是否过期由服务端决定。 |
-| [header.ts](../frontend/src/interactions/header.ts) | 前后台共用移动导航、弹出菜单和键盘焦点处理。 |
+| [header.ts](../frontend/src/interactions/header.ts) | 前台移动导航、前后台共用的弹出菜单和键盘焦点处理。 |
+| [studio-navigation.ts](../frontend/src/interactions/studio-navigation.ts) | 对后台已授权入口分组，管理桌面侧栏收起状态和手机抽屉的键盘焦点。 |
 | [list-filters.ts](../frontend/src/interactions/list-filters.ts) | 管理后台筛选分组，窄屏支持顶部折叠。 |
 | [article-links.ts](../frontend/src/interactions/article-links.ts) | 按标题检索已发布内容，在正文选区插入可选的 Markdown 互链。 |
 | [editor.js](../frontend/src/interactions/editor.js) | Markdown 编辑、实时预览、文件上传和按作者保存工作副本。 |
@@ -432,7 +435,7 @@ java --enable-native-access=ALL-UNNAMED -jar target/alexb-blog.jar @opts --serve
 | [moyu.css](../src/main/resources/static/blog/moyu.css) | 摸鱼榜单的多栏布局、排序数字、平台图章、明暗主题和移动适配。 |
 | [kanju.css](../src/main/resources/static/blog/kanju.css) | 看剧页的周历、海报、状态反馈和桌面及手机布局。 |
 | [yunqi.css](../src/main/resources/static/blog/yunqi.css) | 水墨主题的公共页头、栏目标题和响应式尺寸。 |
-| [yunqi-home.css](../src/main/resources/static/blog/yunqi-home.css) | 云起首页的诗句、山水画幅、快捷入口、最新文章与续读卡片排版。 |
+| [yunqi-home.css](../src/main/resources/static/blog/yunqi-home.css) | 云起首页的诗句、山水画幅、快捷入口、置顶文章与续读卡片排版。 |
 | [yunqi-reader.css](../src/main/resources/static/blog/yunqi-reader.css) | 水墨正文题签、目录、正文栏、收藏操作、宽栏阅读及移动端排版。 |
 | [search.css](../src/main/resources/static/blog/search.css) | 站内筛选和命中词高亮。 |
 | [account-center.css](../src/main/resources/static/blog/account-center.css) | 用户中心、邮箱验证和找回密码页面的水墨样式。 |

@@ -39,6 +39,7 @@ import {bindArticleLinks} from './article-links';
   let syncing = false;
   let available = null;
   let cached = initial;
+  let pendingSave = null;
   try { previous = JSON.parse(localStorage.getItem(key)); } catch {}
   recovery.hidden = !previous || initial === JSON.stringify(previous);
 
@@ -85,36 +86,42 @@ import {bindArticleLinks} from './article-links';
       loaded = true;
     }
   };
-  const saveRemote = async () => {
+  const saveRemote = () => {
     const fields = draft();
     const serialized = JSON.stringify(fields);
-    if (submitting || blocking || syncing || !loaded || available || serialized === cached) return;
+    if (submitting || blocking || syncing || !loaded || available || serialized === cached) return pendingSave;
     syncing = true;
-    try {
-      const response = await fetch(draftApi, {method:'POST', headers:{'X-CSRFToken':csrf},
-        body: new URLSearchParams({...fields, base_updated:baseUpdated, revision})});
-      if (response.redirected) throw new Error('请重新登录后再同步草稿。');
-      const recorded = await response.json();
-      if (response.status === 409) {
-        blocking = true;
-        if (!recorded.stale) await loadRemote();
-        remoteStatus.textContent = recorded.message;
-        return;
+    const task = (async () => {
+      try {
+        const response = await fetch(draftApi, {method:'POST', headers:{'X-CSRFToken':csrf},
+          body: new URLSearchParams({...fields, base_updated:baseUpdated, revision})});
+        if (response.redirected) throw new Error('请重新登录后再同步草稿。');
+        const recorded = await response.json();
+        if (response.status === 409) {
+          blocking = true;
+          if (!recorded.stale) await loadRemote();
+          remoteStatus.textContent = recorded.message;
+          return;
+        }
+        if (!response.ok) throw new Error(recorded.message || '服务器草稿保存失败。');
+        revision = recorded.revision;
+        form.elements.draft_revision.value = revision;
+        cached = serialized;
+        remoteStatus.textContent = '服务器草稿已保存，可在其他设备恢复。';
+        if (serialized !== JSON.stringify(draft())) {
+          clearTimeout(autosaveTimer);
+          autosaveTimer = setTimeout(saveRemote, 1000);
+        }
+      } catch (error) {
+        remoteStatus.textContent = error instanceof SyntaxError ? '服务器草稿保存失败。' : error.message;
       }
-      if (!response.ok) throw new Error(recorded.message || '服务器草稿保存失败。');
-      revision = recorded.revision;
-      form.elements.draft_revision.value = revision;
-      cached = serialized;
-      remoteStatus.textContent = '服务器草稿已保存，可在其他设备恢复。';
-      if (serialized !== JSON.stringify(draft())) {
-        clearTimeout(autosaveTimer);
-        autosaveTimer = setTimeout(saveRemote, 1000);
-      }
-    } catch (error) {
-      remoteStatus.textContent = error instanceof SyntaxError ? '服务器草稿保存失败。' : error.message;
-    } finally {
+    })();
+    const tracked = task.finally(() => {
       syncing = false;
-    }
+      if (pendingSave === tracked) pendingSave = null;
+    });
+    pendingSave = tracked;
+    return tracked;
   };
   remoteRecovery.addEventListener('click', () => {
     if (!available) return;
@@ -165,13 +172,19 @@ import {bindArticleLinks} from './article-links';
   });
   let otherChanges = false;
   form.addEventListener('change', () => { otherChanges = true; });
-  form.addEventListener('submit', () => {
+  form.addEventListener('submit', (event) => {
+    clearTimeout(timer);
+    clearTimeout(autosaveTimer);
+    if (pendingSave) {
+      event.preventDefault();
+      const submitter = event.submitter;
+      pendingSave.finally(() => form.requestSubmit(submitter || undefined));
+      return;
+    }
     store();
     // 暂存本次提交的内容，仅在服务端确认成功且本地副本一致时移除。
     try { sessionStorage.setItem('alexb.submitted-draft', JSON.stringify({key, value: JSON.stringify(draft())})); }
     catch { /* 存储受限时保留原有草稿。 */ }
-    clearTimeout(timer);
-    clearTimeout(autosaveTimer);
     submitting = true;
   });
   window.addEventListener('pageshow', () => { submitting = false; });

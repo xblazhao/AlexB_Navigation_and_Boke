@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 绑定登录读者的评论所有权，处理撤回和后台回复。
@@ -136,7 +137,10 @@ class CommentThreads {
                 select c.id,c.parent_id,c.name,c.body,c.created,
                     coalesce(o.withdrawn,false) withdrawn, coalesce(o.owner_id=? and o.withdrawn=false,false) mine
                 from blog_comment c left join blog_comment_owner o on c.id=o.comment_id
-                where c.post_id=? and c.status='approved' order by c.created,c.id
+                where c.post_id=? and c.status='approved' and
+                    (c.parent_id is null or exists (select p.id from blog_comment p
+                        where p.id=c.parent_id and p.status='approved'))
+                order by c.created,c.id
                 """,
                 owner,
                 post);
@@ -190,17 +194,104 @@ class CommentThreads {
                     if (matching != 1) {
                         return false;
                     }
-                    int deleted =
-                            db.execute(
-                                    """
-                    delete from blog_comment where id=? and not exists (select id from blog_comment where parent_id=?)
-                    """,
-                                    comment,
-                                    comment);
-                    if (deleted == 0) {
+                    anonymizeOrDelete(comment);
+                    return true;
+                });
+    }
+
+    /**
+     * 注销时删除待审评论，并匿名化仍被公开回复引用的楼层。
+     *
+     * @param owner 已注销账号主键
+     */
+    void withdrawOwner(long owner) {
+        db.transaction(
+                () -> {
+                    var ids =
+                            db.rows(
+                                    "select o.comment_id from blog_comment_owner o join blog_comment c"
+                                            + " on c.id=o.comment_id where o.owner_id=? and o.withdrawn=false"
+                                            + " order by case when c.parent_id is null then 1 else 0 end,c.id",
+                                    owner)
+                                    .stream()
+                                    .map(row -> number(row.get("comment_id")))
+                                    .toList();
+                    for (long id : ids) {
+                        int changed =
+                                db.execute(
+                                        "update blog_comment_owner set owner_id=null,withdrawn=true where owner_id=? and comment_id=? and withdrawn=false",
+                                        owner,
+                                        id);
+                        if (changed == 1) {
+                            anonymizeOrDelete(id);
+                        }
+                    }
+                    return null;
+                });
+    }
+
+    /**
+     * 仅在仍有已公开回复时保留匿名楼层。
+     *
+     * @param comment 需要清理的评论主键
+     */
+    private void anonymizeOrDelete(long comment) {
+        boolean publicReplies =
+                db.optional(
+                                "select id from blog_comment where parent_id=? and status='approved' limit 1",
+                                comment)
+                        != null;
+        if (publicReplies) {
+            db.execute(
+                    "update blog_comment set name='已删除',email='',body='' where id=?",
+                    comment);
+            db.execute(
+                    "delete from blog_comment_owner where comment_id in (select id from blog_comment where parent_id=? and status<>'approved')",
+                    comment);
+            db.execute(
+                    "delete from blog_comment where parent_id=? and status<>'approved'",
+                    comment);
+        } else {
+            db.execute(
+                    "delete from blog_comment_owner where comment_id in (select id from blog_comment where parent_id=?)",
+                    comment);
+            db.execute("delete from blog_comment where parent_id=?", comment);
+            db.execute("delete from blog_comment_owner where comment_id=?", comment);
+            db.execute("delete from blog_comment where id=?", comment);
+        }
+    }
+
+    /**
+     * 在同一事务内维护父评论和回复的公开状态约束。
+     *
+     * @param id 需要审核的评论编号
+     * @param status 目标审核状态
+     * @return 存在目标评论且状态已更新时为真
+     */
+    boolean moderate(long id, String status) {
+        if (!Set.of("pending", "approved", "rejected").contains(status)) {
+            return false;
+        }
+        return db.transaction(
+                () -> {
+                    var row = db.optional("select id,parent_id from blog_comment where id=?", id);
+                    if (row == null) {
+                        return false;
+                    }
+                    Object parent = row.get("parent_id");
+                    if (parent != null
+                            && "approved".equals(status)
+                            && db.optional(
+                                            "select id from blog_comment where id=? and status='approved'",
+                                            parent)
+                                    == null) {
+                        throw new IllegalArgumentException("请先通过父评论，再通过这条回复。");
+                    }
+                    db.execute("update blog_comment set status=? where id=?", status, id);
+                    if (parent == null && !"approved".equals(status)) {
                         db.execute(
-                                "update blog_comment set name='已删除',email='',body='' where id=?",
-                                comment);
+                                "update blog_comment set status='rejected' where parent_id=? and status='approved'",
+                                id);
                     }
                     return true;
                 });

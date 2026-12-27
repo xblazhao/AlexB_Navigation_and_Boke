@@ -44,10 +44,10 @@ class PostDrafts {
     }
 
     /**
-     * 读取一个作者的工作副本。新文章使用独立的零编号。
+     * 读取一个作者的工作副本。新文章使用每个编辑窗口独立的负编号。
      *
      * @param owner 当前已登录的作者
-     * @param postId 被编辑的文章编号
+     * @param postId 正式文章编号或当前新文章窗口的负临时编号
      * @return 包含草稿及其修改基线的接口模型
      */
     Map<String, Object> find(long owner, long postId) {
@@ -73,7 +73,7 @@ class PostDrafts {
      * 按工作副本和正式文章的基线更新当前作者的草稿。
      *
      * @param owner 当前已登录的作者
-     * @param postId 被编辑的文章编号
+     * @param postId 正式文章编号或当前新文章窗口的负临时编号
      * @param currentRevision 来自页面读取或上次保存的草稿版本
      * @param baseUpdated 开始编辑时的正式文章版本
      * @param fields 可以跨设备恢复的内容字段
@@ -123,11 +123,11 @@ class PostDrafts {
     /**
      * 核对本次编辑读取的正式文章版本。更新时锁定当前记录。
      *
-     * @param postId 被编辑的文章编号
+     * @param postId 正式文章编号或当前新文章窗口的负临时编号
      * @param baseUpdated 编辑开始时的文章更新时间
      */
     void requireCurrent(long postId, String baseUpdated) {
-        if (postId == 0) {
+        if (postId <= 0) {
             return;
         }
         var current =
@@ -144,7 +144,7 @@ class PostDrafts {
      * 正式保存后清理刚刚提交的工作副本，保留其他窗口稍后保存的版本。
      *
      * @param owner 当前已登录的作者
-     * @param postId 被编辑的文章编号
+     * @param postId 正式文章编号或当前新文章窗口的负临时编号
      * @param revision 随正式表单提交的草稿版本
      */
     void finish(long owner, long postId, String revision) {

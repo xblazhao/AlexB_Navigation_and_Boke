@@ -256,17 +256,12 @@ class WatchCatalog {
      * @return 可以在同一时间窗口内共享的异步结果
      */
     private CompletableFuture<ResponseEntity<?>> cached(String address) {
-        var entry = requests.computeIfAbsent(address, ignored -> new Entry());
+        var today = displayDate();
+        var monday = today.minusDays(today.getDayOfWeek().getValue() - 1L);
+        var entry = requests.computeIfAbsent(address + "|" + monday, ignored -> new Entry());
         synchronized (entry) {
-            var today = displayDate();
-            var monday = today.minusDays(today.getDayOfWeek().getValue() - 1L);
-            boolean changed = !monday.equals(entry.week);
-            if (entry.task == null
-                    || (entry.task.isDone() && (changed || now() >= entry.expires))) {
-                if (changed) {
-                    entry.items = null;
-                    entry.week = monday;
-                }
+            if (entry.task == null || entry.task.isDone() && now() >= entry.expires) {
+                entry.week = monday;
                 entry.task = CompletableFuture.supplyAsync(() -> refresh(address, entry), workers);
             }
             return entry.task;
@@ -300,7 +295,13 @@ class WatchCatalog {
                 rememberCalendar(address, "暂不可用");
                 return ResponseEntity.status(503)
                         .cacheControl(CacheControl.noStore())
-                        .header("Retry-After", "60")
+                        .header(
+                                "Retry-After",
+                                Long.toString(
+                                        Math.max(
+                                                0,
+                                                TimeUnit.MILLISECONDS.toSeconds(
+                                                        entry.expires - now()))))
                         .body(map("error", "片目暂时不可用，请稍后再试。"));
             }
             stale = true;

@@ -36,6 +36,17 @@ class HomeTools {
     /** 网页搜索最多允许的 Unicode 字符数。 */
     static final int MAX_QUERY = 200;
 
+    /** 未配置公共入口的新站首页使用的默认站点快捷链接。 */
+    private static final List<Link> DEFAULT_LINKS =
+            List.of(
+                    new Link("百度", "https://www.baidu.com/", "常用", false, ""),
+                    new Link("B站", "https://www.bilibili.com/", "常用", false, ""),
+                    new Link("知乎", "https://www.zhihu.com/", "常用", false, ""),
+                    new Link("淘宝", "https://www.taobao.com/", "常用", false, ""),
+                    new Link("京东", "https://www.jd.com/", "常用", false, ""),
+                    new Link("微博", "https://weibo.com/", "常用", false, ""),
+                    new Link("网易云", "https://music.163.com/", "常用", false, ""));
+
     /** 首页可用模块键及未保存个性配置时的默认排列顺序。 */
     static final List<String> MODULES =
             List.of(
@@ -372,14 +383,32 @@ class HomeTools {
                 id integer primary key check (id = 1), profile text not null, mode_key varchar(12) not null,
                 engine_key varchar(12) not null)
                 """);
-        db.execute(
-                """
-                update blog_site set name='AlexB导航',
-                description=case when description='记录代码、学习与生活里值得留下的片段。' then '搜索网页，打开常用站点，继续阅读与学习。' else\
-                 description end,
-                footer=case when footer='记录所学，也记录为什么。' then '常用站点、技术笔记与阅读收藏。' else footer end
-                where id=1 and name in ('AlexB 手记','AlexB手记','AlexB手机')
-                """);
+        migrateOldSiteDefaultsOnce();
+    }
+
+    /** 只迁移签名与旧站默认值完全一致的记录，后续启动不再根据名称改写站点资料。 */
+    private void migrateOldSiteDefaultsOnce() {
+        db.transaction(
+                () -> {
+                    db.execute(
+                            "create table if not exists blog_app_migration(key varchar(80) primary key)");
+                    int firstRun =
+                            db.execute(
+                                    "insert into blog_app_migration(key) values(?) on conflict(key) do nothing",
+                                    "home-tools-site-defaults-v2");
+                    if (firstRun > 0) {
+                        db.execute(
+                                """
+                                update blog_site set name='AlexB导航',
+                                  description='搜索网页，打开常用站点，继续阅读与学习。',
+                                  footer='常用站点、技术笔记与阅读收藏。'
+                                where id=1 and name in ('AlexB 手记','AlexB手记','AlexB手机')
+                                  and description='记录代码、学习与生活里值得留下的片段。'
+                                  and footer='记录所学，也记录为什么。'
+                                """);
+                    }
+                    return null;
+                });
     }
 
     /**
@@ -415,7 +444,7 @@ class HomeTools {
                         from blog_home_tools h left join blog_home_profile p on p.id=h.id where h.id=1
                         """);
         if (row == null) {
-            return new Settings(List.of(), Mode.ALL, Engine.BAIDU, Profile.defaults());
+            return new Settings(DEFAULT_LINKS, Mode.ALL, Engine.BAIDU, Profile.defaults());
         }
         var links =
                 db.jsonList(row.get("links")).stream()
@@ -430,10 +459,20 @@ class HomeTools {
                         .toList();
         boolean legacy = row.get("profile") == null;
         return new Settings(
-                links,
+                links.isEmpty() ? DEFAULT_LINKS : links,
                 Mode.from(string(row.get(legacy ? "search_mode" : "mode_key"))),
                 Engine.from(string(row.get(legacy ? "default_engine" : "engine_key"))),
                 legacy ? Profile.defaults() : parse(string(row.get("profile"))));
+    }
+
+    /**
+     * 判断站长是否配置了任何公共首页链接。
+     *
+     * @return 设置表包含非空链接列表时为真
+     */
+    boolean hasConfiguredLinks() {
+        var row = db.optional("select links from blog_home_tools where id=1");
+        return row != null && !db.jsonList(row.get("links")).isEmpty();
     }
 
     /**
@@ -484,17 +523,7 @@ class HomeTools {
      * @return 链接是否具有允许的协议、主机和长度
      */
     static boolean validUrl(String value) {
-        try {
-            var uri = URI.create(value);
-            return value.length() <= MAX_URL
-                    && !value.contains("\\")
-                    && uri.getHost() != null
-                    && uri.getRawUserInfo() == null
-                    && ("https".equalsIgnoreCase(uri.getScheme())
-                            || "http".equalsIgnoreCase(uri.getScheme()))
-                    && (uri.getPort() == -1 || uri.getPort() > 0 && uri.getPort() <= 65535);
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        return value != null && value.length() <= MAX_URL && !value.contains("\\")
+                && !ExternalUrls.normalize(value).isEmpty();
     }
 }

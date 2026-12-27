@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -88,6 +89,12 @@ class HomeAccounts {
                     revision bigint not null,
                     preferences text not null)
                 """);
+        if (db.optional(
+                        "select lower(username) as name from auth_user group by lower(username) having count(*)>1 limit 1")
+                == null) {
+            db.executeDdl(
+                    "create unique index if not exists auth_user_username_case_unique on auth_user(lower(username))");
+        }
     }
 
     /**
@@ -118,7 +125,7 @@ class HomeAccounts {
         if (!guard.allowsRegistration(invite)) {
             return error(403, "closed".equals(guard.registration()) ? "本站暂未开放注册。" : "请填写有效的邀请码。");
         }
-        String name = username.strip();
+        String name = username.strip().toLowerCase(Locale.ROOT);
         if (!NAME.matcher(name).matches()) {
             return error(400, "用户名需为 2～32 位，以中文、字母或数字开头，可含下划线和短横线。");
         }
@@ -129,6 +136,9 @@ class HomeAccounts {
                 || password.isBlank()
                 || !Studio.strongPassword(password, name)) {
             return error(400, "密码需为 8～128 位，不能为纯数字、常见密码或与用户名相同。");
+        }
+        if (db.optional("select id from auth_user where lower(username)=lower(?)", name) != null) {
+            return error(409, "用户名已使用，请更换用户名或直接登录。");
         }
         var row =
                 db.optional(

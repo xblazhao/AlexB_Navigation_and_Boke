@@ -118,6 +118,7 @@ class EditorialPages {
             return forbidden();
         }
         var post = pk == 0 ? editing.defaults(req) : content.post(pk);
+        long draftKey = pk > 0 ? pk : draftKey(req);
         if (post == null) {
             return pages.missing(req);
         }
@@ -137,7 +138,7 @@ class EditorialPages {
             if (errors.isEmpty()) {
                 long saved = 0;
                 try {
-                    saved = saveEditedPost(req, account.id(), pk, post);
+                    saved = saveEditedPost(req, account.id(), pk, draftKey, post);
                 } catch (PostDrafts.StaleArticle e) {
                     var current = content.post(pk);
                     var submitted = new LinkedHashMap<>(post);
@@ -209,7 +210,8 @@ class EditorialPages {
         model.put("exports", exports);
         model.put("crumb_model", "文章与笔记");
         model.put("crumb_url", "/admin/blog/post/");
-        model.put("draft_key", account.id() + ":" + (pk == 0 ? "new" : pk));
+        model.put("draft_key", account.id() + ":" + draftKey);
+        model.put("draft_post", draftKey);
         model.put("draft_base_updated", baseUpdated);
         model.put(
                 "draft_revision",
@@ -229,20 +231,39 @@ class EditorialPages {
      * @param req 作者提交的文章编辑表单
      * @param owner 当前作者的账号编号
      * @param postId 文章主键，零表示新增
+     * @param draftKey 当前编辑窗口使用的工作副本编号
      * @param post 校验后的文章字段
      * @return 正式文章主键
      */
     private long saveEditedPost(
-            HttpServletRequest req, long owner, long postId, Map<String, Object> post) {
+            HttpServletRequest req, long owner, long postId, long draftKey, Map<String, Object> post) {
         return db.transaction(
                 () -> {
                     if (req.getParameter("base_updated") != null) {
                         drafts.requireCurrent(postId, param(req, "base_updated"));
                     }
                     long id = editing.save(postId, post);
-                    drafts.finish(owner, postId, param(req, "draft_revision"));
+                    drafts.finish(owner, draftKey, param(req, "draft_revision"));
                     return id;
                 });
+    }
+
+    /**
+     * 为新文章编辑窗口分配独立的服务器草稿键。
+     *
+     * @param req 当前文章编辑请求
+     * @return 当前窗口使用的负数草稿键
+     */
+    private static long draftKey(HttpServletRequest req) {
+        if ("POST".equals(req.getMethod())) {
+            try {
+                long submitted = Long.parseLong(param(req, "draft_post"));
+                if (submitted < 0) return submitted;
+            } catch (NumberFormatException ignored) {
+                // 缺失或篡改的临时键会分配全新草稿，不能覆盖正式文章记录。
+            }
+        }
+        return -((UUID.randomUUID().getLeastSignificantBits() & Long.MAX_VALUE) | 1L);
     }
 
     /**
@@ -257,7 +278,7 @@ class EditorialPages {
             method = {RequestMethod.GET, RequestMethod.POST})
     ResponseEntity<String> draft(HttpServletRequest req, @RequestParam("post") long id) {
         var account = access.user(req);
-        if (id < 0 || !account.can(id == 0 ? "add_post" : "change_post")) {
+        if (!account.can(id <= 0 ? "add_post" : "change_post")) {
             return forbidden();
         }
         if (id > 0 && db.optional("select id from blog_post where id=?", id) == null) {
@@ -828,6 +849,11 @@ class EditorialPages {
                 var parsed = importMarkdown(document.markdown());
                 var metadata = new LinkedHashMap<>(document.metadata());
                 metadata.putAll(parsed.metadata());
+                if (book == null && metadata.get("library_book_slug") instanceof String bookSlug
+                        && !bookSlug.isBlank()) {
+                    var foundBook = db.optional("select id from blog_librarybook where slug=?", bookSlug);
+                    if (foundBook != null) book = number(foundBook.get("id"));
+                }
                 String source = parsed.source();
                 if (source.isBlank()) {
                     throw new IllegalArgumentException("文件没有正文。");
@@ -843,17 +869,40 @@ class EditorialPages {
                 if (title.isBlank()) {
                     title = limit(name.replaceFirst("\\.[^.]+$", "").strip(), 140);
                 }
-                String slug =
-                        limit(
-                                PostEditing.slugify(string(metadata.getOrDefault("slug", title))),
-                                85);
+                String requestedSlug = string(metadata.getOrDefault("slug", title)).strip();
+                String slug = requestedSlug.matches("(?U)[\\w-]{1,100}")
+                        ? requestedSlug
+                        : limit(PostEditing.slugify(requestedSlug), 85);
                 if (slug.isEmpty()) {
                     slug = "import";
                 }
-                if (db.optional("select post_id from blog_postslug where slug=?", slug) != null) {
-                    slug += "-" + UUID.randomUUID().toString().substring(0, 8);
+                if (db.optional(
+                                "select id from blog_post where slug=? union all select post_id from blog_postslug where slug=? limit 1",
+                                slug,
+                                slug)
+                        != null) {
+                    throw new IllegalArgumentException(
+                            "链接标识“" + slug + "”已存在。为避免重复导入，请修改标识或编辑现有草稿。");
                 }
                 var topic = string(metadata.get("topic")).strip();
+                Long importedCategory = null;
+                if (metadata.get("category_slug") instanceof String categorySlug
+                        && !categorySlug.isBlank()) {
+                    var category = db.optional("select id from blog_category where slug=?", categorySlug);
+                    if (category != null) importedCategory = number(category.get("id"));
+                }
+                Instant publishAt = null;
+                if (metadata.get("publish_at") instanceof String scheduledAt
+                        && !scheduledAt.isBlank()) {
+                    try {
+                        publishAt = Instant.parse(scheduledAt);
+                    } catch (java.time.DateTimeException ex) {
+                        throw new IllegalArgumentException("导入文件中的发布时间无效。");
+                    }
+                }
+                Long selectedBook = book;
+                Long categoryId = importedCategory;
+                Instant importedPublishAt = publishAt;
                 var data =
                         map(
                                 "title",
@@ -877,12 +926,24 @@ class EditorialPages {
                                 "tag_ids",
                                 List.of(),
                                 "publish_at",
-                                null);
+                                importedPublishAt);
                 long id =
                         db.transaction(
                                 () -> {
-                                    data.put("category_id", findTopic(topic, account));
-                                    data.put("tag_ids", importedTags(metadata.get("tags"), account));
+                                    data.put(
+                                            "category_id",
+                                            categoryId == null ? findTopic(topic, account) : categoryId);
+                                    data.put(
+                                            "tag_ids",
+                                            metadata.get("tag_slugs") instanceof List<?> slugs
+                                                    ? importedTagsBySlugs(
+                                                            slugs,
+                                                            metadata.get("tags"),
+                                                            account)
+                                                    : importedTags(metadata.get("tags"), account));
+                                    if (library && selectedBook != null) {
+                                        data.put("library_book_id", selectedBook);
+                                    }
                                     editing.validate(data, errors, 0);
                                     if (!errors.isEmpty()) {
                                         throw new IllegalArgumentException(
@@ -933,6 +994,7 @@ class EditorialPages {
                         "/reading-list/",
                         "/knowledge/",
                         "/series/",
+                        "/random/",
                         "/map/",
                         "/moyu/",
                         "/kanju/",
@@ -976,6 +1038,22 @@ class EditorialPages {
                                 slug)
                         != null;
             }
+        }
+        if (path.matches("/series/[a-z0-9]+(?:-[a-z0-9]+)*/")) {
+            var profile = db.optional("select profile from blog_home_profile where id=1");
+            if (profile == null) {
+                return false;
+            }
+            Object series = db.jsonMap(profile.get("profile")).get("series");
+            String slug = path.substring("/series/".length(), path.length() - 1);
+            return series instanceof List<?> items
+                    && items.stream()
+                            .filter(Map.class::isInstance)
+                            .map(Map.class::cast)
+                            .anyMatch(item -> slug.equals(item.get("slug")));
+        }
+        if (path.matches("/offline/entry/[^/]+/")) {
+            return true;
         }
         return path.matches("/archive/\\d{1,4}/(?:[1-9]|1[0-2])/")
                 || path.matches("/share/[a-fA-F0-9-]{36}/");
@@ -1114,6 +1192,35 @@ class EditorialPages {
             ids.add(Long.toString(db.insert("blog_tag", map("name", title, "slug", slug))));
         }
         return List.copyOf(ids);
+    }
+
+    /**
+     * 先按导出标签 slug 找到同一标签，不存在时再按导出名称补建。
+     *
+     * @param slugs 导出文件中的标签 slug 序列
+     * @param names 对应的显示名称
+     * @param account 当前导入人员
+     * @return 可用于文章与标签关联的主键序列
+     */
+    private List<String> importedTagsBySlugs(
+            List<?> slugs, Object names, SessionGate.Account account) {
+        if (slugs.size() > 30) {
+            throw new IllegalArgumentException("一篇导入文档最多可指定 30 个标签。");
+        }
+        var labels = names instanceof List<?> list ? list : List.of();
+        var result = new LinkedHashSet<String>();
+        for (int index = 0; index < slugs.size(); index++) {
+            if (!(slugs.get(index) instanceof String slug) || !slug.matches("(?U)[\\w-]{1,70}")) {
+                throw new IllegalArgumentException("导入文件中的标签标识无效。");
+            }
+            var existing = db.optional("select id from blog_tag where slug=?", slug);
+            if (existing != null) {
+                result.add(string(existing.get("id")));
+            } else if (index < labels.size()) {
+                result.addAll(importedTags(List.of(labels.get(index)), account));
+            }
+        }
+        return List.copyOf(result);
     }
 
     /**

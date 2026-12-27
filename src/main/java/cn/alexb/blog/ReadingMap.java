@@ -256,6 +256,15 @@ class ReadingMap {
         var columns = columns(content.publicPosts(), 0);
         var current = slug == null ? null : findColumn(columns, slug);
         if (slug != null && current == null) {
+            var redirect =
+                    db.optional(
+                            "select target from blog_slug_redirect where model='series' and old_slug=?",
+                            slug);
+            if (redirect != null) {
+                return ResponseEntity.status(301)
+                        .location(URI.create(string(redirect.get("target"))))
+                        .build();
+            }
             return pages.missing(req);
         }
         var account = access.user(req);
@@ -355,6 +364,8 @@ class ReadingMap {
             Map<String, Object> column, Map<String, Map<String, Object>> readerState) {
         var annotated = new ArrayList<Map<String, Object>>();
         String resume = "";
+        String startedResume = "";
+        long startedChanged = Long.MIN_VALUE;
         int finished = 0;
         if (column.get("chapters") instanceof List<?> items) {
             for (var item : items) {
@@ -371,8 +382,14 @@ class ReadingMap {
                 boolean complete = percent >= 90;
                 if (complete) {
                     finished++;
+                } else if (percent > 0) {
+                    long changed = row == null ? 0 : number(row.get("changed"));
+                    if (changed >= startedChanged) {
+                        startedChanged = changed;
+                        startedResume = string(chapter.get("url")) + "#continue-reading";
+                    }
                 } else if (resume.isEmpty()) {
-                    resume = string(chapter.get("url")) + (percent > 0 ? "#continue-reading" : "");
+                    resume = string(chapter.get("url"));
                 }
                 annotated.add(
                         map(
@@ -390,7 +407,7 @@ class ReadingMap {
         }
         column.put("chapters", annotated);
         column.put("finished", finished);
-        column.put("resume", resume);
+        column.put("resume", startedResume.isEmpty() ? resume : startedResume);
     }
 
     /**

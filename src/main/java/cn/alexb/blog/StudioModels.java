@@ -60,6 +60,12 @@ class StudioModels {
     /** 为可回复的公开评论提供后台入口。 */
     private final CommentThreads comments;
 
+    /** 为全局分类、标签和书目变更记录受影响文章版本。 */
+    private final PostEditing editing;
+
+    /** 邮箱修改时清理已验证地址及其邮件令牌和订阅。 */
+    private final AccountMail mail;
+
     /**
      * 接入模型表单、关联选项、媒体写入和网盘下载服务。
      *
@@ -75,6 +81,8 @@ class StudioModels {
      * @param publicAddress 生成对外链接时使用的站点地址服务
      * @param markdown 预览站点介绍的 Markdown 服务
      * @param comments 校验后台评论回复入口
+     * @param editing 保存受全局分类目录影响的文章版本
+     * @param mail 邮箱地址变更时清理验证与订阅记录
      */
     StudioModels(
             Database db,
@@ -88,7 +96,9 @@ class StudioModels {
             PostDeletion postDeletion,
             PublicAddress publicAddress,
             Markdown markdown,
-            CommentThreads comments) {
+            CommentThreads comments,
+            PostEditing editing,
+            AccountMail mail) {
         this.postDeletion = postDeletion;
         this.publicAddress = publicAddress;
         this.db = db;
@@ -101,6 +111,8 @@ class StudioModels {
         this.display = display;
         this.markdown = markdown;
         this.comments = comments;
+        this.editing = editing;
+        this.mail = mail;
     }
 
     /**
@@ -139,7 +151,7 @@ class StudioModels {
         var address = field("public_url", "网站公网地址", "url", value, false, PublicAddress.MAX_LENGTH);
         address.put(
                 "help",
-                "例如 https://blog.example.com 或 http://公网IP:端口。用于网盘外链、文章分享、订阅和站点地图。留空恢复部署默认值。");
+                "例如 https://blog.example.com 或 http://公网IP:端口。用于网盘外链、文章分享和站点地图。邮箱验证、找回密码及邮件订阅要求使用 HTTPS，或在本机回环地址访问。留空恢复部署默认值。");
         var current =
                 field(
                         "effective_url",
@@ -160,6 +172,11 @@ class StudioModels {
         var tools = new ArrayList<Map<String, Object>>();
         if (account.view("drivefile")) {
             tools.add(map("label", "返回网盘", "url", "/admin/blog/drivefile/"));
+        }
+        tools.add(map("label", "站点资料", "url", "/admin/blog/site/"));
+        tools.add(map("label", "首页与导航", "url", HomeTools.SETTINGS_PATH));
+        if (account.superuser()) {
+            tools.add(map("label", "公告与搜索展示", "url", "/admin/operations/presentation/"));
         }
         var data =
                 form(
@@ -275,7 +292,8 @@ class StudioModels {
         var values = new LinkedHashMap<String, Object>(existing);
         boolean writable =
                 user.can((id == null ? "add_" : "change_") + model)
-                        && (!model.equals("group") || user.superuser());
+                        && (!model.equals("group") || user.superuser())
+                        && !(model.equals("drivefile") && id != null);
         if (req.getMethod().equals("POST")) {
             if (!writable) {
                 return forbidden();
@@ -305,14 +323,20 @@ class StudioModels {
                                                                         name)))
                                                 + "\"></script></body></html>");
                     }
-                    flash(req, "success", type.label() + "已成功" + (id == null ? "添加。" : "修改。"));
+                    String message = type.label() + "已成功" + (id == null ? "添加。" : "修改。");
+                    if (model.equals("project")
+                            && id != null
+                            && !Objects.equals(values.get("repository"), existing.get("repository"))) {
+                        message += "仓库地址已更换，请使用详情页的“同步 GitHub”按钮刷新仓库信息。";
+                    }
+                    flash(req, "success", message);
                     if (req.getParameter("_continue") != null) {
                         return redirect(type.change(saved));
                     }
                     if (req.getParameter("_addanother") != null && user.can("add_" + model)) {
                         return redirect(type.add());
                     }
-                    return redirect(user.view(model) ? type.root() : "/admin/");
+                    return redirect(user.view(model) ? listReturn(req, type) : "/admin/");
                 }
             } catch (IllegalArgumentException e) {
                 errors.put(
@@ -329,10 +353,31 @@ class StudioModels {
                 tools.add(map("label", "回复评论", "url", type.root() + id + "/reply/"));
             }
         }
+        if (model.equals("drivefile") && id != null && user.can("change_drivefile")) {
+            tools.add(
+                    map(
+                            "label",
+                            values.get("share_token") == null ? "生成分享链接" : "撤销分享链接",
+                            "url",
+                            type.root() + id + (values.get("share_token") == null ? "/share/" : "/revoke-share/"),
+                            "method",
+                            "post"));
+        }
+        if (model.equals("project") && id != null && user.can("change_project")) {
+            tools.add(
+                    map(
+                            "label", "同步 GitHub",
+                            "url", type.root() + id + "/sync/",
+                            "method", "post"));
+        }
         if (model.equals("site")) {
             tools.add(map("label", "首页工具", "url", HomeTools.SETTINGS_PATH));
+            tools.add(map("label", "网站公网地址", "url", PublicAddress.PATH));
+            if (user.superuser()) {
+                tools.add(map("label", "公告与搜索展示", "url", "/admin/operations/presentation/"));
+            }
         }
-        if ((model.equals("site") || model.equals("drivefile")) && user.view("site")) {
+        if (model.equals("drivefile") && user.view("site")) {
             tools.add(map("label", "网站公网地址", "url", PublicAddress.PATH));
         }
         var viewsForm =
@@ -374,8 +419,12 @@ class StudioModels {
                         user.view(model),
                         false,
                         0);
+        viewsForm.put("list_return", listReturn(req, type));
         viewsForm.put("crumb_model", type.label());
         viewsForm.put("crumb_url", type.root());
+        if (model.equals("comment") && id != null && comments.replyTarget(user, id) == null) {
+            viewsForm.put("reply_disabled_reason", replyUnavailable(user, existing));
+        }
         return studio.view(req, "form", viewsForm);
     }
 
@@ -416,13 +465,20 @@ class StudioModels {
         }
         if (req.getMethod().equals("POST") && "yes".equals(param(req, "post"))) {
             try {
-                projects.delete(type, List.of(item));
+                db.transaction(
+                        () -> {
+                            if (Set.of("category", "tag", "librarybook").contains(model)) {
+                                snapshotRelatedPosts(model, id);
+                            }
+                            projects.delete(type, List.of(item));
+                            return null;
+                        });
             } catch (IllegalArgumentException e) {
                 flash(req, "error", e.getMessage());
-                return redirect(type.root());
+                return redirect(listReturn(req, type));
             }
             flash(req, "success", type.label() + "已成功删除。");
-            return redirect(type.root());
+            return redirect(listReturn(req, type));
         }
         return studio.view(
                 req,
@@ -431,7 +487,7 @@ class StudioModels {
                         "title",
                         "您确定吗？",
                         "message",
-                        "确定要删除该项目吗？",
+                        deleteImpact(model),
                         "post_token",
                         "",
                         "objects",
@@ -441,9 +497,139 @@ class StudioModels {
                         "action",
                         "",
                         "cancel",
-                        type.change(id),
+                        listReturn(req, type),
                         "confirm_label",
-                        "是的，我确定"));
+                        "确认永久删除"));
+    }
+
+    /**
+     * 在网盘文件详情页生成或撤销分享，不再提交无效的只读表单。
+     *
+     * @param req 本次后台操作请求
+     * @param id 网盘文件主键
+     * @return 文件详情页或相应权限错误
+     */
+    @PostMapping({"/admin/blog/drivefile/{id}/share/", "/admin/blog/drivefile/{id}/revoke-share/"})
+    ResponseEntity<String> shareDrivefile(HttpServletRequest req, @PathVariable long id) {
+        var user = access.user(req);
+        if (!user.can("change_drivefile")) {
+            return forbidden();
+        }
+        var row = db.optional("select id,share_token from blog_drivefile where id=?", id);
+        if (row == null) {
+            return pages.missing(req);
+        }
+        boolean revoke = req.getRequestURI().endsWith("/revoke-share/");
+        if (revoke) {
+            db.execute(
+                    "update blog_drivefile set share_token=null,share_until=null where id=?",
+                    id);
+            flash(req, "success", "分享链接已撤销。");
+        } else {
+            db.execute(
+                    "update blog_drivefile set share_token=?,share_until=? where id=?",
+                    UUID.randomUUID().toString().replace("-", ""),
+                    Instant.now().plus(java.time.Duration.ofDays(7)),
+                    id);
+            flash(req, "success", "分享链接已生成，有效期为 7 天。");
+        }
+        return redirect(Studio.lookup("blog", "drivefile").change(id));
+    }
+
+    /**
+     * 从项目详情页更新 GitHub 仓库元数据。
+     *
+     * @param req 本次后台操作请求
+     * @param id 项目主键
+     * @return 项目详情页或相应权限错误
+     */
+    @PostMapping("/admin/blog/project/{id}/sync/")
+    ResponseEntity<String> syncProject(HttpServletRequest req, @PathVariable long id) {
+        var user = access.user(req);
+        if (!user.can("change_project")) {
+            return forbidden();
+        }
+        var row = db.optional("select * from blog_project where id=?", id);
+        if (row == null) {
+            return pages.missing(req);
+        }
+        try {
+            projects.sync(row);
+            flash(req, "success", "GitHub 项目已同步。");
+        } catch (IllegalArgumentException ex) {
+            flash(req, "error", ex.getMessage());
+        }
+        return redirect(Studio.lookup("blog", "project").change(id));
+    }
+
+    /**
+     * 按模型说明永久删除会影响的关联数据。
+     *
+     * @param model 后台模型键
+     * @return 适用于删除确认页的影响说明
+     */
+    private static String deleteImpact(String model) {
+        return switch (model) {
+            case "comment" -> "确定永久删除该评论及其回复？此操作无法撤销。";
+            case "drivefile" -> "确定永久删除该网盘条目和对应磁盘文件？此操作无法撤销。";
+            case "category" -> "确定删除该分类？关联文章会保留并清除分类。";
+            case "tag" -> "确定删除该标签？关联文章会保留并解除该标签。";
+            case "librarybook" -> "确定删除该书目？关联文章会保留并解除书目关联。";
+            case "group" -> "确定删除该角色？其成员的该角色权限会一并移除。";
+            default -> "确定永久删除该记录？此操作无法撤销。";
+        };
+    }
+
+    /**
+     * 说明评论详情页暂时没有回复操作的原因。
+     *
+     * @param account 当前后台账号
+     * @param comment 当前评论记录
+     * @return 简明说明或已具备回复权限时的空提示
+     */
+    private static String replyUnavailable(SessionGate.Account account, Map<String, Object> comment) {
+        if (!account.can("add_comment")) return "当前账号没有回复评论权限。";
+        if (comment.get("parent_id") != null) return "回复只开放在顶级评论下，无法继续嵌套回复。";
+        if (!"approved".equals(comment.get("status"))) return "只有已通过审核的评论可以回复。";
+        return "文章已关闭评论或不再公开，当前无法回复。";
+    }
+
+    /**
+     * 将父评论正文压缩为一行摘要并按 Unicode 码点截断。
+     *
+     * @param source 父评论原文
+     * @return 最多 90 个 Unicode 码点的摘要
+     */
+    private static String commentExcerpt(String source) {
+        String text = source.strip().replaceAll("(?U)\\s+", " ");
+        return text.codePointCount(0, text.length()) <= 90
+                ? text
+                : text.substring(0, text.offsetByCodePoints(0, 90)) + "…";
+    }
+
+    /**
+     * 为受全局分类目录修改或删除影响的文章保存前置版本并更新时间。
+     *
+     * @param model 关联对象模型键
+     * @param id 分类、标签或书目主键
+     */
+    private void snapshotRelatedPosts(String model, long id) {
+        String sql =
+                switch (model) {
+                    case "category" -> "select id from blog_post where category_id=?";
+                    case "librarybook" -> "select id from blog_post where library_book_id=?";
+                    case "tag" -> "select post_id as id from blog_post_tags where tag_id=?";
+                    default -> "";
+                };
+        if (sql.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (var row : db.rows(sql, id)) {
+            long post = number(row.get("id"));
+            editing.snapshot(post);
+            db.execute("update blog_post set updated=? where id=?", now, post);
+        }
     }
 
     /**
@@ -710,7 +896,9 @@ class StudioModels {
         return switch (model.key()) {
             case "librarybook" -> map("reading_status", "planned");
             case "page", "project" -> map("public", true, "order", 0);
-            case "link" -> map("order", 0);
+            case "link" -> map(
+                    "order",
+                    number(db.optional("select coalesce(max(\"order\"),-1)+1 as next from blog_link").get("next")));
             case "user" -> map("is_active", true);
             default -> map();
         };
@@ -745,6 +933,12 @@ class StudioModels {
             doc.put(
                     "help",
                     "选填。可填写用户名/仓库名，或粘贴 https://github.com/用户名/仓库名 与 Git 克隆地址。");
+        }
+        if (model.key().equals("link") && def.name().equals("url")) {
+            doc.put("help", "仅允许 HTTP 或 HTTPS 地址，不要包含用户名或密码。");
+        }
+        if (model.key().equals("link") && def.name().equals("order")) {
+            doc.put("help", "前台按排序值从小到大展示，相同排序值按记录编号排列。");
         }
         if (def.name().equals("demo_url")) {
             // 接受完整应用网址和站内路由，实际数据库上限仍由服务端校验。
@@ -821,11 +1015,31 @@ class StudioModels {
                         case "post" -> {
                             var row =
                                     db.optional(
-                                            "select title from blog_post where id=?",
+                                            "select id,title from blog_post where id=?",
                                             values.get("post_id"));
-                            yield Pages.escape(row == null ? "-" : row.get("title"));
+                            yield row == null
+                                    ? "-"
+                                    : "<a href=\"/admin/blog/post/"
+                                            + row.get("id")
+                                            + "/change/\">"
+                                            + Pages.escape(row.get("title"))
+                                            + "</a>";
                         }
-                        case "parent" -> Pages.escape(values.get("parent_id"));
+                        case "parent" -> {
+                            var parent =
+                                    db.optional(
+                                            "select id,name,body from blog_comment where id=?",
+                                            values.get("parent_id"));
+                            yield parent == null
+                                    ? "-"
+                                    : "<a href=\"/admin/blog/comment/"
+                                            + parent.get("id")
+                                            + "/change/\">"
+                                            + Pages.escape(parent.get("name"))
+                                            + " · "
+                                            + Pages.escape(commentExcerpt(string(parent.get("body"))))
+                                            + "</a>";
+                        }
                         default -> Pages.escape(value);
                     };
             doc.put("value", value);
@@ -856,6 +1070,9 @@ class StudioModels {
             }
             var key = f.name();
             var raw = param(req, key);
+            if (model.key().equals("user") && key.equals("username")) {
+                raw = raw.toLowerCase(Locale.ROOT);
+            }
             var relation = relations(key);
             if (relation != null) {
                 var values = req.getParameterValues(key);
@@ -908,8 +1125,13 @@ class StudioModels {
                     }
                 }
                 case "url" -> {
-                    if (!raw.isEmpty() && !url(raw)) {
-                        errors.put(key, "输入一个有效的 URL。");
+                    if (!raw.isEmpty()) {
+                        String normalized = ExternalUrls.normalize(raw);
+                        if (normalized.isEmpty()) {
+                            errors.put(key, "输入一个不含用户名信息的 HTTP 或 HTTPS 地址。");
+                        } else {
+                            value = normalized;
+                        }
                     }
                 }
                 case "email" -> {
@@ -933,8 +1155,10 @@ class StudioModels {
                                     "select id from "
                                             + model.table()
                                             + " where "
-                                            + key
-                                            + "=? and id<>?",
+                                            + (model.key().equals("user") && key.equals("username")
+                                                    ? "lower(username)=lower(?)"
+                                                    : key + "=?")
+                                            + " and id<>?",
                                     raw,
                                     id == null ? 0 : id)
                             != null) {
@@ -1001,6 +1225,20 @@ class StudioModels {
             }
             value = db.json(links);
         }
+        if (value.strip().startsWith("[")) {
+            var parsed = db.jsonList(value);
+            for (var link : parsed) {
+                if (link == null || !(link.get("url") instanceof String address)
+                        || address.startsWith("/")) {
+                    continue;
+                }
+                String normalized = ExternalUrls.normalize(address);
+                if (!normalized.isEmpty()) {
+                    link.put("url", normalized);
+                }
+            }
+            value = db.json(parsed);
+        }
         if (!validLinks(value)) {
             errors.put(key, "每条链接需要 1–30 字的标签和最长 250 字的站内路径或 HTTP 地址。");
         }
@@ -1049,7 +1287,7 @@ class StudioModels {
             URI uri = URI.create(address);
             return address.startsWith("/")
                     ? !address.startsWith("//") && uri.getRawAuthority() == null
-                    : uri.getUserInfo() == null && url(address);
+                    : !ExternalUrls.normalize(address).isEmpty();
         } catch (IllegalArgumentException ex) {
             return false;
         }
@@ -1090,6 +1328,12 @@ class StudioModels {
             Map<String, Object> existing) {
         if (model.key().equals("drivefile")) {
             return id == null ? assets.addDrive(blob) : id;
+        }
+        if (model.key().equals("comment")) {
+            if (id == null || !comments.moderate(id, string(data.get("status")))) {
+                throw new IllegalArgumentException("评论状态未能更新，请刷新后重试。");
+            }
+            return id;
         }
         String password =
                 model.key().equals("user") && id == null
@@ -1153,8 +1397,54 @@ class StudioModels {
                             }
                         }
                     }
+                    if (id != null
+                            && Set.of("category", "tag", "librarybook").contains(model.key())
+                            && values.entrySet().stream()
+                                    .anyMatch(
+                                            entry ->
+                                                    !Objects.equals(
+                                                            existing.get(entry.getKey()),
+                                                            entry.getValue()))) {
+                        snapshotRelatedPosts(model.key(), id);
+                    }
+                    if (id != null
+                            && Set.of("category", "tag", "librarybook", "page").contains(model.key())
+                            && !Objects.equals(string(existing.get("slug")), string(values.get("slug")))) {
+                        String oldSlug = string(existing.get("slug"));
+                        String newSlug = string(values.get("slug"));
+                        String prefix =
+                                switch (model.key()) {
+                                    case "category" -> "/categories/";
+                                    case "tag" -> "/tags/";
+                                    case "librarybook" -> "/library/";
+                                    default -> "/page/";
+                                };
+                        db.execute(
+                                "delete from blog_slug_redirect where model=? and old_slug=?",
+                                model.key(),
+                                newSlug);
+                        db.execute(
+                                "insert into blog_slug_redirect(model,old_slug,target) values(?,?,?)"
+                                        + " on conflict(model,old_slug) do update set target=excluded.target",
+                                model.key(),
+                                oldSlug,
+                                prefix + newSlug + "/");
+                    }
+                    if (model.key().equals("category")
+                            && id != null
+                            && "reading".equals(existing.get("slug"))) {
+                        db.execute(
+                                "insert into blog_site_category_binding(binding,category_id) values('reading',?) on conflict(binding) do nothing",
+                                id);
+                    }
                     long pk = id == null ? db.insert(model.table(), values) : id;
                     if (id != null && !values.isEmpty()) {
+                        if (model.key().equals("user")
+                                && values.containsKey("email")
+                                && !AccountMail.normalize(string(existing.get("email")))
+                                        .equals(AccountMail.normalize(string(values.get("email"))))) {
+                            mail.clear(id);
+                        }
                         db.update(model.table(), id, values);
                         if (model.key().equals("user") && values.containsKey("is_active")
                                 && !flag(values.get("is_active"))) {

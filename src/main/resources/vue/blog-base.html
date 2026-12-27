@@ -3,17 +3,11 @@
   <header class="site-header"><div class="wrap header-inner">
     <site-wordmark></site-wordmark>
     <nav aria-label="主导航" id="navigation">
-      <a v-for="item in site.navigation.filter(entry=>!['/moyu/','/kanju/'].includes(entry.url))" :href="item.url"
+      <a v-for="item in site.navigation" :href="item.url"
           :aria-current="request.path===item.url || (item.url==='/library/' && request.resolver_match.url_name==='library_book') || postSection===item.url ? 'page' : null">{{ item.label }}</a>
-      <a class="moyu-link" href="/moyu/" :aria-current="view==='blog-moyu'?'page':null"><nav-icon name="Fish" :size="19"/>摸鱼</a>
-      <a class="watch-link" href="/kanju/" :aria-current="view==='blog-kanju'?'page':null"><nav-icon name="Clapperboard" :size="18"/>看剧</a>
     </nav>
     <div class="header-tools">
-      <a class="moyu-link compact-moyu" href="/moyu/" :aria-current="view==='blog-moyu'?'page':null"><nav-icon name="Fish" :size="18"/>摸鱼</a>
-      <template v-if="view==='blog-home'">
-        <a class="tool" href="/reading-list/" aria-label="我的阅读"><nav-icon name="Bookmark"/><span class="wide-label">我的阅读</span></a>
-      </template>
-      <a v-else class="tool search-tool" :href="url('search')" aria-label="站内搜索"><nav-icon name="Search"/><span class="wide-label">搜索</span></a>
+      <a v-if="view!=='blog-home'" class="tool search-tool" :href="url('search')" aria-label="站内搜索"><nav-icon name="Search"/><span class="wide-label">搜索</span></a>
       <button type="button" class="tool theme-tool" data-theme-button aria-label="切换主题" title="切换主题"><nav-icon name="Sun"/><nav-icon name="Moon"/></button>
       <button v-if="view==='blog-home'" class="tool" data-home-tools aria-label="首页工具和设置" title="首页工具和设置" @click="showTools"><nav-icon name="SlidersHorizontal"/></button>
       <button v-if="view==='blog-home' && (!has_permission||personal)" type="button" class="account-entry" data-home-account

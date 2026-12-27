@@ -77,13 +77,12 @@ body { line-height: 1.6; }
 @media (min-width: 1021px) {
   .site-header .wrap.header-inner { width: min(1320px, 94%); gap: 12px; }
   .site-header #navigation {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: safe center;
     gap: 0 clamp(6px, 1vw, 16px);
-    overflow-x: auto;
-    scrollbar-width: thin;
+    padding-block: 6px;
   }
-  .site-header #navigation a { flex: none; padding-inline: 4px; }
+  .site-header #navigation a { flex: none; padding-inline: 4px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .site-header #navigation a:focus-visible { outline-offset: -3px; }
   body:not(.layout-C) .site-header #navigation a:hover { color: var(--seal); background: transparent; }
 }
