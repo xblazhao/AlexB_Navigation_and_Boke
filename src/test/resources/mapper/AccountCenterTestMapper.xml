@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AccountCenterTestMapper">
+    <update id="recoveryUpdateLoginDevice">
+        update blog_login_device set seen_at=#{args[0]} where client_label=#{args[1]}
+    </update>
+
+    <insert id="withdrawalInsertPostslug">
+        insert into blog_postslug(slug,post_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <select id="withdrawalSelectComment" resultType="java.util.LinkedHashMap">
+        select id,name from blog_comment where body=#{args[0]}
+    </select>
+
+    <select id="withdrawalSelectComment2" resultType="java.util.LinkedHashMap">
+        select id from blog_comment where body='访客发布的评论'
+    </select>
+
+    <select id="withdrawalSelectComment3" resultType="java.util.LinkedHashMap">
+        select id from blog_comment where body='撤回未审核的草稿'
+    </select>
+
+    <update id="grantCommentPermissionsUpdateAuthUser">
+        update auth_user set is_staff=true where username=#{args[0]}
+    </update>
+
+    <insert id="grantCommentPermissionsInsertAuthUserUserPermissions">
+        insert into auth_user_user_permissions(user_id,permission_id)
+        select u.id,p.id from auth_user u cross join auth_permission p
+        join django_content_type c on c.id=p.content_type_id where u.username=#{args[0]} and c.app_label='blog'
+            and (p.codename in ('view_comment','change_comment') or (#{args[1]} and p.codename='add_comment'))
+    </insert>
+
+    <insert id="optInInsertVerifiedContact">
+        insert into blog_verified_contact(owner_id,address) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <update id="optInUpdateNewsletterSubscription">
+        update blog_newsletter_subscription set subscribed_at=#{args[0]} where owner_id=#{args[1]}
+    </update>
+
+    <update id="optInUpdateInboxPreferences">
+        update blog_inbox_preferences set article_since=#{args[0]} where owner_id=#{args[1]}
+    </update>
+
+    <select id="optInSelectNewsletterSubscription" resultType="java.util.LinkedHashMap">
+        select owner_id from blog_newsletter_subscription where owner_id=#{args[0]}
+    </select>
+
+    <insert id="newsletterPostInsertPostslug">
+        insert into blog_postslug(slug,post_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <insert id="shareCardInsertPostslug">
+        insert into blog_postslug(slug,post_id) values('ink-sharing',#{args[0]})
+    </insert>
+
+    <update id="shareCardUpdatePost">
+        update blog_post set status='draft' where id=#{args[0]}
+    </update>
+</mapper>

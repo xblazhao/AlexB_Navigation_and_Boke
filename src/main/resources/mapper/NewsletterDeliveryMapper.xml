@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="NewsletterDeliveryMapper">
+    <select id="dispatchSelectNewsletterOutbox" resultType="java.util.LinkedHashMap">
+        select owner_id,post_id from blog_newsletter_outbox
+        where sent=false and attempts&lt;#{args[0]} and available_at&lt;=#{args[1]}
+        order by available_at,owner_id,post_id limit #{args[2]}
+    </select>
+
+    <insert id="enqueueInsertNewsletterOutbox">
+        insert into blog_newsletter_outbox(owner_id,post_id,attempts,available_at,sent)
+        select s.owner_id,p.id,0,#{args[0]},false from blog_newsletter_subscription s
+        join blog_verified_contact v on v.owner_id=s.owner_id and s.address=v.address
+        join auth_user u on u.id=s.owner_id and lower(u.email)=s.address
+        join blog_post p on p.publish_at&gt;=s.subscribed_at
+        where u.is_active=true and p.kind='article' and p.publish_at&gt;=#{args[1]} and
+        p.status in ('published','scheduled') and p.publish_at&lt;=#{args[2]}  and not exists (select 1 from blog_newsletter_outbox q where q.owner_id=s.owner_id and q.post_id=p.id)
+        order by p.publish_at desc,p.id,s.owner_id limit #{args[3]} on conflict do nothing
+    </insert>
+
+    <update id="deliverUpdateNewsletterOutbox">
+        update blog_newsletter_outbox set attempts=attempts+1,available_at=#{args[0]}
+        where owner_id=#{args[1]} and post_id=#{args[2]} and sent=false and attempts&lt;#{args[3]} and available_at&lt;=#{args[4]}
+    </update>
+
+    <select id="deliverSelectNewsletterSubscription" resultType="java.util.LinkedHashMap">
+        select s.address,s.opt_out_key,p.title,p.slug from blog_newsletter_subscription s
+        join blog_verified_contact v on v.owner_id=s.owner_id and s.address=v.address
+        join auth_user u on u.id=s.owner_id and lower(u.email)=s.address
+        join blog_post p on p.id=#{args[0]} and p.publish_at&gt;=s.subscribed_at
+        where s.owner_id=#{args[1]} and u.is_active=true and p.kind='article' and
+        p.status in ('published','scheduled') and p.publish_at&lt;=#{args[2]}
+    </select>
+
+    <update id="deliverUpdateNewsletterOutbox2">
+        update blog_newsletter_outbox set sent=true where owner_id=#{args[0]} and post_id=#{args[1]}
+        and exists (select owner_id from blog_newsletter_subscription where owner_id=#{args[2]} and opt_out_key=#{args[3]})
+    </update>
+</mapper>

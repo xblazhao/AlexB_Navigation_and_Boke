@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="PostEditingMapper">
+    <select id="fieldsSelectTag" resultType="java.util.LinkedHashMap">
+        select id,name from blog_tag order by name,id
+    </select>
+
+    <select id="listRelations" resultType="java.util.LinkedHashMap">
+        select id,${@cn.alexb.blog.dao.Database@identifier(args[0])} from blog_${@cn.alexb.blog.dao.Database@identifier(args[1])} order by ${@cn.alexb.blog.dao.Database@identifier(args[0])},id
+    </select>
+
+    <select id="getRelationId" resultType="java.util.LinkedHashMap">
+        select id from blog_${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </select>
+
+    <select id="validateSelectPost" resultType="java.util.LinkedHashMap">
+        select status from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="occupiedSelectPostslug" resultType="java.util.LinkedHashMap">
+        select post_id from blog_postslug where slug=#{args[0]} and post_id&lt;&gt;#{args[1]} union all select id from blog_post where slug=#{args[2]} and id&lt;&gt;#{args[3]} limit 1
+    </select>
+
+    <select id="resolveSlugSelectPost" resultType="java.util.LinkedHashMap">
+        select slug from blog_post where id=#{args[0]}
+    </select>
+
+    <update id="saveLockPost">
+        lock table blog_post in share row exclusive mode
+    </update>
+
+    <select id="saveSelectPost" resultType="java.util.LinkedHashMap">
+        select pinned,pinned_at from blog_post where id=#{args[0]}
+    </select>
+
+    <insert id="saveInsertPostslug">
+        insert into blog_postslug(slug,post_id) values(#{args[0]},#{args[1]}) on conflict(slug) do nothing
+    </insert>
+
+    <select id="saveSelectPostslug" resultType="java.util.LinkedHashMap">
+        select post_id from blog_postslug where slug=#{args[0]}
+    </select>
+
+    <delete id="setTagsDeletePostTags">
+        delete from blog_post_tags where post_id=#{args[0]}
+    </delete>
+
+    <select id="setTagsSelectTag" resultType="java.util.LinkedHashMap">
+        select id from blog_tag where id=#{args[0]}
+    </select>
+
+    <insert id="setTagsInsertPostTags">
+        insert into blog_post_tags(post_id,tag_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <select id="snapshotSelectVersion" resultType="java.util.LinkedHashMap">
+        select snapshot from blog_version where post_id=#{args[0]} order by created desc,id desc limit 1
+    </select>
+
+    <select id="getRestoreTarget" resultType="java.util.LinkedHashMap">
+        select id from blog_${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </select>
+
+    <select id="getDisplayValue" resultType="java.util.LinkedHashMap">
+        select ${@cn.alexb.blog.dao.Database@identifier(args[0])} from blog_${@cn.alexb.blog.dao.Database@identifier(args[1])} where id=#{args[2]}
+    </select>
+
+    <select id="displaySelectTag" resultType="java.util.LinkedHashMap">
+        select name from blog_tag where id=#{args[0]}
+    </select>
+</mapper>

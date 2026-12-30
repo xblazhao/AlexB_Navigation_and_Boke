@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="ReaderPagesMapper">
+    <select id="postSelectPostslug" resultType="java.util.LinkedHashMap">
+        select post_id from blog_postslug where slug=#{args[0]}
+    </select>
+
+    <select id="shareSelectDrivefile" resultType="java.util.LinkedHashMap">
+        select * from blog_drivefile where share_token=#{args[0]} and share_until&gt;#{args[1]}
+    </select>
+
+    <select id="archivedImageSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and body like #{args[1]} limit 1
+    </select>
+
+    <select id="archivedImageSelectPage" resultType="java.util.LinkedHashMap">
+        select id from blog_page where public=true and body like #{args[0]} limit 1
+    </select>
+
+    <select id="archivedImageSelectSite" resultType="java.util.LinkedHashMap">
+        select id from blog_site where introduction like #{args[0]} limit 1
+    </select>
+
+    <select id="sitemapSelectLibrarybook" resultType="java.util.LinkedHashMap">
+        select slug from blog_librarybook order by title,id
+    </select>
+
+    <select id="sitemapSelectPage" resultType="java.util.LinkedHashMap">
+        select slug,updated from blog_page where public=true
+    </select>
+</mapper>

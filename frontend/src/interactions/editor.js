@@ -1,4 +1,6 @@
-/** 为 Markdown 写作提供本机和服务器草稿、实时预览及文章链接插入。 */
+/** 为 Markdown 写作提供本机和服务器草稿、实时预览及文章链接插入。
+ * 正式保存由所在表单提交，草稿及预览请求独立执行。工作副本键与 PostDrafts 和 main.js 配套。
+ */
 import {bindArticleLinks} from './article-links';
 (() => {
   const textarea = document.querySelector('#id_body');

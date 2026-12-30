@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AnalyticsMapper">
+    <insert id="recordInsertVisit">
+        insert into blog_visit(day,count,post_id) values(#{args[0]},1,#{args[1]}) on conflict(post_id,day) do update set count=blog_visit.count+1
+    </insert>
+
+    <select id="dashboardSelectVisit" resultType="java.util.LinkedHashMap">
+        select day,sum(count) as total from blog_visit where day&gt;=#{args[0]} group by day
+    </select>
+
+    <select id="dashboardSelectVisit2" resultType="java.util.LinkedHashMap">
+        select p.title,p.slug,sum(v.count) as total from blog_visit v join blog_post p on p.id=v.post_id where p.status in ('published','scheduled') and p.publish_at&lt;=#{args[0]} group by p.id,p.title,p.slug order by total desc,p.id limit 5
+    </select>
+
+    <select id="dashboardSelectVisit3" resultType="java.util.LinkedHashMap">
+        select coalesce(sum(count),0) as total from blog_visit
+    </select>
+
+    <select id="dashboardSelectPost" resultType="java.util.LinkedHashMap">
+        select id,title,slug from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]}
+    </select>
+
+    <select id="operationsSelectProject" resultType="java.util.LinkedHashMap">
+        select max(synced) as time from blog_project where repository&lt;&gt;''
+    </select>
+
+    <select id="operationsSelectAuditEvent" resultType="java.util.LinkedHashMap">
+        select max(occurred_at) as time from blog_audit_event where action in (#{args[0]},#{args[1]})
+    </select>
+</mapper>

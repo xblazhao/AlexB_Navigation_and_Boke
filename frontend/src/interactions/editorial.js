@@ -1,4 +1,6 @@
-/** 保存文章前核查摘要和正文引用，作者可以选择确认后继续保存。 */
+/** 保存文章前核查摘要和正文引用，作者可以选择确认后继续保存。
+ * 检查结果由 EditorialPages 提供，校验提示与继续提交按钮依赖写作表单的 data 属性。
+ */
 (() => {
   const panel = document.querySelector('#editorial-check');
   const form = document.querySelector('#id_body')?.form;

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="SitePresentationMapper">
+    <select id="readSelectSitePresentation" resultType="java.util.LinkedHashMap">
+        select title_template,description,notice,maintenance from blog_site_presentation where id=1
+    </select>
+
+    <select id="maintenanceSelectSitePresentation" resultType="java.util.LinkedHashMap">
+        select maintenance from blog_site_presentation where id=1
+    </select>
+
+    <insert id="saveInsertSitePresentation">
+        insert into blog_site_presentation(id,title_template,description,notice,maintenance)
+        values (1,#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+        on conflict(id) do update set title_template=excluded.title_template,description=excluded.description,
+            notice=excluded.notice,maintenance=excluded.maintenance
+    </insert>
+</mapper>

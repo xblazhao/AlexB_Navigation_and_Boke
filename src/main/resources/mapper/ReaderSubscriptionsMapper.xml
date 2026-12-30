@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="ReaderSubscriptionsMapper">
+    <update id="initializeCreateInboxPreferences">
+        create table if not exists blog_inbox_preferences (
+            owner_id bigint primary key references auth_user(id) on delete cascade,
+            replies boolean not null, articles boolean not null, article_since varchar(32) not null)
+    </update>
+
+    <update id="initializeCreateNewsletterSubscription">
+        create table if not exists blog_newsletter_subscription (
+            owner_id bigint primary key references auth_user(id) on delete cascade,
+            address varchar(254) not null, subscribed_at timestamp not null,
+            opt_out_key varchar(36) not null unique)
+    </update>
+
+    <update id="initializeCreateNewsletterOutbox">
+        create table if not exists blog_newsletter_outbox (
+            owner_id bigint not null references blog_newsletter_subscription(owner_id) on delete cascade,
+            post_id bigint not null references blog_post(id) on delete cascade, attempts integer not null,
+            available_at bigint not null, sent boolean not null, primary key(owner_id,post_id))
+    </update>
+
+    <update id="createNewsletterPendingIndex">
+        create index if not exists blog_newsletter_pending on blog_newsletter_outbox(sent,available_at)
+    </update>
+
+    <select id="saveSelectVerifiedContact" resultType="java.util.LinkedHashMap">
+        select v.address from blog_verified_contact v join auth_user u on u.id=v.owner_id
+        where v.owner_id=#{args[0]} and u.is_active=true and lower(u.email)=v.address
+         for update of u
+    </select>
+
+    <insert id="saveInsertNewsletterSubscription">
+        insert into blog_newsletter_subscription(owner_id,address,subscribed_at,opt_out_key)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]}) on conflict(owner_id) do update set
+        address=excluded.address,subscribed_at=excluded.subscribed_at,opt_out_key=excluded.opt_out_key
+        where blog_newsletter_subscription.address&lt;&gt;excluded.address
+    </insert>
+
+    <delete id="saveDeleteNewsletterSubscription">
+        delete from blog_newsletter_subscription where owner_id=#{args[0]}
+    </delete>
+
+    <insert id="saveInsertInboxPreferences">
+        insert into blog_inbox_preferences(owner_id,replies,articles,article_since)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]}) on conflict(owner_id) do update set
+        replies=excluded.replies,articles=excluded.articles,
+        article_since=case when blog_inbox_preferences.articles=true then
+            blog_inbox_preferences.article_since else excluded.article_since end
+    </insert>
+
+    <select id="unsubscribeFormSelectNewsletterSubscription" resultType="java.util.LinkedHashMap">
+        select owner_id from blog_newsletter_subscription where opt_out_key=#{args[0]}
+    </select>
+
+    <delete id="unsubscribeDeleteNewsletterSubscription">
+        delete from blog_newsletter_subscription where opt_out_key=#{args[0]}
+    </delete>
+
+    <select id="viewSelectInboxPreferences" resultType="java.util.LinkedHashMap">
+        select * from blog_inbox_preferences where owner_id=#{args[0]}
+    </select>
+
+    <select id="viewSelectVerifiedContact" resultType="java.util.LinkedHashMap">
+        select v.address from blog_verified_contact v join auth_user u on u.id=v.owner_id
+        where v.owner_id=#{args[0]} and lower(u.email)=v.address
+    </select>
+
+    <select id="viewSelectNewsletterSubscription" resultType="java.util.LinkedHashMap">
+        select s.owner_id from blog_newsletter_subscription s join blog_verified_contact v
+        on s.owner_id=v.owner_id and s.address=v.address where s.owner_id=#{args[0]}
+    </select>
+
+    <select id="repliesSelectCommentOwner" resultType="java.util.LinkedHashMap">
+        select c.id,p.title,p.slug,c.created,c.name from blog_comment_owner own
+        join blog_comment parent on parent.id=own.comment_id and parent.status='approved'
+        join blog_comment c on c.parent_id=parent.id and c.status='approved'
+        join blog_post p on p.id=parent.post_id and p.id=c.post_id
+        left join blog_comment_owner author on author.comment_id=c.id
+        where own.owner_id=#{args[0]} and own.withdrawn=false
+            and coalesce(author.owner_id,0)&lt;&gt;#{args[1]} and coalesce(author.withdrawn,false)=false and
+        p.status in ('published','scheduled') and p.publish_at&lt;=#{args[2]} order by c.created desc,c.id desc limit #{args[3]}
+    </select>
+
+    <select id="articlesSelectPost" resultType="java.util.LinkedHashMap">
+        select p.id,p.title,p.slug,p.publish_at from blog_post p
+        where p.kind='article' and p.publish_at&gt;=#{args[0]} and
+        p.status in ('published','scheduled') and p.publish_at&lt;=#{args[1]} order by p.publish_at desc,p.id desc limit #{args[2]}
+    </select>
+</mapper>

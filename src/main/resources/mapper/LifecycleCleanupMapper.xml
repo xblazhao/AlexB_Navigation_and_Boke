@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="LifecycleCleanupMapper">
+    <update id="publishDuePostsUpdatePost">
+        update blog_post set status='published',updated=#{args[0]} where status='scheduled' and publish_at&lt;=#{args[1]}
+    </update>
+
+    <delete id="pruneDeleteRatebucket">
+        delete from blog_ratebucket where expires&lt;=#{args[0]}
+    </delete>
+
+    <delete id="pruneDeleteLoginFailure">
+        delete from blog_login_failure where expires&lt;=#{args[0]}
+    </delete>
+
+    <delete id="pruneDeleteAccountToken">
+        delete from blog_account_token where expires_at&lt;=#{args[0]}
+    </delete>
+
+    <delete id="pruneDeletePostPreview">
+        delete from blog_post_preview where expires&lt;=#{args[0]}
+    </delete>
+
+    <insert id="pruneInsertAuditEvent">
+        insert into blog_audit_event(id,occurred_at,actor_id,actor,action,subject,detail)
+        values (#{args[0]},#{args[1]},0,'系统','生命周期清理','lifecycle',#{args[2]})
+    </insert>
+
+    <delete id="deleteOldAuditDeleteAuditEvent">
+        delete from blog_audit_event where occurred_at&lt;#{args[0]}
+    </delete>
+</mapper>

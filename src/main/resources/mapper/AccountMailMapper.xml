@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AccountMailMapper">
+    <update id="initializeCreateVerifiedContact">
+        create table if not exists blog_verified_contact (
+            owner_id bigint primary key references auth_user(id) on delete cascade,
+            address varchar(254) not null unique)
+    </update>
+
+    <update id="initializeCreateAccountToken">
+        create table if not exists blog_account_token (
+            owner_id bigint not null references auth_user(id) on delete cascade,
+            purpose varchar(12) not null, digest varchar(64) not null unique,
+            address varchar(254) not null, pwd_mark varchar(64) not null,
+            created_at varchar(32) not null, expires_at varchar(32) not null,
+            primary key (owner_id,purpose))
+    </update>
+
+    <select id="verifiedSelectVerifiedContact" resultType="java.util.LinkedHashMap">
+        select owner_id from blog_verified_contact where owner_id=#{args[0]} and address=#{args[1]}
+    </select>
+
+    <delete id="clearDeleteVerifiedContact">
+        delete from blog_verified_contact where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="clearDeleteAccountToken">
+        delete from blog_account_token where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="clearDeleteNewsletterSubscription">
+        delete from blog_newsletter_subscription where owner_id=#{args[0]}
+    </delete>
+
+    <select id="recoveryAccountSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select u.id, u.username, u.email, u.password from auth_user u join blog_verified_contact v
+        on v.owner_id=u.id where u.is_active=true and v.address=#{args[0]} and lower(u.email)=v.address
+    </select>
+
+    <delete id="issueDeleteAccountToken">
+        delete from blog_account_token where expires_at&lt;=#{args[0]}
+    </delete>
+
+    <insert id="issueInsertAccountToken">
+        insert into blog_account_token (owner_id,purpose,digest,address,pwd_mark,created_at,expires_at)
+        values (#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]},#{args[6]}) on conflict (owner_id,purpose) do update set
+        digest=excluded.digest, address=excluded.address, pwd_mark=excluded.pwd_mark,
+        created_at=excluded.created_at, expires_at=excluded.expires_at
+        where blog_account_token.address&lt;&gt;#{args[7]} or blog_account_token.created_at&lt;=#{args[8]}
+    </insert>
+
+    <delete id="issueDeleteAccountToken2">
+        delete from blog_account_token where digest=#{args[0]}
+    </delete>
+
+    <select id="lookupSelectAccountToken" resultType="java.util.LinkedHashMap">
+        select t.owner_id,t.address,t.pwd_mark,t.expires_at,u.username,u.password,u.email,u.is_active
+        from blog_account_token t join auth_user u on t.owner_id=u.id where t.digest=#{args[0]} and t.purpose=#{args[1]}
+    </select>
+
+    <update id="confirmUpdateAuthUser">
+        update auth_user set email=email where id=#{args[0]} and email=#{args[1]} and password=#{args[2]} and is_active=true
+    </update>
+
+    <delete id="confirmDeleteVerifiedContact">
+        delete from blog_verified_contact where owner_id=#{args[0]}
+    </delete>
+
+    <insert id="confirmInsertVerifiedContact">
+        insert into blog_verified_contact (owner_id,address) values (#{args[0]},#{args[1]}) on conflict do nothing
+    </insert>
+
+    <update id="resetUpdateAuthUser">
+        update auth_user set password=#{args[0]}
+        where id=#{args[1]} and email=#{args[2]} and password=#{args[3]} and is_active=true
+            and exists (select owner_id from blog_verified_contact where owner_id=#{args[4]} and address=#{args[5]})
+    </update>
+
+    <delete id="resetDeleteAccountToken">
+        delete from blog_account_token where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="resetDeleteLoginDevice">
+        delete from blog_login_device where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="consumeDeleteAccountToken">
+        delete from blog_account_token where digest=#{args[0]} and expires_at&gt;#{args[1]}
+    </delete>
+</mapper>

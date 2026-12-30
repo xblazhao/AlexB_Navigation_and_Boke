@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="BlogContentMapper">
+    <select id="siteSelectSite" resultType="java.util.LinkedHashMap">
+        select * from blog_site where id = 1
+    </select>
+
+    <!-- 首页摘要只使用展示字段，避免为每次首页访问传输整站正文。 -->
+    <sql id="summaryColumns">
+        id,title,slug,excerpt,kind,status,pinned,pinned_at,allow_comments,
+        publish_at,updated,category_id,library_book_id
+    </sql>
+
+    <select id="pinnedPostsSelectPost" resultType="java.util.LinkedHashMap">
+        select <include refid="summaryColumns"/> from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and pinned=true order by pinned_at desc,updated desc,id desc
+    </select>
+
+    <select id="postsByRowsSelectCategory" resultType="java.util.LinkedHashMap">
+        select * from blog_category
+    </select>
+
+    <select id="postsByRowsSelectLibrarybook" resultType="java.util.LinkedHashMap">
+        select * from blog_librarybook
+    </select>
+
+    <select id="postsByRowsSelectPostTags" resultType="java.util.LinkedHashMap">
+        select m.post_id,t.* from blog_post_tags m join blog_tag t on m.tag_id = t.id order by t.name,t.id
+    </select>
+
+    <select id="projectsSelectProject" resultType="java.util.LinkedHashMap">
+        select * from blog_project where public = true order by "order", id
+    </select>
+
+    <select id="listAll" resultType="java.util.LinkedHashMap">
+        select * from blog_post where 1=1 order by publish_at desc, id desc
+    </select>
+
+    <select id="listPublished" resultType="java.util.LinkedHashMap">
+        select * from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} order by publish_at desc, id desc
+    </select>
+
+    <select id="listLatest" resultType="java.util.LinkedHashMap">
+        select <include refid="summaryColumns"/> from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and kind in ('article','note') order by publish_at desc, id desc
+    </select>
+
+    <select id="listLibrary" resultType="java.util.LinkedHashMap">
+        select * from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and kind='library' order by publish_at desc, id desc
+    </select>
+
+    <select id="getPublished" resultType="java.util.LinkedHashMap">
+        select * from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and id=#{args[1]} order by publish_at desc, id desc
+    </select>
+
+    <select id="getById" resultType="java.util.LinkedHashMap">
+        select * from blog_post where id=#{args[0]} order by publish_at desc, id desc
+    </select>
+</mapper>

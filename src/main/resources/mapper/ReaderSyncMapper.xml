@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="ReaderSyncMapper">
+    <update id="initializeCreateReaderProgress">
+        create table if not exists blog_reader_progress(
+          owner_id bigint not null references auth_user(id) on delete cascade,
+          item varchar(100) not null, changed bigint not null, payload text not null,
+          primary key(owner_id,item))
+    </update>
+
+    <select id="recordsSelectReaderProgress" resultType="java.util.LinkedHashMap">
+        select item,changed,payload from blog_reader_progress where owner_id=#{args[0]}
+    </select>
+
+    <select id="recordsSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]} and status in ('published','scheduled') and publish_at &lt;= #{args[1]}
+    </select>
+
+    <insert id="subscribeInsertReaderProgress">
+        insert into blog_reader_progress(owner_id,item,changed,payload) values(#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+        on conflict(owner_id,item) do update set changed=excluded.changed,payload=excluded.payload
+    </insert>
+
+    <select id="saveSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]} and status in ('published','scheduled') and publish_at &lt;= #{args[1]}
+    </select>
+
+    <insert id="saveInsertReaderProgress">
+        insert into blog_reader_progress(owner_id,item,changed,payload) values(#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+        on conflict(owner_id,item) do update set changed=excluded.changed,payload=excluded.payload
+    </insert>
+</mapper>

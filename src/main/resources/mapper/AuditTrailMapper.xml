@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AuditTrailMapper">
+    <select id="appendHistorySelectAuditEvent" resultType="java.util.LinkedHashMap">
+        select occurred_at as action_time,actor as username,action as change_message
+        from blog_audit_event where subject=#{args[0]} and (detail=#{args[1]} or detail=#{args[2]})
+    </select>
+
+    <insert id="insertEvent">
+        insert into blog_audit_event(id, occurred_at, actor_id, actor, action, subject, detail)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]},#{args[6]})
+    </insert>
+</mapper>

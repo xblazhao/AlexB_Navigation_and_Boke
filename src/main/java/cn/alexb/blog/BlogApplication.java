@@ -1,5 +1,7 @@
 package cn.alexb.blog;
 
+import cn.alexb.blog.config.BlogSettings;
+
 import org.apache.catalina.connector.Connector;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
@@ -14,6 +16,8 @@ import java.util.Map;
 
 /**
  * 启动 Spring Boot 站点或单次维护命令，并在桌面模式下配置额外的监听入口。
+ *
+ * <p>{@link cn.alexb.blog.command.Maintenance} 接收单次运维命令。调整启动参数时，同步核对桌面启动器、发行包启动器和 {@link BlogSettings} 中的配置来源。
  *
  * <p>创建日期 2026-12-09。
  *
@@ -52,7 +56,7 @@ public class BlogApplication {
     }
 
     /**
-     * 按部署配置增加局域网和 FRP 的 Tomcat 入口。
+     * 按部署配置增加FRP 专用的回环 API 入口。
      *
      * @param settings 提供站点运行参数和路径的配置对象
      * @return 设置主监听地址和附加端口的 Tomcat 工厂定制器
@@ -65,12 +69,7 @@ public class BlogApplication {
             }
             // 桌面模式预留 FRP 回环入口。后台更换域名不必改监听地址或重启服务。
             factory.addAdditionalTomcatConnectors(
-                    connector("127.0.0.1", BlogSettings.FORWARD_PORT));
-            var lan = settings.lan();
-            if (lan != null) {
-                factory.addAdditionalTomcatConnectors(
-                        connector(lan.address(), BlogSettings.SITE_PORT));
-            }
+                    connector("127.0.0.1", BlogSettings.FORWARD_API_PORT));
         };
     }
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="PostDraftsMapper">
+    <update id="initializeCreateEditorDraft">
+        create table if not exists blog_editor_draft (
+          owner_id bigint not null references auth_user(id) on delete cascade,
+          post_key bigint not null, revision varchar(36) not null,
+          base_updated varchar(40) not null, saved_at varchar(40) not null,
+          fields text not null, primary key (owner_id, post_key))
+    </update>
+
+    <select id="findSelectEditorDraft" resultType="java.util.LinkedHashMap">
+        select revision,base_updated,saved_at,fields from blog_editor_draft where owner_id=#{args[0]} and post_key=#{args[1]}
+    </select>
+
+    <insert id="saveInsertEditorDraft">
+        insert into blog_editor_draft(owner_id,post_key,revision,base_updated,saved_at,fields)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]}) on conflict(owner_id,post_key) do nothing
+    </insert>
+
+    <update id="saveUpdateEditorDraft">
+        update blog_editor_draft set revision=#{args[0]},base_updated=#{args[1]},saved_at=#{args[2]},fields=#{args[3]}
+        where owner_id=#{args[4]} and post_key=#{args[5]} and revision=#{args[6]}
+    </update>
+
+    <select id="requireCurrentSelectPost" resultType="java.util.LinkedHashMap">
+        select updated from blog_post where id=#{args[0]} for update
+    </select>
+
+    <delete id="finishDeleteEditorDraft">
+        delete from blog_editor_draft where owner_id=#{args[0]} and post_key=#{args[1]} and revision=#{args[2]}
+    </delete>
+</mapper>

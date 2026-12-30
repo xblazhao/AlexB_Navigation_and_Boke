@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AccountDevicesMapper">
+    <update id="initializeCreateLoginDevice">
+        create table if not exists blog_login_device(
+            device_id varchar(36) primary key, owner_id bigint not null
+            references auth_user(id) on delete cascade,
+            client_label varchar(200) not null, password_mark varchar(64) not null,
+            created_at varchar(32) not null, seen_at varchar(32) not null)
+    </update>
+
+    <update id="createLoginDeviceOwnerIndex">
+        create index if not exists blog_login_device_owner on blog_login_device(owner_id,seen_at)
+    </update>
+
+    <insert id="bindInsertLoginDevice">
+        insert into blog_login_device(device_id,owner_id,client_label,password_mark,created_at,seen_at) values (#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]})
+    </insert>
+
+    <delete id="removeExpiredDeleteLoginDevice">
+        delete from blog_login_device where seen_at&lt;#{args[0]}
+    </delete>
+
+    <select id="activeSelectLoginDevice" resultType="java.util.LinkedHashMap">
+        select seen_at from blog_login_device where owner_id=#{args[0]} and device_id=#{args[1]} and password_mark=#{args[2]}
+    </select>
+
+    <update id="activeUpdateLoginDevice">
+        update blog_login_device set seen_at=#{args[0]} where owner_id=#{args[1]} and device_id=#{args[2]}
+    </update>
+
+    <select id="listSelectLoginDevice" resultType="java.util.LinkedHashMap">
+        select device_id,client_label,created_at,seen_at from blog_login_device
+        where owner_id=#{args[0]} and password_mark=#{args[1]} and seen_at&gt;=#{args[2]} order by seen_at desc, device_id limit #{args[3]}
+    </select>
+
+    <delete id="revokeDeleteLoginDevice">
+        delete from blog_login_device where owner_id=#{args[0]} and device_id=#{args[1]}
+    </delete>
+
+    <delete id="revokeAllDeleteLoginDevice">
+        delete from blog_login_device where owner_id=#{args[0]}
+    </delete>
+</mapper>

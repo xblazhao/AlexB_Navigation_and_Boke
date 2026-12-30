@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="PostDeletionMapper">
+    <update id="initializeCreatePostVisitCleanup">
+        create table if not exists blog_post_visit_cleanup (post_id bigint primary key)
+    </update>
+
+    <select id="purgeTrashSelectPost" resultType="java.util.LinkedHashMap">
+        select id,updated from blog_post where status='trash' and updated&lt;#{args[0]} order by id limit #{args[1]}
+    </select>
+
+    <select id="retryExternalCleanupSelectPostVisitCleanup" resultType="java.util.LinkedHashMap">
+        select post_id from blog_post_visit_cleanup order by post_id limit #{args[0]}
+    </select>
+
+    <insert id="deletePermanentlyInsertPostVisitCleanup">
+        insert into blog_post_visit_cleanup(post_id) values(#{args[0]}) on conflict do nothing
+    </insert>
+
+    <delete id="clearExternalVisitsDeletePostVisitCleanup">
+        delete from blog_post_visit_cleanup where post_id=#{args[0]}
+    </delete>
+
+    <delete id="removeDeleteReaderProgress">
+        delete from blog_reader_progress where item in (#{args[0]}, #{args[1]}, #{args[2]})
+    </delete>
+
+    <delete id="removeDeleteComment">
+        delete from blog_comment where post_id=#{args[0]}
+    </delete>
+
+    <delete id="removeDeleteEditorDraft">
+        delete from blog_editor_draft where post_key=#{args[0]}
+    </delete>
+
+    <delete id="removeDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="removeDeletePostTags">
+        delete from blog_post_tags where post_id=#{args[0]}
+    </delete>
+
+    <delete id="removeDeleteVisit">
+        delete from blog_visit where post_id=#{args[0]}
+    </delete>
+
+    <delete id="removeDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="removeDeletePost">
+        delete from blog_post where id=#{args[1]} and updated=#{args[2]}<if test="args[0]"> and status='trash'</if>
+    </delete>
+
+    <select id="removeChaptersSelectHomeProfile" resultType="java.util.LinkedHashMap">
+        select profile from blog_home_profile where id=1
+    </select>
+
+    <update id="removeChaptersUpdateHomeProfile">
+        update blog_home_profile set profile=#{args[0]} where id=1 and profile=#{args[1]}
+    </update>
+</mapper>

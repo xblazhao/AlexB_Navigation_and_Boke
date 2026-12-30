@@ -1,19 +1,24 @@
 {
-  "name": "alexb-vue-renderer",
+  "name": "alexb-frontend",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && vite build --mode browser && vite build --mode server"
+    "dev": "vite build && vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "preview": "vite preview"
   },
   "dependencies": {
     "hls.js": "1.6.15",
-    "katex": "0.16.38",
     "lucide": "0.468.0",
-    "vue": "3.5.26"
+    "sirv": "3.0.2",
+    "vue": "3.5.26",
+    "vue-router": "4.6.4"
   },
   "devDependencies": {
-    "@types/node": "22.19.3",
+    "@vitejs/plugin-vue": "6.0.3",
     "esbuild": "0.27.0",
-    "typescript": "5.9.3",
     "vite": "7.3.1"
-  }
+  },
+  "type": "module"
 }

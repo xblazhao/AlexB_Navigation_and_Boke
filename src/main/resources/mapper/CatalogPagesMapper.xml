@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="CatalogPagesMapper">
+    <select id="listSelectSiteCategoryBinding" resultType="java.util.LinkedHashMap">
+        select category_id from blog_site_category_binding where binding='reading'
+    </select>
+
+    <select id="searchDocumentsSelectPage" resultType="java.util.LinkedHashMap">
+        select id,title,slug,description,body,updated from blog_page where public=true
+    </select>
+
+    <select id="librarySelectLibrarybook" resultType="java.util.LinkedHashMap">
+        select * from blog_librarybook where slug=#{args[0]}
+    </select>
+
+    <select id="librarySelectLibrarybook2" resultType="java.util.LinkedHashMap">
+        select * from blog_librarybook order by title,id
+    </select>
+
+    <select id="getTaxonomyEntry" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where slug=#{args[1]}
+    </select>
+
+    <select id="listTaxonomyEntries" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} order by name
+    </select>
+
+    <select id="pageSelectPage" resultType="java.util.LinkedHashMap">
+        select * from blog_page where public=true and slug=#{args[0]}
+    </select>
+
+    <select id="oldSlugSelectSlugRedirect" resultType="java.util.LinkedHashMap">
+        select target from blog_slug_redirect where model=#{args[0]} and old_slug=#{args[1]}
+    </select>
+
+    <select id="friendLinksSelectLink" resultType="java.util.LinkedHashMap">
+        select name,description,url from blog_link order by "order",id
+    </select>
+</mapper>

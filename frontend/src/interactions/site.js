@@ -1,4 +1,6 @@
-/** 处理快速跳转、文章分享和评论回复，复用服务端渲染的元素。 */
+/** 处理快速跳转、文章分享和评论回复，复用 Vue 生成的元素。
+ * 评论回复和代码操作依赖 blog-post.vue 及正文渲染生成的标记，新增控件时核对普通正文和预览场景。
+ */
 (() => {
   // 小屏幕目录默认折叠，保留键盘展开能力。
   for (const details of document.querySelectorAll('.toc details, .reference-topics details')) {

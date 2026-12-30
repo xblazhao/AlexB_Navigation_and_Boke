@@ -1,0 +1,519 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="LegacyDatabaseTestMapper">
+    <delete id="isolateTestRateLimitsDeleteRatebucket">
+        delete from blog_ratebucket
+    </delete>
+
+    <delete id="friendLinksDeleteLink">
+        delete from blog_link where id in (#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+    </delete>
+
+    <delete id="pinOrderDeletePost">
+        delete from blog_post where id in (#{args[0]},#{args[1]})
+    </delete>
+
+    <delete id="presentationDeleteSitePresentation">
+        delete from blog_site_presentation
+    </delete>
+
+    <select id="privacySelectVisit" resultType="java.util.LinkedHashMap">
+        select coalesce(sum(count),0) as total from blog_visit where post_id=1
+    </select>
+
+    <delete id="offlineDeleteVisit">
+        delete from blog_visit where post_id=#{args[0]}
+    </delete>
+
+    <delete id="offlineDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="offlineDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="offlineDeletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <select id="mediaUpgradeSelectRetiredTable" resultType="java.util.LinkedHashMap">
+        select table_name from information_schema.tables where table_schema=current_schema() and table_name='blog_media'
+    </select>
+
+    <select id="mediaUpgradeSelectRetiredColumn" resultType="java.util.LinkedHashMap">
+        select column_name from information_schema.columns where table_schema=current_schema() and table_name='blog_post' and column_name='cover_id'
+    </select>
+
+    <select id="mediaUpgradeSelectRetiredColumn2" resultType="java.util.LinkedHashMap">
+        select column_name from information_schema.columns where table_schema=current_schema() and table_name='blog_site' and column_name='avatar_id'
+    </select>
+
+    <select id="mediaUpgradeSelectDjangoContentType" resultType="java.util.LinkedHashMap">
+        select id from django_content_type where app_label='blog' and model='media'
+    </select>
+
+    <select id="mediaUpgradeSelectAuthPermission" resultType="java.util.LinkedHashMap">
+        select id from auth_permission where codename='view_media'
+    </select>
+
+    <select id="mediaUpgradeSelectAuthUserUserPermissions" resultType="java.util.LinkedHashMap">
+        select id from auth_user_user_permissions where permission_id=2
+    </select>
+
+    <select id="mediaUpgradeSelectAuthGroupPermissions" resultType="java.util.LinkedHashMap">
+        select id from auth_group_permissions where permission_id=2
+    </select>
+
+    <select id="listForeignKeyViolations" resultType="java.util.LinkedHashMap">
+        select conname from pg_constraint where contype='f' and not convalidated and connamespace=current_schema()::regnamespace
+    </select>
+
+    <select id="mediaUpgradeSelectPost" resultType="java.util.LinkedHashMap">
+        select body from blog_post where id=1
+    </select>
+
+    <select id="mediaUpgradeSelectVersion" resultType="java.util.LinkedHashMap">
+        select snapshot from blog_version where id=1
+    </select>
+
+    <select id="mediaUpgradeSelectProject" resultType="java.util.LinkedHashMap">
+        select repository,github from blog_project where id=1
+    </select>
+
+    <select id="publicationSelectProject" resultType="java.util.LinkedHashMap">
+        select id from blog_project where name=#{args[0]}
+    </select>
+
+    <select id="publicationSelectProject2" resultType="java.util.LinkedHashMap">
+        select id from blog_project where id=#{args[0]}
+    </select>
+
+    <delete id="publicationDeleteProject">
+        delete from blog_project where name=#{args[0]}
+    </delete>
+
+    <select id="projectLinksSelectProject" resultType="java.util.LinkedHashMap">
+        select * from blog_project where name=#{args[0]}
+    </select>
+
+    <update id="projectLinksUpdateProject">
+        update blog_project set github=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <select id="projectLinksSelectProject2" resultType="java.util.LinkedHashMap">
+        select github from blog_project where id=#{args[0]}
+    </select>
+
+    <delete id="projectLinksDeleteProject">
+        delete from blog_project where name=#{args[0]}
+    </delete>
+
+    <insert id="searchInsertPostTags">
+        insert into blog_post_tags(post_id,tag_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <delete id="searchDeletePostTags">
+        delete from blog_post_tags where post_id=#{args[0]}
+    </delete>
+
+    <delete id="searchDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="searchDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="searchDeletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <delete id="searchDeleteCategory">
+        delete from blog_category where id=#{args[0]}
+    </delete>
+
+    <delete id="searchDeleteTag">
+        delete from blog_tag where id=#{args[0]}
+    </delete>
+
+    <delete id="searchDeletePage">
+        delete from blog_page where id in (#{args[0]},#{args[1]})
+    </delete>
+
+    <delete id="searchDeleteProject">
+        delete from blog_project where id=#{args[0]}
+    </delete>
+
+    <insert id="feedInsertPostTags">
+        insert into blog_post_tags(post_id,tag_id) values(#{args[0]},#{args[1]}),(#{args[2]},#{args[3]})
+    </insert>
+
+    <delete id="feedDeletePostTags">
+        delete from blog_post_tags where tag_id=#{args[0]}
+    </delete>
+
+    <delete id="feedDeletePostslug">
+        delete from blog_postslug where post_id in (#{args[0]},#{args[1]})
+    </delete>
+
+    <delete id="feedDeleteVersion">
+        delete from blog_version where post_id in (#{args[0]},#{args[1]})
+    </delete>
+
+    <delete id="feedDeletePost">
+        delete from blog_post where id in (#{args[0]},#{args[1]})
+    </delete>
+
+    <delete id="feedDeleteCategory">
+        delete from blog_category where id=#{args[0]}
+    </delete>
+
+    <delete id="feedDeleteTag">
+        delete from blog_tag where id=#{args[0]}
+    </delete>
+
+    <insert id="dashboardInsertVisit">
+        insert into blog_visit(day,count,post_id) values(#{args[0]},99,#{args[1]})
+    </insert>
+
+    <delete id="dashboardDeleteAuditEvent">
+        delete from blog_audit_event where action=#{args[0]} and detail=#{args[1]}
+    </delete>
+
+    <delete id="dashboardDeleteVisit">
+        delete from blog_visit where post_id=#{args[0]}
+    </delete>
+
+    <delete id="dashboardDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="dashboardDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="dashboardDeletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <insert id="purgeInsertPostTags">
+        insert into blog_post_tags(post_id,tag_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <insert id="purgeInsertPostslug">
+        insert into blog_postslug(slug,post_id) values('former-address',#{args[0]})
+    </insert>
+
+    <insert id="purgeInsertComment">
+        insert into blog_comment(name,email,body,status,created,post_id) values('访客','','一条评论','approved',#{args[0]},#{args[1]})
+    </insert>
+
+    <insert id="purgeInsertVisit">
+        insert into blog_visit(day,count,post_id) values('2026-01-01',1,#{args[0]})
+    </insert>
+
+    <insert id="purgeInsertReaderProgress">
+        insert into blog_reader_progress(owner_id,item,changed,payload) values(1,#{args[0]},1,'true')
+    </insert>
+
+    <select id="purgeSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="getPostReference" resultType="java.util.LinkedHashMap">
+        select post_id from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where post_id=#{args[1]}
+    </select>
+
+    <select id="purgeSelectReaderProgress" resultType="java.util.LinkedHashMap">
+        select item from blog_reader_progress where item in (#{args[0]},#{args[1]},#{args[2]})
+    </select>
+
+    <select id="purgeSelectTag" resultType="java.util.LinkedHashMap">
+        select id from blog_tag where id=#{args[0]}
+    </select>
+
+    <delete id="purgeDeleteTag">
+        delete from blog_tag where id=#{args[0]}
+    </delete>
+
+    <select id="batchRollbackSelectPost" resultType="java.util.LinkedHashMap">
+        select status from blog_post where id=#{args[0]}
+    </select>
+
+    <update id="batchRollbackUpdatePost">
+        update blog_post set updated='2030-01-01 00:00:00' where id=#{args[0]}
+    </update>
+
+    <select id="batchRollbackSelectPost2" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="batchRollbackSelectPostslug" resultType="java.util.LinkedHashMap">
+        select slug from blog_postslug where post_id=#{args[0]}
+    </select>
+
+    <select id="batchRollbackSelectHomeProfile" resultType="java.util.LinkedHashMap">
+        select profile from blog_home_profile where id=1
+    </select>
+
+    <insert id="batchRollbackInsertHomeProfile">
+        insert into blog_home_profile(id,profile,mode_key,engine_key) values(1,#{args[0]},'all','baidu') on conflict(id) do update set profile=excluded.profile
+    </insert>
+
+    <select id="batchRollbackSelectPost3" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id in (#{args[0]},#{args[1]})
+    </select>
+
+    <select id="batchRollbackSelectPost4" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=1
+    </select>
+
+    <delete id="batchRollbackDeleteHomeProfile">
+        delete from blog_home_profile where id=1
+    </delete>
+
+    <update id="batchRollbackUpdateHomeProfile">
+        update blog_home_profile set profile=#{args[0]} where id=1
+    </update>
+
+    <select id="pinboardSelectPost" resultType="java.util.LinkedHashMap">
+        select pinned_at from blog_post where id=#{args[0]}
+    </select>
+
+    <delete id="pinboardDeletePostTags">
+        delete from blog_post_tags where post_id=#{args[0]}
+    </delete>
+
+    <delete id="pinboardDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="pinboardDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="pinboardDeleteVisit">
+        delete from blog_visit where post_id=#{args[0]}
+    </delete>
+
+    <delete id="pinboardDeleteComment">
+        delete from blog_comment where post_id=#{args[0]}
+    </delete>
+
+    <delete id="pinboardDeletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <select id="moderationSelectComment" resultType="java.util.LinkedHashMap">
+        select id,status from blog_comment where body=#{args[0]}
+    </select>
+
+    <update id="publicUrlUpdateDrivefile">
+        update blog_drivefile set share_until=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <select id="postAddressSelectPost" resultType="java.util.LinkedHashMap">
+        select id,slug from blog_post where title=#{args[0]} order by id desc limit 1
+    </select>
+
+    <select id="postAddressSelectPost2" resultType="java.util.LinkedHashMap">
+        select slug from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="postAddressSelectVersion" resultType="java.util.LinkedHashMap">
+        select id from blog_version where post_id=#{args[0]}
+    </select>
+
+    <delete id="postAddressDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="postAddressDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="postAddressDeletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <select id="retireRouteSelectSite" resultType="java.util.LinkedHashMap">
+        select navigation from blog_site where id=1
+    </select>
+
+    <select id="retireRouteSelectHomeProfile" resultType="java.util.LinkedHashMap">
+        select * from blog_home_profile where id=1
+    </select>
+
+    <update id="retireRouteUpdateSite">
+        update blog_site set navigation=#{args[0]} where id=1
+    </update>
+
+    <delete id="retireRouteDeleteHomeProfile">
+        delete from blog_home_profile
+    </delete>
+
+    <insert id="retireRouteInsertHomeProfile">
+        insert into blog_home_profile(id,profile,mode_key,engine_key) values(1,#{args[0]},'both','baidu')
+    </insert>
+
+    <insert id="retireRouteInsertReaderProgress">
+        insert into blog_reader_progress(owner_id,item,changed,payload) values(1,#{args[0]},1,'true')
+    </insert>
+
+    <select id="retireRouteSelectHomeProfile2" resultType="java.util.LinkedHashMap">
+        select profile from blog_home_profile where id=1
+    </select>
+
+    <select id="retireRouteSelectReaderProgress" resultType="java.util.LinkedHashMap">
+        select item from blog_reader_progress where item='lesson:legacy-record'
+    </select>
+
+    <select id="retireRouteSelectReaderProgress2" resultType="java.util.LinkedHashMap">
+        select item from blog_reader_progress where item='series:preserved'
+    </select>
+
+    <delete id="retireRouteDeleteReaderProgress">
+        delete from blog_reader_progress where item in ('lesson:legacy-record','series:preserved')
+    </delete>
+
+    <select id="catalogUpgradeSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="catalogUpgradeSelectPostslug" resultType="java.util.LinkedHashMap">
+        select post_id from blog_postslug where post_id=#{args[0]}
+    </select>
+
+    <select id="catalogUpgradeSelectVersion" resultType="java.util.LinkedHashMap">
+        select id from blog_version where post_id=#{args[0]}
+    </select>
+
+    <delete id="catalogUpgradeDeleteVersion">
+        delete from blog_version where post_id=#{args[0]}
+    </delete>
+
+    <delete id="catalogUpgradeDeletePostslug">
+        delete from blog_postslug where post_id=#{args[0]}
+    </delete>
+
+    <delete id="catalogUpgradeDeletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <delete id="catalogUpgradeDeleteCategory">
+        delete from blog_category where id=#{args[0]}
+    </delete>
+
+    <insert id="seedSite">
+        insert into blog_site(id,name,author,description,introduction,navigation,social,footer) values(1,'AlexB 手记','AlexB','博客简介','关于我','[]','[]','')
+    </insert>
+
+    <insert id="seedPosts">
+        insert into blog_post(id,title,slug,excerpt,body,kind,status,pinned,allow_comments,publish_at,updated)
+        values(1,'历史文章','legacy-post','历史摘要','# 历史正文','article','published',false,true,
+            '2024-01-02 00:00:00','2024-01-03 00:00:00'),
+        (2,'草稿文章','draft','草稿摘要','草稿正文','article','draft',false,true,null,'2024-01-03 00:00:00'),
+        (3,'已到定时发布时间','due','到期摘要','[引用旧别名](/post/previous-link/) [草稿](/post/draft/)','article','scheduled',false,true,
+            '2024-01-02 00:00:00','2024-01-03 00:00:00'),
+        (4,'未到定时发布时间','future','未到期摘要','未到发布时间','article','scheduled',false,true,
+            '2099-01-02 00:00:00','2024-01-03 00:00:00')
+    </insert>
+
+    <insert id="seedAliases">
+        insert into blog_postslug(slug,post_id) values('legacy-post',1),('previous-link',1),
+            ('draft',2),('due',3),('future',4),('java-ref-java-basics',1)
+    </insert>
+
+    <insert id="seedUser">
+        insert into auth_user(username,password,is_staff,is_active,is_superuser,first_name,last_name,email,date_joined)
+        values(#{name},#{password},true,true,#{staff},'','','','2024-01-03 00:00:00')
+    </insert>
+
+    <insert id="seedPostType">
+        insert into django_content_type(id,app_label,model) values(1,'blog','post')
+    </insert>
+
+    <insert id="seedPostPermission">
+        insert into auth_permission(id,content_type_id,codename,name) values(1,1,'view_post','Can view post')
+    </insert>
+
+    <insert id="seedReaderPermission">
+        insert into auth_user_user_permissions(user_id,permission_id) values(2,1)
+    </insert>
+
+    <insert id="seedMedia">
+        insert into blog_media(id,key,label,image,public,created)
+        values(1,'12345678123412341234123456789abc','旧图','images/old.webp',true,
+               '2024-01-03 00:00:00')
+    </insert>
+
+    <update id="seedAvatar">
+        update blog_site set avatar_id=1 where id=1
+    </update>
+
+    <update id="seedBody">
+        update blog_post set cover_id=1,body=#{value} where id=1
+    </update>
+
+    <insert id="seedVersion">
+        insert into blog_version(id,snapshot,created,post_id) values(1,#{value},'2024-01-03 00:00:00',1)
+    </insert>
+
+    <insert id="seedMediaType">
+        insert into django_content_type(id,app_label,model) values(2,'blog','media')
+    </insert>
+
+    <insert id="seedMediaPermission">
+        insert into auth_permission(id,content_type_id,codename,name)
+        values(2,2,'view_media','Can view media')
+    </insert>
+
+    <insert id="seedMediaGrant">
+        insert into auth_user_user_permissions(user_id,permission_id) values(2,2)
+    </insert>
+
+    <insert id="seedGroup">
+        insert into auth_group(id,name) values(1,'旧媒体编辑')
+    </insert>
+
+    <insert id="seedGroupGrant">
+        insert into auth_group_permissions(group_id,permission_id) values(1,2)
+    </insert>
+
+    <insert id="seedProject">
+        insert into blog_project(id,name,description,repository,demo_url,technology,"order",public,github)
+        values(1,'旧项目','旧项目简介','fixture/legacy-project','','Java',100,true,'{"stars":7}')
+    </insert>
+
+    <insert id="seedDrive">
+        insert into blog_drivefile(id,name,blob,size,created,share_token,share_until)
+        values(1,'旧资料.txt','old-drive-file',18,'2024-01-03 00:00:00',
+               '0123456789abcdef0123456789abcdef','2099-01-02 00:00:00')
+    </insert>
+
+    <!-- 固定样例编号写入后，后续自增编号从未占用的位置开始。 -->
+    <update id="advanceSequences" statementType="STATEMENT">
+        alter table blog_site alter column id restart with 100;
+        alter table blog_post alter column id restart with 100;
+        alter table blog_version alter column id restart with 100;
+        alter table django_content_type alter column id restart with 100;
+        alter table auth_permission alter column id restart with 100;
+        alter table auth_group alter column id restart with 100;
+        alter table blog_project alter column id restart with 100;
+        alter table blog_drivefile alter column id restart with 100;
+    </update>
+
+    <update id="rejectDeletion" statementType="STATEMENT">
+        create function reject_post_delete() returns trigger language plpgsql as $body$
+        begin raise exception 'test'; end $body$;
+        create trigger reject_post_delete before delete on blog_post for each row
+        when (old.id=${@java.lang.Long@parseLong(args[0].toString())})
+        execute function reject_post_delete()
+    </update>
+
+    <update id="allowDeletion" statementType="STATEMENT">
+        drop trigger reject_post_delete on blog_post;
+        drop function reject_post_delete()
+    </update>
+</mapper>

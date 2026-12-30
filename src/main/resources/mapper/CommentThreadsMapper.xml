@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="CommentThreadsMapper">
+    <update id="initializeCreateCommentOwner">
+        create table if not exists blog_comment_owner(
+            comment_id bigint primary key references blog_comment(id) on delete cascade,
+            owner_id bigint references auth_user(id) on delete set null,
+            withdrawn boolean not null default false)
+    </update>
+
+    <update id="createCommentOwnerUserIndex">
+        create index if not exists blog_comment_owner_user on blog_comment_owner(owner_id)
+    </update>
+
+    <insert id="rememberInsertCommentOwner">
+        insert into blog_comment_owner(comment_id,owner_id) select #{args[0]},id from auth_user
+        where id=#{args[1]} and is_active=true
+    </insert>
+
+    <select id="canUseParentSelectComment" resultType="java.util.LinkedHashMap">
+        select c.id from blog_comment c left join blog_comment_owner o on c.id=o.comment_id
+        where c.id=#{args[1]} and c.post_id=#{args[2]} and c.status='approved' and c.parent_id is null
+            and coalesce(o.withdrawn,false)=false
+        <if test="args[0]"> for update of c</if>
+    </select>
+
+    <select id="publishedSelectComment" resultType="java.util.LinkedHashMap">
+        select c.id,c.parent_id,c.name,c.body,c.created,
+            coalesce(o.withdrawn,false) withdrawn, coalesce(o.owner_id=#{args[0]} and o.withdrawn=false,false) mine
+        from blog_comment c left join blog_comment_owner o on c.id=o.comment_id
+        where c.post_id=#{args[1]} and c.status='approved' and
+            (c.parent_id is null or exists (select p.id from blog_comment p
+                where p.id=c.parent_id and p.status='approved'))
+        order by c.created,c.id
+    </select>
+
+    <select id="mineSelectCommentOwner" resultType="java.util.LinkedHashMap">
+        select c.id,c.body,c.created from blog_comment_owner o join blog_comment c on c.id=o.comment_id
+        where c.post_id=#{args[0]} and o.owner_id=#{args[1]} and o.withdrawn=false and
+            (c.status!='approved' or (c.parent_id is not null and not exists (
+                select p.id from blog_comment p where p.id=c.parent_id and p.status='approved')))
+        order by created desc,id desc limit 50
+    </select>
+
+    <update id="withdrawUpdateCommentOwner">
+        update blog_comment_owner set owner_id=null,withdrawn=true
+        where owner_id=#{args[0]} and comment_id=#{args[1]} and withdrawn=false
+            and exists (select id from blog_comment where id=#{args[2]} and post_id=#{args[3]})
+    </update>
+
+    <select id="withdrawOwnerSelectCommentOwner" resultType="java.util.LinkedHashMap">
+        select o.comment_id from blog_comment_owner o join blog_comment c on c.id=o.comment_id where o.owner_id=#{args[0]} and o.withdrawn=false order by case when c.parent_id is null then 1 else 0 end,c.id
+    </select>
+
+    <update id="withdrawOwnerUpdateCommentOwner">
+        update blog_comment_owner set owner_id=null,withdrawn=true where owner_id=#{args[0]} and comment_id=#{args[1]} and withdrawn=false
+    </update>
+
+    <select id="anonymizeOrDeleteSelectComment" resultType="java.util.LinkedHashMap">
+        select id from blog_comment where parent_id=#{args[0]} and status='approved' limit 1
+    </select>
+
+    <update id="anonymizeOrDeleteUpdateComment">
+        update blog_comment set name='已删除',email='',body='' where id=#{args[0]}
+    </update>
+
+    <delete id="anonymizeOrDeleteDeleteCommentOwner">
+        delete from blog_comment_owner where comment_id in (select id from blog_comment where parent_id=#{args[0]} and status&lt;&gt;'approved')
+    </delete>
+
+    <delete id="anonymizeOrDeleteDeleteComment">
+        delete from blog_comment where parent_id=#{args[0]} and status&lt;&gt;'approved'
+    </delete>
+
+    <delete id="anonymizeOrDeleteDeleteCommentOwner2">
+        delete from blog_comment_owner where comment_id in (select id from blog_comment where parent_id=#{args[0]})
+    </delete>
+
+    <delete id="anonymizeOrDeleteDeleteComment2">
+        delete from blog_comment where parent_id=#{args[0]}
+    </delete>
+
+    <delete id="anonymizeOrDeleteDeleteCommentOwner3">
+        delete from blog_comment_owner where comment_id=#{args[0]}
+    </delete>
+
+    <delete id="anonymizeOrDeleteDeleteComment3">
+        delete from blog_comment where id=#{args[0]}
+    </delete>
+
+    <select id="moderateSelectComment" resultType="java.util.LinkedHashMap">
+        select id,parent_id from blog_comment where id=#{args[0]}
+    </select>
+
+    <select id="moderateSelectComment2" resultType="java.util.LinkedHashMap">
+        select id from blog_comment where id=#{args[0]} and status='approved'
+    </select>
+
+    <update id="moderateUpdateComment">
+        update blog_comment set status=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <update id="moderateUpdateComment2">
+        update blog_comment set status='rejected' where parent_id=#{args[0]} and status='approved'
+    </update>
+
+    <select id="replyTargetSelectComment" resultType="java.util.LinkedHashMap">
+        select c.id,c.post_id,c.name,c.body,p.title from blog_comment c join blog_post p on c.post_id=p.id
+        left join blog_comment_owner o on c.id=o.comment_id
+        where c.id=#{args[0]} and c.parent_id is null and c.status='approved' and p.allow_comments=true
+            and coalesce(o.withdrawn,false)=false and
+         p.status in ('published','scheduled') and publish_at &lt;= #{args[1]}
+    </select>
+
+    <select id="lockArticleSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]} and allow_comments=true and status in ('published','scheduled') and publish_at &lt;= #{args[1]} for no key update
+    </select>
+</mapper>

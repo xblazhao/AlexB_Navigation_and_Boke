@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="StaticSiteExportMapper">
+    <select id="archiveSelectPost" resultType="java.util.LinkedHashMap">
+        select id,slug,title,excerpt,body from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} order by publish_at desc,id desc
+    </select>
+
+    <select id="archiveSelectPage" resultType="java.util.LinkedHashMap">
+        select id,slug,title,description,body from blog_page where public=true order by id
+    </select>
+
+    <select id="archiveSelectPostslug" resultType="java.util.LinkedHashMap">
+        select slug,post_id from blog_postslug
+    </select>
+
+    <select id="archiveSelectSite" resultType="java.util.LinkedHashMap">
+        select name,description from blog_site where id=1
+    </select>
+
+    <select id="archiveSelectSite2" resultType="java.util.LinkedHashMap">
+        select author,introduction from blog_site where id=1
+    </select>
+
+    <select id="archiveSelectLink" resultType="java.util.LinkedHashMap">
+        select name,url,description from blog_link order by "order",id
+    </select>
+</mapper>

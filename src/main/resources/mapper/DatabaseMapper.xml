@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="DatabaseMapper">
+    <select id="initializeSelectSite" resultType="java.util.LinkedHashMap">
+        select id from blog_site where id = 1
+    </select>
+
+    <update id="initializeCreateAuditEvent">
+        create table if not exists blog_audit_event(
+          id varchar(36) primary key, occurred_at varchar(40) not null,
+          actor_id bigint not null, actor varchar(150) not null, action varchar(40) not null,
+          subject varchar(50) not null, detail varchar(240) not null)
+    </update>
+
+    <update id="createAuditTimeIndex">
+        create index if not exists blog_audit_time on blog_audit_event(occurred_at)
+    </update>
+
+    <update id="initializeCreateSitePresentation">
+        create table if not exists blog_site_presentation(
+          id integer primary key check(id=1), title_template varchar(100) not null,
+          description varchar(240) not null, notice varchar(280) not null,
+          maintenance boolean not null default false)
+    </update>
+
+    <update id="initializeCreateSlugRedirect">
+        create table if not exists blog_slug_redirect(
+          model varchar(32) not null, old_slug varchar(100) not null,
+          target varchar(200) not null, primary key(model,old_slug))
+    </update>
+
+    <update id="initializeCreateSiteCategoryBinding">
+        create table if not exists blog_site_category_binding(binding varchar(32) primary key,category_id bigint not null)
+    </update>
+
+    <insert id="initializeInsertSiteCategoryBinding">
+        insert into blog_site_category_binding(binding,category_id) select 'reading',id from blog_category where slug='reading' on conflict(binding) do nothing
+    </insert>
+
+    <update id="initializeAlterSitePresentation">
+        alter table blog_site_presentation add column if not exists maintenance boolean not null default false
+    </update>
+
+    <select id="initializeSelectPost" resultType="java.util.LinkedHashMap">
+        select library_book_id from blog_post where 1 = 0
+    </select>
+
+    <select id="insertRow" affectData="true" flushCache="true" resultType="java.util.LinkedHashMap">
+        insert into "${@cn.alexb.blog.dao.Database@identifier(args[0])}"
+        <foreach collection="args[1]" item="column" open="(" separator="," close=")">"${@cn.alexb.blog.dao.Database@identifier(column)}"</foreach>
+        values <foreach collection="args[2]" item="value" open="(" separator="," close=")">#{value}</foreach> returning id
+    </select>
+
+    <update id="updateRow">
+        update "${@cn.alexb.blog.dao.Database@identifier(args[0])}" set
+        <foreach collection="args[1]" item="value" index="column" separator=",">"${@cn.alexb.blog.dao.Database@identifier(column)}" = #{value}</foreach>
+        where id=#{args[2]}
+    </update>
+    <update id="configurePostgres" statementType="STATEMENT">
+        set time zone 'UTC'
+    </update>
+
+</mapper>

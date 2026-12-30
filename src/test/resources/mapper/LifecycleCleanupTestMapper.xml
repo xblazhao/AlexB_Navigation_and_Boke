@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="LifecycleCleanupTestMapper">
+    <insert id="retentionInsertPostslug">
+        insert into blog_postslug(slug,post_id) values('old-trash',#{args[0]})
+    </insert>
+
+    <insert id="retentionInsertReaderProgress">
+        insert into blog_reader_progress(owner_id,item,changed,payload) values(#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+    </insert>
+
+    <insert id="retentionInsertEditorDraft">
+        insert into blog_editor_draft(owner_id,post_key,revision,base_updated,saved_at,fields) values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]})
+    </insert>
+
+    <insert id="retentionInsertAuditEvent">
+        insert into blog_audit_event(id,occurred_at,actor_id,actor,action,subject,detail) values('old-audit',#{args[0]},0,'系统','测试','testing','')
+    </insert>
+
+    <insert id="retentionInsertAuditEvent2">
+        insert into blog_audit_event(id,occurred_at,actor_id,actor,action,subject,detail) values('new-audit',#{args[0]},0,'系统','测试','testing','')
+    </insert>
+
+    <select id="retentionSelectPost" resultType="java.util.LinkedHashMap">
+        select updated from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="retentionSelectPost2" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="retentionSelectPostslug" resultType="java.util.LinkedHashMap">
+        select slug from blog_postslug where post_id=#{args[0]}
+    </select>
+
+    <select id="retentionSelectEditorDraft" resultType="java.util.LinkedHashMap">
+        select post_key from blog_editor_draft where post_key=#{args[0]}
+    </select>
+
+    <select id="retentionSelectReaderProgress" resultType="java.util.LinkedHashMap">
+        select item from blog_reader_progress where item=#{args[0]}
+    </select>
+
+    <select id="retentionSelectAuditEvent" resultType="java.util.LinkedHashMap">
+        select id from blog_audit_event where subject='lifecycle'
+    </select>
+
+    <select id="retentionSelectAuditEvent2" resultType="java.util.LinkedHashMap">
+        select id from blog_audit_event where id='new-audit'
+    </select>
+
+    <insert id="seedExpiringRowsInsertRatebucket">
+        insert into blog_ratebucket("key",expires,count) values(#{args[0]},#{args[1]},1)
+    </insert>
+
+    <insert id="seedExpiringRowsInsertLoginFailure">
+        insert into blog_login_failure(account_key,count,expires) values(#{args[0]},1,#{args[1]})
+    </insert>
+
+    <insert id="seedExpiringRowsInsertAccountToken">
+        insert into blog_account_token(owner_id,purpose,digest,address,pwd_mark,created_at,expires_at) values(#{args[0]},#{args[1]},#{args[2]},'tester@example.test','hash',#{args[3]},#{args[4]})
+    </insert>
+
+    <insert id="seedExpiringRowsInsertLoginDevice">
+        insert into blog_login_device(device_id,owner_id,client_label,password_mark,created_at,seen_at) values(#{args[0]},#{args[1]},'测试设备','hash',#{args[2]},#{args[3]})
+    </insert>
+
+    <insert id="seedExpiringRowsInsertPostPreview">
+        insert into blog_post_preview(id,digest,post_id,owner_id,expires,snapshot) values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},'{}')
+    </insert>
+
+    <select id="countRows" resultType="java.util.LinkedHashMap">
+        select count(*) as amount from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
+    </select>
+</mapper>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="PublicAddressMapper">
+    <update id="initializeCreatePublicAddress">
+        create table if not exists blog_public_address (
+            id integer primary key check (id = 1), origin varchar(320) not null)
+    </update>
+
+    <select id="initializeSelectPublicAddress" resultType="java.util.LinkedHashMap">
+        select origin from blog_public_address where id=1
+    </select>
+
+    <insert id="saveInsertPublicAddress">
+        insert into blog_public_address(id,origin) values (1,#{args[0]})
+        on conflict(id) do update set origin=excluded.origin
+    </insert>
+</mapper>

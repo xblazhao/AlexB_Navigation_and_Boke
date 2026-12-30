@@ -1,4 +1,6 @@
-/** 维护阅读收藏、最近访问和滚动位置，访客使用本机存储，登录时按账号同步。 */
+/** 维护阅读收藏、最近访问和滚动位置，访客使用本机存储，登录时按账号同步。
+ * 文章路径、条目主键与后端公开路径清单配套。修改本机记录结构时同步检查 progress.js 的账号合并。
+ */
 (() => {
   const storageKey = 'alexb:reading-list:v1' + (window.alexProgress?.suffix || '');
   const resumeKey = storageKey + ':auto-resume';

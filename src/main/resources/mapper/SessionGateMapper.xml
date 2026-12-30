@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="SessionGateMapper">
+    <select id="userSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select id,username,password,is_staff,is_superuser,is_active from auth_user where id=#{args[0]}
+    </select>
+
+    <select id="userSelectAuthPermission" resultType="java.util.LinkedHashMap">
+        select p.codename,ct.app_label from auth_permission p join django_content_type ct on ct.id=p.content_type_id
+        where p.id in (select permission_id from auth_user_user_permissions where user_id=#{args[0]}
+          union select gp.permission_id from auth_user_groups ug join auth_group_permissions gp on gp.group_id=ug.group_id where ug.user_id=#{args[1]})
+    </select>
+
+    <select id="loginSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select id,password,is_staff,is_active from auth_user where lower(username)=lower(#{args[0]}) limit 2
+    </select>
+
+    <select id="signInSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select password from auth_user where id=#{args[0]} and is_active=true
+    </select>
+
+    <update id="signInUpdateAuthUser">
+        update auth_user set last_login=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <insert id="rateInsertRatebucket">
+        insert into blog_ratebucket ("key",expires,count) values (#{args[0]},#{args[1]},0) on conflict ("key") do nothing
+    </insert>
+
+    <update id="rateUpdateRatebucket">
+        update blog_ratebucket set count=count+1 where "key"=#{args[0]} and count&lt;#{args[1]}
+    </update>
+</mapper>

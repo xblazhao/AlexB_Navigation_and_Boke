@@ -1,53 +1,23 @@
 # AlexB导航 Java 与 Vue 部署说明
 
-Windows 和 Docker 发布流程使用 Java 21 兼容目标、Spring Boot 3.5.16、Vue 3.5.26、TypeScript 5.9.3 和 Vite 7.3.1。运行成品请准备 JDK 21 与 Node.js 22.12 以上。Windows 成品包的样例配置需要 PostgreSQL 专用空库，也可清空 `POSTGRES_HOST` 改用 SQLite。Node.js 用于 Vue 服务端渲染，在运行时也不能移除。没有全局 Node.js 时，可把环境变量 `BLOG_NODE` 设为 Node 可执行文件的完整路径。
+## 前端与后端
 
-源码 `pom.xml` 默认目标是 Java 25。下面的发布命令单独指定 Java 21 兼容目标。使用默认目标打包时，编译与运行环境都需 JDK 25。重新构建还需 Maven 3.9.x 和 npm 10.x。首次构建需能访问 Maven Central 和 npm 注册中心。测试会启动 HTTP 服务并使用独立临时 SQLite 数据库。请使用没有指向业务数据库的环境变量的独立构建终端。
+[源码构建和 Docker 部署](../README.md#首次部署) · [PostgreSQL 表清单](database-tables.md)
 
-Windows 批处理也支持从本地 .blog-node 文件读取 Node.js 可执行文件路径，文件中只写路径。Vite 将浏览器脚本和 Vue SSR 进程输出到 frontend/dist，Maven 随应用打包。修改前端后先执行前端构建，再执行 Maven。
+- 前端由 Vue 3、Vue Router 和 Vite 构建。部署 frontend/dist、frontend/server、package.json 和锁文件，在 frontend 目录运行 npm ci --omit=dev，使用 npm start。BLOG_HOST 和 BLOG_PORT 默认是 127.0.0.1、8198。BLOG_API 指向内部 HTTP 地址，默认 http://127.0.0.1:8199。
+- Java API 独立启动。JAR 包含 MyBatis 映射、数据库脚本、公式转换器和离线快照所需的资源。服务器需提供 Node.js 22.12+ 给 KaTeX。生产浏览器使用 Vite 编译的组件。前端代理给直接访问的链接添加分享元数据和初始 JSON，页面由浏览器渲染。禁用 JavaScript 时没有完整的交互页面。
+- 反向代理保留 Host，外部使用 HTTPS 时设置后端环境变量 BLOG_SITE_URL 和 ALLOWED_HOSTS。将 API 端口限制在内网。前端转发真实连接地址，后端 BLOG_TRUSTED_PROXIES 只登记实际前端代理 IP。使用多层代理时在入口分别验证来源限速。
+- Windows 运行启动脚本时，浏览器使用 8198，FRP 转发至回环 8197。后者转入专用 API 8196，普通文章评论保持只读。--local 仅启动本地入口。
 
-## Windows
+## 数据库与并发
 
-在新 Windows 电脑上，按 [Windows 10 部署手册](windows10-deployment.md) 安装软件、准备数据库和验收。程序包的 `start.cmd` 会定位到本包的 `config/blog.env` 和 `data`。仅本机使用时选择 `start.cmd --local`。以下命令只用于从源码构建。
+POSTGRES_HOST、POSTGRES_PORT、POSTGRES_DB、POSTGRES_USER、POSTGRES_PASSWORD 由进程环境或私有 BLOG_CONFIG 文件提供。BLOG_DATA 指定持久化数据目录。每个后端实例使用独立 HikariCP 连接池，BLOG_DB_POOL_SIZE 默认 12，获取连接上限 5 秒。按 PostgreSQL 的 max_connections 为各实例、维护脚本和其他服务分配总预算。Tomcat 默认最多 120 个请求线程，压测时观察队列、连接等待、CPU、错误率与 P95。
 
-```powershell
-npm.cmd --prefix frontend ci
-npm.cmd --prefix frontend run build
-mvn.cmd "-Djava.version=21" clean verify
-```
+配置 BLOG_REDIS_URL 后，各实例共享公开热榜快照。平台内并发请求合并，本地命中直接返回，共享缓存超时后退回已有来源路径。未配置时仅用本地缓存。数据库的 blog_newsletter_outbox 负责邮件任务持久化、认领和重试，发送服务需按幂等键去重。
 
-桌面入口为 http://127.0.0.1:8198/。Windows 脚本启用旧部署入口模式，启动日志会列出可用的局域网地址和 FRP 转发地址。单独运行 JAR 默认只监听本机 8198 端口。试运行时可通过 --server.port 和 --blog.data 指定隔离端口和已有数据库副本。
+在同一站点部署多个实例时，使用同一个 PostgreSQL 库、共享的上传目录和一致的站点配置。Servlet 会话存储于实例内，请在负载均衡器开启会话保持。实例故障或切换时可能需要重新登录。先单实例完成初始化或升级，再逐个启动其他实例。
 
-FRP 入口支持访客直接浏览、用户自行注册和登录、个人导航同步，以及工作人员登录后台。公网访问 /admin/ 会在当前站点进入后台登录流程。请先为公网入口配置 HTTPS，并核对网站公网地址或 DJANGO_TUNNEL_URL 与实际访问地址的协议、主机和端口一致。注册不会授予后台权限。
-
-## 首页工具
-
-在后台打开「站点设置 → 首页工具」配置公共与工作人员专用入口、默认搜索、模块、布局、壁纸和专栏。新站默认启用五种搜索范围并预选百度，已保存的搜索模式继续生效。Java 启动时会在现有数据库中补建 `blog_home_tools`、`blog_home_profile`、`blog_reader_progress` 和 `blog_user_navigation`，设置及账号阅读进度随数据库备份。更新前先备份旧库和媒体，详见 [导航与阅读功能说明](navigation.md)。
-
-## 数据与配置
-
-- Windows 空站部署包默认指向本机 PostgreSQL，库名为 `alexb_blog`，角色为 `alexb_app`，需要先建库和配置口令。上传目录为 `data/media` 和 `data/drive`。不带部署配置单独运行源码目录的 JAR 时，若 `POSTGRES_HOST` 为空，使用 `.alexb-runtime/data/blog.sqlite3`。
-- 支持通过 POSTGRES_HOST、POSTGRES_PORT、POSTGRES_DB、POSTGRES_USER 和 POSTGRES_PASSWORD 连接已有 PostgreSQL 数据库。连接 PostgreSQL 时仍需保留上传目录。两种数据库均沿用旧表结构。
-- Java 默认兼容读取现有 .env.django 的键值。可以通过 BLOG_CONFIG 或 --blog.config 指向独立配置。通过进程环境变量设置 POSTGRES_PASSWORD 和 MONGO_URI 时，这些值优先于配置文件。
-- 对独立部署设置 BLOG_SITE_URL 为入口的完整根 URL，ALLOWED_HOSTS 为允许的主机名列表，以逗号分隔。HTTP 反向代理应保留原始 Host。受控反向代理部署可设置 SERVER_FORWARD_HEADERS_STRATEGY=native。
-- 可选统计配置沿用 MONGO_URI、MONGO_DB 和 MONGO_ENABLED。站点时区沿用 BLOG_TIME_ZONE。多个本机监听启用时，DJANGO_TUNNEL_URL 沿用已有 FRP 公网入口，frpc 进程仍由部署方管理。
-- 转发入口限流默认按访客会话隔离。若前置 HTTP 代理会覆盖 `X-Forwarded-For`，可把该代理的来源 IP 放入 `BLOG_TRUSTED_PROXIES`，应用只从这些显式可信代理读取客户端地址。不要把公网客户端地址加入该配置。
-- 后台 `/admin/blog/site/public-url/` 可单独设置对外链接根地址。该设置优先于部署默认值，清空后回落到原配置。该地址也用来识别 FRP 入口的表单来源，不改变本机监听地址。桌面多入口模式下转发目标为 `127.0.0.1:8197`，独立部署仍需自行配置反向代理与允许的主机名。详见 [Windows 部署说明](windows10-deployment.md) 的「网站公网地址和网盘分享」。
-- 切换期间先停止写入并制作完整备份。SQLite 需在服务停止后复制数据库及可能存在的 WAL 和 SHM 文件，或使用 SQLite 在线备份工具。PostgreSQL 使用 pg_dump。两种配置都需备份 media 和 drive。回滚时停止服务，恢复备份和对应的应用版本。活动会话需重新登录。
-
-## 容器
-
-首次使用空数据卷请按 [README 的 Docker 部署步骤](../README.md#docker-部署) 建库并创建管理员。以下命令用于已经初始化过的本地数据目录，在项目根目录运行。
-
-```sh
-docker build -t alexb-blog .
-docker run --rm -p 127.0.0.1:8198:8198 \
-  -e BLOG_SITE_URL=http://127.0.0.1:8198 \
-  -v "$PWD/.alexb-runtime/data:/app/data" \
-  alexb-blog
-```
-
-可将配置文件挂载到 /app/config/blog.env，或通过容器环境配置数据库。挂载目录需要可读写。容器保留单入口。Windows 的 FRP 回环入口支持账号、个人导航和后台表单，普通文章页的公网评论提交仍受限。
+备份使用 pg_dump，并保留配置、drive 和 legacy-article-media。启用 MongoDB 时单独备份统计数据。还原演练与正式站点使用独立数据库。
 
 ## 维护命令
 

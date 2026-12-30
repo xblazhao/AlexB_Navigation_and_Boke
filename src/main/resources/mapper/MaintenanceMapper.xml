@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="MaintenanceMapper">
+    <select id="runSelectPost" resultType="java.util.LinkedHashMap">
+        select count(*) as total from blog_post
+    </select>
+
+    <delete id="runDeleteDjangoSession">
+        delete from django_session where expire_date&lt;#{args[0]}
+    </delete>
+
+    <select id="bootstrapSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select * from auth_user where username=#{args[0]} for update
+    </select>
+
+    <select id="syncSelectProject" resultType="java.util.LinkedHashMap">
+        select * from blog_project where public=true and repository&lt;&gt;'' order by "order",id
+    </select>
+
+    <select id="importCatalogSelectPostslug" resultType="java.util.LinkedHashMap">
+        select post_id from blog_postslug where slug=#{args[0]}
+    </select>
+
+    <select id="importCatalogSelectPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where slug=#{args[0]}
+    </select>
+
+    <insert id="importCatalogInsertPostslug">
+        insert into blog_postslug(slug,post_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <insert id="importCatalogInsertPostTags">
+        insert into blog_post_tags(post_id,tag_id) values(#{args[0]},#{args[1]})
+    </insert>
+
+    <select id="getTaxonomyEntry" resultType="java.util.LinkedHashMap">
+        select id from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where name=#{args[1]}
+    </select>
+</mapper>

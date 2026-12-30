@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="HomeAccountsMapper">
+    <update id="initializeCreateUserNavigation">
+        create table if not exists blog_user_navigation (
+            owner_id bigint primary key references auth_user(id) on delete cascade,
+            revision bigint not null,
+            preferences text not null)
+    </update>
+
+    <select id="initializeSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select lower(username) as name from auth_user group by lower(username) having count(*)&gt;1 limit 1
+    </select>
+
+    <update id="createAuthUserUsernameCaseUniqueIndex">
+        create unique index if not exists auth_user_username_case_unique on auth_user(lower(username))
+    </update>
+
+    <select id="registerSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select id from auth_user where lower(username)=lower(#{args[0]})
+    </select>
+
+    <select id="registerInsertAuthUser" affectData="true" flushCache="true" resultType="java.util.LinkedHashMap">
+        insert into auth_user(username,password,is_staff,is_active,is_superuser,
+                              first_name,last_name,email,date_joined)
+        values(#{args[0]},#{args[1]},false,true,false,'','','',#{args[2]}) on conflict(username) do nothing returning id
+    </select>
+
+    <select id="snapshotSelectUserNavigation" resultType="java.util.LinkedHashMap">
+        select revision,preferences from blog_user_navigation where owner_id=#{args[0]}
+    </select>
+
+    <insert id="saveInsertUserNavigation">
+        insert into blog_user_navigation(owner_id,revision,preferences) values(#{args[0]},1,#{args[1]}) on conflict(owner_id) do nothing
+    </insert>
+
+    <update id="saveUpdateUserNavigation">
+        update blog_user_navigation set preferences=#{args[0]},revision=revision+1 where owner_id=#{args[1]} and revision=#{args[2]}
+    </update>
+</mapper>

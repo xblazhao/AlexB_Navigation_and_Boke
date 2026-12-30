@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="HomeToolsMapper">
+    <update id="initializeCreateHomeTools">
+        create table if not exists blog_home_tools (
+        id integer primary key check (id = 1), links text not null,
+        search_mode varchar(6) not null check (search_mode in ('both','google','baidu','off')),
+        default_engine varchar(6) not null check (default_engine in ('google','baidu')))
+    </update>
+
+    <update id="initializeCreateHomeProfile">
+        create table if not exists blog_home_profile (
+        id integer primary key check (id = 1), profile text not null, mode_key varchar(12) not null,
+        engine_key varchar(12) not null)
+    </update>
+
+    <update id="migrateOldSiteDefaultsOnceCreateAppMigration">
+        create table if not exists blog_app_migration(key varchar(80) primary key)
+    </update>
+
+    <insert id="migrateOldSiteDefaultsOnceInsertAppMigration">
+        insert into blog_app_migration(key) values(#{args[0]}) on conflict(key) do nothing
+    </insert>
+
+    <update id="migrateOldSiteDefaultsOnceUpdateSite">
+        update blog_site set name='AlexB导航',
+          description='搜索网页，打开常用站点，继续阅读与学习。',
+          footer='常用站点、技术笔记与阅读收藏。'
+        where id=1 and name in ('AlexB 手记','AlexB手记','AlexB手机')
+          and description='记录代码、学习与生活里值得留下的片段。'
+          and footer='记录所学，也记录为什么。'
+    </update>
+
+    <select id="readSelectHomeTools" resultType="java.util.LinkedHashMap">
+        select h.links,h.search_mode,h.default_engine,p.profile,p.mode_key,p.engine_key
+        from blog_home_tools h left join blog_home_profile p on p.id=h.id where h.id=1
+    </select>
+
+    <select id="hasConfiguredLinksSelectHomeTools" resultType="java.util.LinkedHashMap">
+        select links from blog_home_tools where id=1
+    </select>
+
+    <insert id="saveInsertHomeTools">
+        insert into blog_home_tools (id,links,search_mode,default_engine) values (1,#{args[0]},#{args[1]},#{args[2]})
+        on conflict(id) do update set links=excluded.links,search_mode=excluded.search_mode,default_engine=excluded.default_engine
+    </insert>
+
+    <insert id="saveInsertHomeProfile">
+        insert into blog_home_profile (id,profile,mode_key,engine_key) values(1,#{args[0]},#{args[1]},#{args[2]})
+        on conflict(id) do update set profile=excluded.profile,mode_key=excluded.mode_key,engine_key=excluded.engine_key
+    </insert>
+</mapper>

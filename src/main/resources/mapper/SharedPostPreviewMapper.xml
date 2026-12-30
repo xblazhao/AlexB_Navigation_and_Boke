@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="SharedPostPreviewMapper">
+    <update id="initializeCreatePostPreview">
+        create table if not exists blog_post_preview (
+          id varchar(36) primary key, digest varchar(64) unique not null,
+          post_id bigint not null references blog_post(id) on delete cascade,
+          owner_id bigint not null references auth_user(id) on delete cascade,
+          expires bigint not null, snapshot text not null)
+    </update>
+
+    <update id="createPostPreviewExpiryIndex">
+        create index if not exists blog_post_preview_expiry on blog_post_preview(expires)
+    </update>
+
+    <delete id="manageDeletePostPreview">
+        delete from blog_post_preview where post_id=#{args[0]} and id=#{args[1]}
+    </delete>
+
+    <select id="manageSelectPostPreview" resultType="java.util.LinkedHashMap">
+        select id,expires from blog_post_preview where post_id=#{args[0]} and expires&gt;#{args[1]} order by expires desc
+    </select>
+
+    <delete id="createDeletePostPreview">
+        delete from blog_post_preview where expires&lt;=#{args[0]}
+    </delete>
+
+    <insert id="createInsertPostPreview">
+        insert into blog_post_preview(id,digest,post_id,owner_id,expires,snapshot)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]})
+    </insert>
+
+    <select id="previewSelectPostPreview" resultType="java.util.LinkedHashMap">
+        select link.snapshot from blog_post_preview link
+        join blog_post post on post.id=link.post_id
+        join auth_user owner on owner.id=link.owner_id
+        where link.digest=#{args[0]} and link.expires&gt;#{args[1]} and post.status&lt;&gt;'trash'
+          and owner.is_active=true and owner.is_staff=true and (
+            owner.is_superuser=true or exists (
+              select 1 from auth_user_user_permissions up
+              join auth_permission p on p.id=up.permission_id
+              join django_content_type c on c.id=p.content_type_id
+              where up.user_id=owner.id and c.app_label='blog' and c.model='post'
+                and p.codename='change_post') or exists (
+              select 1 from auth_user_groups ug
+              join auth_group_permissions gp on gp.group_id=ug.group_id
+              join auth_permission p on p.id=gp.permission_id
+              join django_content_type c on c.id=p.content_type_id
+              where ug.user_id=owner.id and c.app_label='blog' and c.model='post'
+                and p.codename='change_post'))
+    </select>
+</mapper>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="StudioMapper">
+    <select id="homeSelectPost" resultType="java.util.LinkedHashMap">
+        select id,title,kind,status,publish_at,updated from blog_post
+    </select>
+
+    <select id="homeSelectComment" resultType="java.util.LinkedHashMap">
+        select c.id,c.name,c.body,p.title from blog_comment c join blog_post p on p.id=c.post_id where c.status='pending' order by c.created,c.id
+    </select>
+
+    <select id="passwordSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select password from auth_user where id=#{args[0]}
+    </select>
+
+    <update id="passwordUpdateAuthUser">
+        update auth_user set password=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <delete id="passwordDeleteLoginFailure">
+        delete from blog_login_failure where account_key=#{args[0]}
+    </delete>
+</mapper>

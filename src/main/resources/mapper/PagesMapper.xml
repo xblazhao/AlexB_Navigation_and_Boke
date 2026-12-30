@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="PagesMapper">
+    <select id="pageSelectPost" resultType="java.util.LinkedHashMap">
+        select slug from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]}
+    </select>
+
+    <select id="pageSelectPostslug" resultType="java.util.LinkedHashMap">
+        select s.slug from blog_postslug s join blog_post p on p.id=s.post_id where p.status in ('published','scheduled') and publish_at &lt;= #{args[0]}
+    </select>
+</mapper>

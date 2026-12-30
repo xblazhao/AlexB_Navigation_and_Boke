@@ -1,6 +1,6 @@
 # AlexB导航 Windows 10 部署手册
 
-本手册适用于 Windows 10 x64。发布包中已包含编译好的 Spring Boot JAR、浏览器资源、Vue 服务端渲染脚本和项目源码。运行机仍须安装 Java 和 Node.js。下文命令在 PowerShell 中执行。
+本手册适用于 Windows 10 x64。发布包中已包含编译好的 Spring Boot JAR、浏览器资源、Vue 静态构建与同源代理和项目源码。运行机仍须安装 Java 和 Node.js。下文命令在 PowerShell 中执行。
 
 ## 本次交付方式 · 新机器建空站
 
@@ -37,19 +37,9 @@ Get-Item "$deployRoot\start.cmd","$deployRoot\app\target\alexb-blog.jar","$deplo
 
 程序包的 `source\` 放置本次构建所用源码和测试，`docs\` 放置手册。升级时请使用新的部署目录，保留原来的 `data\` 和 `config\` 备份。解压后的 `start.cmd` 固定读取本目录的配置和数据，直接双击 `app\启动.bat` 则不会自动定位这两个同级目录。
 
-## 1. 先选数据库和迁移方式
+## 1. 确定 PostgreSQL 数据来源
 
-本次按新建 PostgreSQL 空站操作。下表保留日后迁机或调整数据库时的选择。程序包使用的数据库驱动已内置，包括 PostgreSQL JDBC 42.7.11。新机器仍需要一个可用的 PostgreSQL 服务。
-
-| 情况 | 操作 |
-| --- | --- |
-| 当前站点直接搬到 Windows 10，保留原有内容 | 带走 SQLite 数据库、`media` 和 `drive`。按第 4 节 A |
-| 原站本来就用 PostgreSQL，现要迁机器 | 同大版本备份恢复，并带走上传目录。按第 4 节 B |
-| 使用 PostgreSQL 新建站点 | 安装数据库、创建应用专用账号和空库。按第 4 节 C |
-| 使用内置 SQLite 新建站点 | 仅在明确选择 SQLite 时，按第 4 节 A 的配置将 `POSTGRES_HOST` 设为空，确保环境变量也为空。然后在空数据目录按第 5 节操作 |
-| 当前 SQLite 历史内容要迁入 PostgreSQL | 仓库没有跨库导入命令。改 `POSTGRES_HOST` 或执行 `init_db` 不会迁移历史内容。需先独立转换数据库副本，核对账号、文章、评论、馆藏、设置、附件记录和自增序列，再切换 |
-
-正式环境若要求使用 PostgreSQL，同时还要保留当前 SQLite 内容，先完成跨库转换。第 4 节 A 可用于 Windows 10 上复验已有站点。
+新站按第 4 节 C 创建专用空库。旧站使用第 4 节 B 还原数据库，另行复制网盘、旧图和站点配置。当前版本要求 PostgreSQL。已完成本机迁移的项目可直接运行启动脚本，无需再次建库。
 
 ## 2. 软件版本与安装
 
@@ -57,14 +47,13 @@ Get-Item "$deployRoot\start.cmd","$deployRoot\app\target\alexb-blog.jar","$deplo
 | --- | --- | --- |
 | Windows 10 | x64。输入 `winver` 核对版本，确认仍有适用的安全更新 | 运行机 |
 | JDK | **Java 21 x64**，例如 Eclipse Temurin 21。编译目标为 Java 21，JDK 8、11、17 不满足要求 | 打包机和运行机 |
-| Node.js | **22.x x64，至少 22.12**。本项目也实测过 Node.js 24。安装后确保命令行可找到 `node.exe` | 打包机和运行机。运行时由 Java 拉起 Vue 服务端渲染进程 |
+| Node.js | **22.x x64，至少 22.12**。本项目也实测过 Node.js 24。安装后确保命令行可找到 `node.exe` | 打包机和运行机。提供前端资源、同源转发与公式转换 |
 | Apache Maven 与 npm | Maven **3.9.x**，npm 可使用 Node.js 22 附带的 **10.x** | 只在重编译源码时使用 |
-| SQLite | 驱动 **sqlite-jdbc 3.50.3.0** 已打入 JAR，无需另装数据库服务 | 可选的文件数据库方案 |
 | PostgreSQL | 本次空站使用 **19.x x64**，已在 **19.0** 独立测试库验证。已有 PostgreSQL 站点沿用原大版本。请核对目标系统与安装包的兼容性 | 新建 PostgreSQL 站点或恢复 PostgreSQL 库时安装 |
 | MongoDB | 仅在原站启用 MongoDB 日访问统计并需保留该统计时，准备相应的服务和备份 | 默认禁用 |
 | FRP 客户端 | 沿用现有公网服务器支持的客户端版本及配置 | 仅需要公网转发时安装 |
 
-**代码版本**由 `source\pom.xml` 和 `source\frontend\package.json` 锁定。后端为 Spring Boot 3.5.16 和 JDBC。源码默认目标为 Java 25，本手册生成 Windows 包时显式指定 Java 21 兼容目标。前端为 Vue 3.5.26、TypeScript 5.9.3、Vite 7.3.1，使用 KaTeX 0.16.38 和 Lucide 0.468.0。Vue、Vite、TypeScript 及数据库驱动无需在运行机全局安装。静态资源和服务端渲染脚本已打入同一个 JAR，无需另开前端开发服务器。
+**代码版本**由 pom.xml 和 frontend/package-lock.json 锁定。后端采用 Spring Boot、MyBatis 和 PostgreSQL。前端使用 Vue 3、Vue Router、JavaScript 和 Vite。部署包中需同时提供 JAR、前端构建目录及 Node.js 生产依赖。
 
 [Temurin 21 下载](https://adoptium.net/temurin/releases/?version=21)、[JDK Windows 安装说明](https://adoptium.net/installation/windows)、[Node.js 下载](https://nodejs.org/en/download)、[Node.js 22 平台说明](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)、[Vite 7 版本要求](https://v7.vite.dev/guide/)、[Maven 安装说明](https://maven.apache.org/install.html)、[PostgreSQL Windows 安装包](https://www.postgresql.org/download/windows/)、[PostgreSQL 维护周期](https://www.postgresql.org/support/versioning/)。
 
@@ -99,7 +88,7 @@ Get-NetTCPConnection -State Listen |
 
 ## 3. 构建和复制应用
 
-**使用成品直接跳至第 4 节。** 只有需要重新编译时才在项目根目录或解压后的 `C:\AlexBBlog\source` 依次执行。前端先生成浏览器和 SSR 文件，Maven 再将它们装入 JAR。请在独立构建环境运行测试，清除指向业务库的 `POSTGRES_HOST` 等部署环境变量。
+**使用成品直接跳至第 4 节。** 只有需要重新编译时才在项目根目录或解压后的 `C:\AlexBBlog\source` 依次执行。前端和 JAR 分别构建。测试机需要 PostgreSQL 的 initdb 与 pg_ctl，可通过 PG_BIN 指定工具目录。请在独立构建环境运行测试，清除指向业务库的 `POSTGRES_HOST` 等部署环境变量。
 
 ```powershell
 npm.cmd --prefix frontend ci
@@ -121,6 +110,9 @@ New-Item -ItemType Directory -Force "$deployRoot\app\target", "$deployRoot\confi
 # 在源码目录运行。跨机器时将同一组文件复制到对应位置。
 Copy-Item -LiteralPath '.\启动.bat', '.\启动-Java.bat' -Destination "$deployRoot\app"
 Copy-Item -LiteralPath '.\target\alexb-blog.jar' -Destination "$deployRoot\app\target"
+New-Item -ItemType Directory -Force "$deployRoot\app\frontend" | Out-Null
+Copy-Item -Recurse -LiteralPath '.\frontend\dist','.\frontend\server','.\frontend\package.json','.\frontend\package-lock.json' -Destination "$deployRoot\app\frontend"
+npm.cmd --prefix "$deployRoot\app\frontend" ci --omit=dev
 Copy-Item -LiteralPath '.\deploy\windows\start.cmd' -Destination $deployRoot
 Copy-Item -LiteralPath '.\deploy\windows\blog.env.example' -Destination "$deployRoot\config\blog.env"
 Get-FileHash "$deployRoot\app\target\alexb-blog.jar" -Algorithm SHA256
@@ -133,9 +125,9 @@ C:\AlexBBlog\
     启动.bat
     启动-Java.bat
     target\alexb-blog.jar
+    frontend\            前端构建、启动器和生产依赖
   config\blog.env
   data\
-    blog.sqlite3         只在 SQLite 方案有此文件
     media\
     drive\
   backups\
@@ -146,28 +138,6 @@ C:\AlexBBlog\
 ## 4. 准备数据库和上传目录
 
 编辑 `C:\AlexBBlog\config\blog.env`，保存为 UTF-8 无 BOM。配置格式为 `KEY=VALUE`，注释放在独立行。路径优先写成 `C:/...`。密码含反斜线时，配置文件按 Java Properties 规则用双反斜线转义，或通过运行账户的 `POSTGRES_PASSWORD` 环境变量提供字面值。进程环境同名设置优先于文件，尤其要核对 `POSTGRES_HOST` 与 `POSTGRES_PASSWORD` 是否来自旧环境。
-
-### A. 原样迁移 SQLite
-
-1. 停止原站写入并关闭服务。备份整个旧数据目录，包括数据库、`media`、`drive`。如果仍存在 `blog.sqlite3-wal` 或 `blog.sqlite3-shm`，连同数据库一起保留和复制，或用 SQLite 在线备份工具取得一致的数据库文件。
-2. 将备份复制到目标机 `C:\AlexBBlog\data`，保留目录层级。管理员记录随库迁移，上线后重新登录。
-3. 使用下列配置。确认运行环境没有非空的 `POSTGRES_HOST` 覆盖这项配置。
-
-如果备份已复制到目标机 `D:\AlexBBackup\data`，而目标数据目录为空，可按下面的命令还原。`-Force` 用于列出备份内的隐藏文件，包括可能存在的数据库附属文件。
-
-```powershell
-if (Get-ChildItem 'C:\AlexBBlog\data' -Force) { throw '目标数据目录应为空' }
-Get-ChildItem 'D:\AlexBBackup\data' -Force |
-  Copy-Item -Destination 'C:\AlexBBlog\data' -Recurse
-Test-Path 'C:\AlexBBlog\data\blog.sqlite3' -PathType Leaf
-```
-
-```ini
-POSTGRES_HOST=
-BLOG_TIME_ZONE=Asia/Shanghai
-MONGO_ENABLED=0
-DJANGO_TUNNEL_URL=
-```
 
 ### B. 恢复已有 PostgreSQL
 
@@ -259,7 +229,7 @@ if ($LASTEXITCODE -ne 0) { throw '管理员创建失败' }
 
 **旧库升级**会补齐缺少的馆藏字段并移除旧站内媒体表和关联数据，不删除文章、项目、网盘记录或磁盘文件。先备份数据库、媒体与网盘，对副本执行 `java.exe -jar .\target\alexb-blog.jar --blog.command=upgrade_db`，核对范围见 [Java 部署说明](java-deployment.md#初始化和升级)。
 
-**启动检查**会读取数据库并验证 Vue 渲染。程序包的启动脚本每次都会设置配置和数据目录，重新打开 PowerShell 后也可使用。端口监听结果以正式启动后为准。
+**启动检查**会读取数据库并检查后端配置。程序包的启动脚本每次都会设置配置和数据目录，重新打开 PowerShell 后也可使用。端口监听结果以正式启动后为准。
 
 ```powershell
 Set-Location C:\AlexBBlog
@@ -268,10 +238,15 @@ if ($LASTEXITCODE -ne 0) { throw '启动检查失败' }
 .\start.cmd --local
 ```
 
-打开 [本机首页](http://127.0.0.1:8198/) 和 [写作后台](http://127.0.0.1:8198/admin/)。按 `Ctrl+C` 停止。仅本机使用时继续运行 `.\start.cmd --local`。要恢复原站的多入口模式，先关闭本机试运行进程，再运行 `.\start.cmd`。在同一机器并行试运行时，请使用独立数据副本，从部署根目录执行以下命令并按实际目录调整路径。
+打开 [本机首页](http://127.0.0.1:8198/) 和 [写作后台](http://127.0.0.1:8198/admin/)。按 `Ctrl+C` 停止。仅本机使用时继续运行 `.\start.cmd --local`。要恢复原站的多入口模式，先关闭本机试运行进程，再运行 `.\start.cmd`。在同一机器并行试运行时，请准备独立的 PostgreSQL 测试库与专属配置，分两个终端执行以下命令。
 
 ```powershell
-java.exe --enable-native-access=ALL-UNNAMED -jar .\app\target\alexb-blog.jar --server.address=127.0.0.1 --server.port=18248 --blog.multiple-listeners=false --blog.config=C:/AlexBBlog/config/blog.env --blog.data=C:/AlexBBlog/test-data
+java.exe --enable-native-access=ALL-UNNAMED -jar .\app\target\alexb-blog.jar --server.address=127.0.0.1 --server.port=18248 --blog.multiple-listeners=false --blog.config=C:/AlexBBlog/config/test.env --blog.data=C:/AlexBBlog/test-data
+
+# 第二个终端在部署根目录运行
+$env:BLOG_API = "http://127.0.0.1:18248"
+$env:BLOG_PORT = "18249"
+npm.cmd --prefix app/frontend start
 ```
 
 ## 6. 局域网、FRP 与开机运行
@@ -279,7 +254,7 @@ java.exe --enable-native-access=ALL-UNNAMED -jar .\app\target\alexb-blog.jar --s
 **手机局域网。** 从启动日志获取服务器 IPv4，手机连同一 Wi-Fi 后打开 `http://实际局域网IPv4:8198/`。有多张网卡导致地址选错时，在 `blog.env` 配置 `ALEXB_LAN_IPV4=192.168.1.20/24`，替换成正确网卡地址和前缀。若防火墙阻止手机访问，在可信的网络配置为 `Private` 的前提下，用管理员 PowerShell 添加以下规则。
 
 ```powershell
-$blogJava = (Get-Command java.exe -ErrorAction Stop).Source
+$blogNode = (Get-Command node.exe -ErrorAction Stop).Source
 $lanRule = @{
   DisplayName = 'AlexB Blog LAN 8198'
   Direction = 'Inbound'
@@ -288,7 +263,7 @@ $lanRule = @{
   LocalPort = 8198
   Profile = 'Private'
   RemoteAddress = 'LocalSubnet'
-  Program = $blogJava
+  Program = $blogNode
 }
 New-NetFirewallRule @lanRule
 ```
@@ -305,11 +280,7 @@ New-NetFirewallRule @lanRule
 
 设置保存在站点数据库的 `blog_public_address` 单行表中，随数据库备份。回退旧程序时保留该表即可，旧版不读取它。公网首页也打不开时，先核对转发是否在线及目标端口。首页可访问而分享返回 404 时，检查链接有效期、是否已撤销、文件是否仍在网盘目录中。
 
-**开机自动启动。** 手动运行和验收通过后，在 Windows「任务计划程序」创建任务。触发器选「启动时」，延迟约 30–60 秒，给 PostgreSQL 服务启动时间。使用能读配置、能写数据目录的部署账号，选择「无论用户是否登录都运行」。在「操作」里填写 Java 可执行文件的绝对路径，起始于 `C:\AlexBBlog\app`，参数如下。Node 路径按实际替换。
-
-```text
---enable-native-access=ALL-UNNAMED -jar target\alexb-blog.jar --blog.multiple-listeners=true --blog.config=C:/AlexBBlog/config/blog.env --blog.data=C:/AlexBBlog/data "--BLOG_NODE=C:/Program Files/nodejs/node.exe"
-```
+**开机自动启动。** 手动运行和验收通过后，在 Windows「任务计划程序」创建任务。触发器选「启动时」，延迟约 30–60 秒，给 PostgreSQL 服务启动时间。使用能读配置、能写数据目录的部署账号，选择「无论用户是否登录都运行」。在「操作」中启动部署目录的 start.cmd，起始目录填部署根目录。
 
 关闭固定运行时限，开启失败重试。「如果任务已在运行」选择「不启动新实例」。先手动运行任务，确认首页可打开，再重启机器验证无人登录时的启动行为。
 
@@ -329,16 +300,15 @@ curl.exe -sS -o NUL -w "%{http_code}" http://127.0.0.1:8198/admin/login/
 
 ### 备份与更新
 
-SQLite 停站后备份整个数据目录。PostgreSQL 用 `pg_dump` 备份数据库，同时备份 `media`、`drive` 和运行配置。使用 MongoDB 统计的站点另外备份统计库。保留与数据备份对应的 JAR，更新前先在副本验收。需要回滚时停止新版，恢复原 JAR 和升级前的数据备份。
+PostgreSQL 用 `pg_dump` 备份数据库，同时备份 `media`、`drive` 和运行配置。使用 MongoDB 统计的站点另外备份统计库。保留与数据备份对应的 JAR，更新前先在副本验收。需要回滚时停止新版，恢复原 JAR 和升级前的数据备份。
 
 ### 常见问题
 
 | 现象 | 检查 |
 | --- | --- |
 | Java 或 Node 版本不对 | 新开窗口，检查 `where.exe java`、`where.exe node` 和 `JAVA_HOME` |
-| 找不到 `vue/render.cjs` 或前端资源 | 先运行前端构建，再打包 Maven JAR，重新复制完整的 `target/alexb-blog.jar` |
-| Vue 渲染进程无法启动 | 核对 `BLOG_NODE` 指向现有可执行文件，检查运行账户的临时目录权限 |
-| 找不到数据库，或显示 SQLite 而预期 PostgreSQL | 检查 `BLOG_CONFIG`、`BLOG_DATA`，以及非空 `POSTGRES_HOST` 是否生效 |
+| 找不到页面资源 | 检查 app/frontend/dist、server 和生产依赖，并核对内部 API 地址 |
+| 前端或公式进程无法启动 | 核对 `BLOG_NODE` 指向现有可执行文件，检查运行账户的临时目录权限 |
 | PostgreSQL 认证失败 | 用 `psql.exe` 测试同一个主机、端口、库和角色。检查环境变量覆盖和应用账号密码 |
 | 端口已占用 | 用 `Get-NetTCPConnection` 查找 PID，再用 `Get-Process -Id 实际PID` 识别旧服务 |
 | 本机能打开，手机打不开 | 核对同一 Wi-Fi、服务器 IPv4、防火墙网络类型以及路由器的客户端隔离设置 |
@@ -346,6 +316,6 @@ SQLite 停站后备份整个数据目录。PostgreSQL 用 `pg_dump` 备份数据
 
 ### 验收范围
 
-本次在 Windows 11 x64 使用 JDK 21.0.13.1、Node.js 22.24.0、npm 10.9.9、Maven 3.9.11 独立构建，12 项自动化测试通过。目标机器仍需实测本地运行、数据库服务权限、端口占用、后台登录和重启。局域网、FRP、防火墙、MongoDB 和计划任务按需单独验证。
+目标机器须验证本地登录、前端资源、数据库连接和重启。局域网、FRP、防火墙、MongoDB 和计划任务按需验证。
 
 更多数据库和功能验证记录见 [迁移验收记录](migration-verification.md)。

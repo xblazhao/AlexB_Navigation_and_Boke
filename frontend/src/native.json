@@ -1,0 +1,4 @@
+{
+  "editor": "<template id=\"markdown-tools\" data-preview=\"/admin/editor/markdown/\" data-draft-key=\"\">\n    <div class=\"editor-tools\">\n      <button type=\"button\" data-editor-preview aria-expanded=\"true\">收起预览</button>\n      <button type=\"button\" data-editor-recover hidden>恢复本机草稿</button>\n      <span class=\"editor-status\" role=\"status\"></span>\n    </div>\n    <section class=\"editor-preview\" aria-label=\"Markdown 实时预览\" tabindex=\"0\"></section>\n  </template>",
+  "data-reading-template": "<template data-reading-template>\n    <li class=\"reading-list-item panel\">\n      <a data-reading-title></a>\n      <div class=\"reading-list-actions\">\n        <a class=\"text-button\" data-reading-continue hidden>继续阅读</a>\n        <button class=\"text-button\" data-reading-remove type=\"button\"></button>\n      </div>\n    </li>\n  </template>"
+}

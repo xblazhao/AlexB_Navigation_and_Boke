@@ -4,6 +4,7 @@ chcp 65001 >nul
 rem 启动或检查解压后的 Windows 发布包，从当前发布目录定位配置、可写数据和应用。
 cd /d "%~dp0"
 if errorlevel 1 exit /b 1
+rem Resolve configuration and writable data relative to this launcher.
 set "BLOG_CONFIG=%~dp0config\blog.env"
 set "BLOG_DATA=%~dp0data"
 if not exist "%BLOG_CONFIG%" (
@@ -25,9 +26,9 @@ if errorlevel 1 (
   echo [!] 请安装 Node.js 22.12 或更高版本，或设置 BLOG_NODE 为 node.exe 的完整路径。
   exit /b 1
 )
-rem 使用原启动脚本支持的桌面模式。只有显式选择 --local 时才仅监听本机。
+rem 前端启动器负责同一窗口中启动 API 和前端，--local 限制为本机访问。
 if /i "%~1"=="--local" (
-  java.exe --enable-native-access=ALL-UNNAMED -jar "app\target\alexb-blog.jar" --server.address=127.0.0.1 --blog.multiple-listeners=false
+  call "%~dp0app\启动.bat" --local
   exit /b
 )
 if not "%~1"=="" if /i not "%~1"=="--check" (

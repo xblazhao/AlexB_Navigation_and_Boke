@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AccountCenterMapper">
+    <update id="initializeCreateAccountProfile">
+        create table if not exists blog_account_profile (
+            owner_id bigint primary key references auth_user(id) on delete cascade,
+            display_name varchar(50) not null default '',
+            bio varchar(500) not null default '',
+            avatar_png text not null default '')
+    </update>
+
+    <update id="profileUpdateAuthUser">
+        update auth_user set email=#{args[0]} where id=#{args[1]} and email=#{args[2]} and password=#{args[3]} and is_active=true
+    </update>
+
+    <insert id="profileInsertAccountProfile">
+        insert into blog_account_profile(owner_id,display_name,bio) values(#{args[0]},#{args[1]},#{args[2]})
+        on conflict(owner_id) do update set display_name=excluded.display_name,bio=excluded.bio
+    </insert>
+
+    <update id="avatarUpdateAuthUser">
+        update auth_user set last_login=last_login where id=#{args[0]} and password=#{args[1]} and is_active=true
+    </update>
+
+    <insert id="avatarInsertAccountProfile">
+        insert into blog_account_profile(owner_id,avatar_png) values(#{args[0]},#{args[1]})
+        on conflict(owner_id) do update set avatar_png=excluded.avatar_png
+    </insert>
+
+    <select id="avatarSelectAccountProfile" resultType="java.util.LinkedHashMap">
+        select avatar_png from blog_account_profile where owner_id=#{args[0]}
+    </select>
+
+    <update id="removeAvatarUpdateAccountProfile">
+        update blog_account_profile set avatar_png='' where owner_id=#{args[0]}
+    </update>
+
+    <update id="passwordUpdateAuthUser">
+        update auth_user set password=#{args[0]} where id=#{args[1]} and password=#{args[2]} and is_active=true
+    </update>
+
+    <delete id="passwordDeleteAccountToken">
+        delete from blog_account_token where owner_id=#{args[0]}
+    </delete>
+
+    <update id="closeUpdateAuthUser">
+        update auth_user set username=#{args[0]},password='!',email='',first_name='',last_name='',
+        is_active=false,is_staff=false,is_superuser=false,last_login=null
+        where id=#{args[1]} and username=#{args[2]} and password=#{args[3]} and is_active=true and is_superuser=false
+    </update>
+
+    <delete id="deleteByUserId">
+        delete from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where user_id=#{args[1]}
+    </delete>
+
+    <delete id="deleteByOwnerId">
+        delete from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where owner_id=#{args[1]}
+    </delete>
+
+    <delete id="closeDeleteEditorDraft">
+        delete from blog_editor_draft where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="closeDeletePostPreview">
+        delete from blog_post_preview where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="closeDeleteInboxPreferences">
+        delete from blog_inbox_preferences where owner_id=#{args[0]}
+    </delete>
+
+    <delete id="closeDeleteTotpStep">
+        delete from blog_totp_step where owner_id=#{args[0]}
+    </delete>
+
+    <select id="accountSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select id,username,password,email,is_superuser from auth_user where id=#{args[0]} and is_active=true
+    </select>
+
+    <select id="viewSelectAccountProfile" resultType="java.util.LinkedHashMap">
+        select display_name,bio,length(avatar_png)&gt;0 as has_avatar
+        from blog_account_profile where owner_id=#{args[0]}
+    </select>
+</mapper>

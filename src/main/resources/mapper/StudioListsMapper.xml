@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="StudioListsMapper">
+    <select id="recordsSelectPost" resultType="java.util.LinkedHashMap">
+        select id,title,slug,<if test="args[0]">excerpt,body,</if>kind,status,publish_at,updated,category_id,pinned,allow_comments from blog_post
+    </select>
+
+    <select id="recordsSelectComment" resultType="java.util.LinkedHashMap">
+        select c.*,p.title as post from blog_comment c join blog_post p on p.id=c.post_id
+    </select>
+
+    <select id="listModelRows" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
+    </select>
+
+    <select id="filtersSelectCategory" resultType="java.util.LinkedHashMap">
+        select id,name from blog_category order by name
+    </select>
+
+    <update id="actionUpdatePost">
+        update blog_post set status='published',publish_at=#{args[0]},updated=#{args[1]} where id=#{args[2]} and status='draft'
+    </update>
+
+    <update id="actionUpdatePost2">
+        update blog_post set status='draft',updated=#{args[0]} where id=#{args[1]} and status&lt;&gt;'trash'
+    </update>
+
+    <update id="actionUpdatePost3">
+        update blog_post set status='trash',updated=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <update id="actionUpdatePost4">
+        update blog_post set status='draft',updated=#{args[0]} where id=#{args[1]} and status='trash'
+    </update>
+
+    <update id="actionUpdatePost5">
+        update blog_post set pinned_at=case when pinned=true then coalesce(pinned_at,#{args[0]}) else #{args[1]} end,pinned=true,updated=#{args[2]} where id=#{args[3]} and status&lt;&gt;'trash'
+    </update>
+
+    <update id="actionUpdatePost6">
+        update blog_post set pinned=false,pinned_at=null,updated=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <update id="actionUpdatePost7">
+        update blog_post set allow_comments=#{args[0]},updated=#{args[1]} where id=#{args[2]}
+    </update>
+
+    <update id="actionUpdateDrivefile">
+        update blog_drivefile set share_token=#{args[0]},share_until=#{args[1]} where id=#{args[2]}
+    </update>
+
+    <update id="actionUpdateDrivefile2">
+        update blog_drivefile set share_token=null,share_until=null where id=#{args[0]} and share_token is not null
+    </update>
+
+    <update id="updateVisibility">
+        update ${@cn.alexb.blog.dao.Database@identifier(args[0])} set public=#{args[1]} where id=#{args[2]}
+    </update>
+
+    <update id="actionUpdateLibrarybook">
+        update blog_librarybook set reading_status=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <update id="snapshotRelatedPostsUpdatePost">
+        update blog_post set updated=#{args[0]} where id=#{args[1]}
+    </update>
+</mapper>

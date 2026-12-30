@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="StudioModelsMapper">
+    <select id="editorSelectSite" resultType="java.util.LinkedHashMap">
+        select id from blog_site limit 1
+    </select>
+
+    <select id="getModelForEdit" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </select>
+
+    <select id="getModelForDeletion" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </select>
+
+    <select id="shareDrivefileSelectDrivefile" resultType="java.util.LinkedHashMap">
+        select id,share_token from blog_drivefile where id=#{args[0]}
+    </select>
+
+    <update id="shareDrivefileUpdateDrivefile">
+        update blog_drivefile set share_token=null,share_until=null where id=#{args[0]}
+    </update>
+
+    <update id="shareDrivefileUpdateDrivefile2">
+        update blog_drivefile set share_token=#{args[0]},share_until=#{args[1]} where id=#{args[2]}
+    </update>
+
+    <select id="syncProjectSelectProject" resultType="java.util.LinkedHashMap">
+        select * from blog_project where id=#{args[0]}
+    </select>
+
+    <update id="snapshotRelatedPostsUpdatePost">
+        update blog_post set updated=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <select id="getModelForHistory" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </select>
+
+    <select id="historySelectDjangoAdminLog" resultType="java.util.LinkedHashMap">
+        select a.action_time,a.change_message,a.action_flag,u.username from django_admin_log a
+          join django_content_type c on a.content_type_id=c.id join auth_user u on a.user_id=u.id
+          where c.app_label=#{args[0]} and c.model=#{args[1]} and a.object_id=#{args[2]} order by a.action_time desc,a.id desc
+    </select>
+
+    <select id="downloadSelectDrivefile" resultType="java.util.LinkedHashMap">
+        select * from blog_drivefile where id=#{args[0]}
+    </select>
+
+    <select id="userPasswordSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select username,is_staff,is_superuser from auth_user where id=#{args[0]}
+    </select>
+
+    <select id="newRowSelectLink" resultType="java.util.LinkedHashMap">
+        select coalesce(max("order"),-1)+1 as next from blog_link
+    </select>
+
+    <select id="widgetSelectAuthGroup" resultType="java.util.LinkedHashMap">
+        select id,name from auth_group order by name
+    </select>
+
+    <select id="listWidgetRelations" resultType="java.util.LinkedHashMap">
+        select ${@cn.alexb.blog.dao.Database@identifier(args[0])} from ${@cn.alexb.blog.dao.Database@identifier(args[1])} where ${@cn.alexb.blog.dao.Database@identifier(args[2])}=#{args[3]}
+    </select>
+
+    <select id="widgetSelectPost" resultType="java.util.LinkedHashMap">
+        select id,title from blog_post where id=#{args[0]}
+    </select>
+
+    <select id="widgetSelectComment" resultType="java.util.LinkedHashMap">
+        select id,name,body from blog_comment where id=#{args[0]}
+    </select>
+
+    <select id="getDuplicateId" resultType="java.util.LinkedHashMap">
+        select id from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where <choose><when test="args[2]">lower(username)=lower(#{args[3]})</when><otherwise>${@cn.alexb.blog.dao.Database@identifier(args[1])}=#{args[3]}</otherwise></choose> and id&lt;&gt;#{args[4]}
+    </select>
+
+    <select id="saveSelectPost" resultType="java.util.LinkedHashMap">
+        select pinned,pinned_at from blog_post where id=#{args[0]}
+    </select>
+
+    <delete id="saveDeleteSlugRedirect">
+        delete from blog_slug_redirect where model=#{args[0]} and old_slug=#{args[1]}
+    </delete>
+
+    <insert id="saveInsertSlugRedirect">
+        insert into blog_slug_redirect(model,old_slug,target) values(#{args[0]},#{args[1]},#{args[2]}) on conflict(model,old_slug) do update set target=excluded.target
+    </insert>
+
+    <insert id="saveInsertSiteCategoryBinding">
+        insert into blog_site_category_binding(binding,category_id) values('reading',#{args[0]}) on conflict(binding) do nothing
+    </insert>
+
+    <select id="relationIdsSelectAuthGroup" resultType="java.util.LinkedHashMap">
+        select id from auth_group
+    </select>
+
+    <select id="listRelationIds" resultType="java.util.LinkedHashMap">
+        select ${@cn.alexb.blog.dao.Database@identifier(args[0])} from ${@cn.alexb.blog.dao.Database@identifier(args[1])} where ${@cn.alexb.blog.dao.Database@identifier(args[2])}=#{args[3]}
+    </select>
+
+    <delete id="deleteRelations">
+        delete from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where ${@cn.alexb.blog.dao.Database@identifier(args[1])}=#{args[2]}
+    </delete>
+
+    <select id="getRelationTarget" resultType="java.util.LinkedHashMap">
+        select id from <choose><when test="args[0]">auth_group</when><otherwise>auth_permission</otherwise></choose> where id=#{args[1]}
+    </select>
+
+    <insert id="insertRelation">
+        insert into ${@cn.alexb.blog.dao.Database@identifier(args[0])}(${@cn.alexb.blog.dao.Database@identifier(args[1])},${@cn.alexb.blog.dao.Database@identifier(args[2])}) values(#{args[3]},#{args[4]})
+    </insert>
+</mapper>

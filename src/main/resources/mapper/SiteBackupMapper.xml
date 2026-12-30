@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="SiteBackupMapper">
+    <update id="setSnapshotIsolation">
+        set transaction isolation level repeatable read read only
+    </update>
+
+    <select id="listSnapshotRows" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} order by id
+    </select>
+
+    <select id="exportSelectPostslug" resultType="java.util.LinkedHashMap">
+        select * from blog_postslug order by slug
+    </select>
+
+    <select id="exportSelectComment" resultType="java.util.LinkedHashMap">
+        select id,post_id,parent_id,name,body,status,created from blog_comment order by id
+    </select>
+
+    <select id="exportSelectDrivefile" resultType="java.util.LinkedHashMap">
+        select id,name,blob,size,created from blog_drivefile order by id
+    </select>
+</mapper>

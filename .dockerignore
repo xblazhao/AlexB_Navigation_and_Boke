@@ -1,13 +1,18 @@
-# 仅把 Docker 构建所需的源码、资源与依赖清单发送到构建上下文。
+# 仅发送构建所需的文件，隔离凭据、本机数据库与缓存。
 **
 !Dockerfile
 !pom.xml
 !src/
-!src/**
+!src/main/
+!src/main/**
 !frontend/
+!frontend/index.html
 !frontend/package.json
 !frontend/package-lock.json
+!frontend/vite.config.js
+!frontend/server/
+!frontend/server/**
+!frontend/public/
+!frontend/public/**
 !frontend/src/
 !frontend/src/**
-!frontend/tsconfig.json
-!frontend/vite.config.ts

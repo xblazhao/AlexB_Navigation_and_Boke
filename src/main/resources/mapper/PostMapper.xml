@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="PostMapper">
+    <select id="listByCategory" resultType="java.util.LinkedHashMap">
+        select id from blog_post where category_id=#{args[0]}
+    </select>
+
+    <select id="listByLibraryBook" resultType="java.util.LinkedHashMap">
+        select id from blog_post where library_book_id=#{args[0]}
+    </select>
+
+    <select id="listByTag" resultType="java.util.LinkedHashMap">
+        select post_id as id from blog_post_tags where tag_id=#{args[0]}
+    </select>
+</mapper>

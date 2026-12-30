@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AdminRolesMapper">
+    <insert id="initializeInsertDjangoContentType">
+        insert into django_content_type(app_label,model) values(#{args[0]},#{args[1]}) on conflict(app_label,model) do nothing
+    </insert>
+
+    <select id="initializeSelectDjangoContentType" resultType="java.util.LinkedHashMap">
+        select id from django_content_type where app_label=#{args[0]} and model=#{args[1]}
+    </select>
+
+    <insert id="initializeInsertAuthPermission">
+        insert into auth_permission(content_type_id,codename,name) values(#{args[0]},#{args[1]},#{args[2]}) on conflict(content_type_id,codename) do nothing
+    </insert>
+
+    <select id="requireUserWriteSelectAuthUser" resultType="java.util.LinkedHashMap">
+        select is_staff,is_superuser from auth_user where id=#{args[0]} for update
+    </select>
+
+    <select id="templatePermissionsSelectAuthPermission" resultType="java.util.LinkedHashMap">
+        select p.id,p.codename from auth_permission p join django_content_type c on c.id=p.content_type_id where c.app_label='blog' order by p.id
+    </select>
+
+    <select id="permissionOptionsSelectAuthPermission" resultType="java.util.LinkedHashMap">
+        select p.id,p.codename,c.app_label,c.model from auth_permission p join django_content_type c on p.content_type_id=c.id order by c.app_label,c.model,p.codename
+    </select>
+</mapper>
