@@ -39,6 +39,7 @@ internal sealed partial class Desk {
             await Flush();string id=current.Str("id");
             travelling=true;
             try {
+                // 打开目标成功后才移动历史记录，加载失败时保留原来的前进和后退位置。
                 await SelectNote(from.Peek());
                 if(current.Str("id")==from.Peek()) {from.Pop();if(id!="")to.Push(id);}
                 await List();

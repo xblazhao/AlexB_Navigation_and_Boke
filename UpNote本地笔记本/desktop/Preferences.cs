@@ -25,6 +25,7 @@ internal sealed partial class Desk {
             var heading=Label("写作与外观",19,ink,true);
             heading.Margin=new Thickness(0,0,0,12);
             content.Children.Add(heading);
+            // 单独记录用户修改的选项，提交时避免用打开窗口时的快照覆盖其他设置。
             var changes=new Map();
             Action<string,string,string[],string[]> choice=(key,name,keys,names)=>{
                 var row=new DockPanel {Height=52};

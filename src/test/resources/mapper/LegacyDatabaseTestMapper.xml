@@ -504,6 +504,26 @@
         alter table blog_drivefile alter column id restart with 100;
     </update>
 
+    <!-- 表结构依赖已写入的账号和内容类型，因此在种子数据之后执行。 -->
+    <update id="prepareLegacyTables" statementType="STATEMENT">
+        alter table blog_content_type rename to django_content_type;
+        alter sequence blog_content_type_id_seq rename to django_content_type_id_seq;
+        alter table blog_admin_history rename to django_admin_log;
+        alter table django_admin_log rename constraint blog_admin_history_pkey to django_admin_log_pkey;
+        create table django_session (session_key text primary key);
+        insert into django_session values ('legacy-session');
+        create table django_migrations (id integer primary key);
+        insert into django_migrations values (1);
+        insert into django_admin_log(action_time,object_repr,action_flag,change_message,user_id,content_type_id)
+        values(now(),'历史文章',2,'旧操作记录',1,1)
+    </update>
+
+    <select id="upgradedHistoryCounts" resultType="java.util.LinkedHashMap">
+        select (select count(*) from blog_admin_history) as history_rows,
+               (select count(*) from pg_class
+                where relnamespace='public'::regnamespace and relname like '%django%') as legacy_objects
+    </select>
+
     <update id="rejectDeletion" statementType="STATEMENT">
         create function reject_post_delete() returns trigger language plpgsql as $body$
         begin raise exception 'test'; end $body$;

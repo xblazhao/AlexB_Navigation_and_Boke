@@ -103,6 +103,7 @@ export class SyncHttpClient {
       if (!hdrs.has('Accept')) hdrs.set('Accept', 'application/json');
       const fetchOptions = { method, headers: hdrs, body: payload, signal, redirect: 'manual' };
       let res = await this.fetchImpl(requestUrl, fetchOptions);
+      // 旧部署可能直接暴露 Java 路径。仅在网关路径缺失时回退，切换站点后丢弃旧结果。
       if (res.status === 404 && isV1Relative && !options.noFallback && requestBase.endsWith('/api/notebook-sync/v1')) {
         await res.body?.cancel();
         const fallbackBase = requestBase.replace(/\/api\/notebook-sync\/v1$/, '/notebook-sync/v1');

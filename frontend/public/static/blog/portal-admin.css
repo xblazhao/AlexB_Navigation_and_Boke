@@ -1,5 +1,5 @@
 /* 设置表单允许在窄屏换行，后台原有的固定标签宽度只作用于普通编辑页。
- * 与 admin-home_tools.html 配套，作为后台通用表单样式之后的页面覆盖。
+ * 与 admin-home_tools.vue 配套，作为后台通用表单样式之后的页面覆盖。
  */
 #home-tools-form .module{padding:18px;margin-bottom:22px}
 #home-tools-form .module h2{padding:0 0 12px;margin:0 0 18px}

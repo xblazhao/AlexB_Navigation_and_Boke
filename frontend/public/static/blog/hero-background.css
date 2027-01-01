@@ -1,5 +1,5 @@
 /* 首页摄影及不同场景的色板映射。图片和既有场景 ID 配合读取本机偏好。
- * 场景标识与 native.json 的场景目录和 portal.ts 的偏好一致。
+ * 场景标识对应后端 scenes.html 中的目录和 portal.js 保存的背景偏好。
  */
 /* The saved photograph supplies hue tokens, while theme.js still controls light and dark mode. */
 :root[data-scene]:not([data-scene="alps"],[data-scene="yunqi"]) {

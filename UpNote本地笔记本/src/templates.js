@@ -1,3 +1,4 @@
+// 这里维护内置模板，用户在工作区保存的模板由本地仓库管理。
 export const DEFAULT_TEMPLATES = [
   {
     name: '日常速记',

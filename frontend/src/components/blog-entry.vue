@@ -1,5 +1,5 @@
 <template>
-<!-- 文章列表卡片。封面、摘要和标签使用数据库可公开字段，缺失时省略对应区域。
+<!-- 文章列表卡片。文章始终显示标题和发布日期，分类、摘要与标签按需显示。
      该组件在列表页注册，展示字段由 CatalogPages 与 BlogContent 组织。 -->
 <article class="entry panel">
   <div>

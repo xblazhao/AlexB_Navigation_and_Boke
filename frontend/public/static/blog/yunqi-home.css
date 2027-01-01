@@ -1,6 +1,6 @@
 /* B 版使用「云起」原画时，页头、诗句、搜索和快捷站点共享一幅横卷。
    用当前图片而非偏好判断，避免切换或还原布局时按钮失去对比度。
- * 选择器与 blog-home.html 的布局状态、场景图片和模块标记配套。
+ * 选择器与 blog-home.vue 的布局状态、场景图片和模块标记配套。
  */
 .portal.layout-B:has(.ink-stage) .site-header {
   color: var(--ink);

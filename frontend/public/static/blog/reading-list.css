@@ -1,5 +1,5 @@
 /* 统一收藏、稍后读、最近阅读与续读控件的排版。
- * 列表由 reading-list.js 生成，条目选择器需要与生成的 DOM 类名一致。
+ * 文章列表由 reading-list.js 填充，最近读过的书由 blog-reading_list.vue 渲染。
  */
 .reading-shelves {
   display: grid;

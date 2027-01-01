@@ -1,5 +1,5 @@
 /* 站内搜索及命中片段的布局，避免结果中的连续文本超出栏宽。
- * 对应 blog-list.html 和搜索卡片，命中片段由 blog-search_fragments.html 生成。
+ * 对应 blog-list.vue 和搜索卡片，命中片段由 blog-search_fragments.vue 生成。
  */
 .search-form.search-query-row {
   display: grid;

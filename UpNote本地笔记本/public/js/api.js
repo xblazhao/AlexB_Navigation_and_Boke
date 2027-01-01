@@ -9,6 +9,7 @@ export class ApiError extends Error {
   }
 }
 
+// 普通请求遇到 423 时通知界面上锁，锁定与解锁请求自行处理错误，避免重复弹窗。
 let lockHandler = null;
 export function setAppLockHandler(fn) { lockHandler = fn; }
 

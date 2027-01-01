@@ -1,5 +1,5 @@
 /* 文章题签按内容撑开。背景独立于文字，长标题、封面和标签不裁切。
- * 在公共正文规则之后覆盖 blog-post.html，更新栏宽时核对正文、目录与移动端。
+ * 在公共正文规则之后覆盖 blog-post.vue，更新栏宽时核对正文、目录与移动端。
  */
 .wrap.inner.post-wrap { padding-top: 0; }
 .post-header {

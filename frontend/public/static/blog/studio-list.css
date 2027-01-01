@@ -1,5 +1,5 @@
 /* 后台列表和筛选。表格保留批量操作与排序，手机端将同一行按字段名重新排版。
- * 与 admin-list.html 共用同一套列表 DOM，移动布局沿用桌面表格提供的列含义。
+ * 对应 admin-list.vue 的批量操作和单行状态按钮，移动布局复用表格列名。
  */
 #changelist { background: transparent; border: none; padding: 0; }
 #changelist.filtered {

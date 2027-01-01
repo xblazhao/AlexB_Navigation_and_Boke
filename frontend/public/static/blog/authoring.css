@@ -1,5 +1,5 @@
 /* 写作页面的专用列宽和编辑器排版，预览沿用正文的宋体标题和纸色。
- * Pages 为写作视图追加本文件，预览正文同时承接公共正文样式。
+ * server/document.js 为写作视图追加本文件，预览正文同时承接公共正文样式。
  */
 .authoring-page {
   --author-text: var(--studio-text, var(--ink));

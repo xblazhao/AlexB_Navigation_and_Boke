@@ -285,13 +285,14 @@ public class NotebookSyncService {
     }
 
     /**
-     * 按 xid 重叠窗口拉取增量实体分组，续页 token 固定本轮 toXid 水位。
+     * 按实体类型和主键分页读取变更。续页沿用首页快照的 xmin，末页将它作为下一轮起点。
+     * 后续快照可能读到新提交的实体，下一轮允许重复返回，以免跳过延迟提交的事务。
      *
-     * @param after after 查询参数，纯数字表示新轮次水位，非纯数字表示续页游标
+     * @param after 首次同步可留空，之后传入上次响应的数字水位或续页游标
      * @param pageToken 可选显式续页参数
-     * @param limit 单页实体组数上限 1..500
+     * @param limit 单页实体组数，非正数采用 200，最多 500
      * @param account 当前工作人员账号
-     * @return changes 接口响应
+     * @return 当前账号可读的实体和下一页游标，水位失效时要求重新获取快照
      */
     public Map<String, Object> changes(
             String after, String pageToken, int limit, Account account) {

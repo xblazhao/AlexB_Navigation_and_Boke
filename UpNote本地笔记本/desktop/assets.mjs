@@ -3,6 +3,7 @@ import { Resvg } from '@resvg/resvg-js';
 
 const mark = fs.readFileSync('public/mark.svg');
 const sizes = [16, 24, 32, 48, 64, 128, 256];
+// ICO 文件头占 6 字节，每个尺寸有 16 字节目录项，图片偏移从文件起点计算。
 const header = Buffer.alloc(6 + 16 * sizes.length);
 header[2] = 1;
 header[4] = sizes.length;

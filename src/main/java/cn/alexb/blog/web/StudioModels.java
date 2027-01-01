@@ -59,7 +59,7 @@ class StudioModels {
     /** 验证会话、CSRF 与工作人员权限的过滤器。 */
     private final SessionGate access;
 
-    /** 保存或删除媒体和网盘磁盘文件的服务。 */
+    /** 保存网盘文件并登记文件元数据。 */
     private final AssetStore assets;
 
     /** 电子书原件、章节和插图。 */
@@ -93,13 +93,13 @@ class StudioModels {
     private final AccountMail mail;
 
     /**
-     * 接入模型表单、关联选项、媒体写入和网盘下载服务。
+     * 接入模型表单、关联选项、电子书存储和网盘文件服务。
      *
      * @param db 站点业务数据的 JDBC 访问服务
      * @param pages 组装页面 JSON 模型和响应头的服务
      * @param studio 提供后台公共布局、表单和操作提示的服务
      * @param access 当前账号和后台访问权限的查询入口
-     * @param assets 管理媒体和网盘文件的存储服务
+     * @param assets 登记上传文件及磁盘位置的网盘服务
      * @param shelf 处理电子书与书目的关联
      * @param reader 提供与公开页面一致的正文或附件响应的控制器
      * @param projects 处理项目同步和关联记录清理的服务

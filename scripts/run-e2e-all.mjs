@@ -1,3 +1,4 @@
+/** 在临时数据库和独立客户端目录内联调博客与笔记本。默认在退出时停止测试服务。 */
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL, fileURLToPath} from 'node:url';

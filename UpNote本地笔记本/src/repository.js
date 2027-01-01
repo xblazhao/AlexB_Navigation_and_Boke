@@ -74,7 +74,7 @@ export class Repository {
       const mod = await import('./markdown.js');
       if (mod && typeof mod.extractTasks === 'function') this.md = mod;
     } catch {
-      // L2 markdown.js may not be present yet; fallback covers core tests.
+      // 加载失败时继续使用构造器中的基础解析器，允许打开本地笔记。
     }
     this.db.transaction(() => {
       const spaceCount = this.db.get('SELECT COUNT(*) AS c FROM spaces').c;

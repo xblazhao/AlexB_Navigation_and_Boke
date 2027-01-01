@@ -1,5 +1,4 @@
-// Minimal fallback used only when src/markdown.js is not yet available.
-// Once L2's markdown.js exists, repository dynamically loads and uses it.
+// 仓库初始化前提供基本的正文处理。完整 Markdown 模块加载失败时仍能提取任务。
 export function fallbackMarkdownTools() {
   return {
     extractTasks(source) {

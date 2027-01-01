@@ -1,6 +1,6 @@
 <template>
 <!-- 后台模型列表根据当前过滤、排序和权限显示可用的列与批量动作。
-     StudioLists 组装表头和筛选项，list-filters.js 依赖模板中的筛选分组标记。 -->
+     StudioLists 提供可用动作，studio-list.js 管理勾选。单行动作绑定独立表单，避免连带提交批量选择。 -->
 <nav class="object-tools" aria-label="管理操作" v-if="add_url || home_tools_url || public_url_settings || model_key==='librarybook'">
   <a v-if="public_url_settings" :href="public_url_settings">网站公网地址</a>
   <a v-if="home_tools_url" :href="home_tools_url">首页工具</a>

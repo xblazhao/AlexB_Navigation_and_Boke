@@ -1,3 +1,4 @@
+/** 覆盖待办的本地持久化、跨端合并、账号隔离和离线重试。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

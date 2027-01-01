@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="NotebookSyncIntegrationTestMapper">
+    <!-- 仅在隔离库核对令牌落库数据，生产设备列表不返回摘要。 -->
+    <select id="storedToken" resultType="java.util.LinkedHashMap">
+        select token_hash, device_id from blog_sync_token where token_hash=#{args[0]}
+    </select>
+
+    <insert id="grantPermissions">
+        insert into auth_user_user_permissions(user_id, permission_id)
+        select #{args[0]}, p.id from auth_permission p join blog_content_type ct on ct.id=p.content_type_id
+        where ct.app_label='blog' and p.codename in
+        <foreach collection="args[1]" item="code" separator="," open="(" close=")">#{code}</foreach>
+    </insert>
+
+    <!-- 绕过文章编辑服务，验证触发器能捕获独立事务的写入和删除。 -->
+    <select id="currentTransaction" resultType="java.util.LinkedHashMap">
+        select txid_current() as xid
+    </select>
+
+    <delete id="deletePost">
+        delete from blog_post where id=#{args[0]}
+    </delete>
+
+    <select id="tagCount" resultType="java.util.LinkedHashMap">
+        select count(*) as total from blog_tag
+    </select>
+
+    <select id="publishedPost" resultType="java.util.LinkedHashMap">
+        select id from blog_post where id=#{args[0]} and status='published' and publish_at &lt;= now()
+    </select>
+
+    <select id="replyCount" resultType="java.util.LinkedHashMap">
+        select count(*) as total from blog_comment where parent_id=#{args[0]}
+    </select>
+
+    <select id="createdCount" resultType="java.util.LinkedHashMap">
+        select count(*) as total from blog_post where starts_with(slug, #{args[0]})
+    </select>
+</mapper>

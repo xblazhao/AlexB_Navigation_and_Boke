@@ -58,6 +58,7 @@
         set transaction isolation level repeatable read read only
     </update>
 
+    <!-- 同一写入重试时复用已保存的结果。新实体另存客户端键与服务端主键的对应关系。 -->
     <update id="createMutation">
         create table if not exists blog_sync_mutation(
           mutation_id varchar(64) primary key,
@@ -78,6 +79,7 @@
           primary key(owner_id, entity_type, client_key))
     </update>
 
+    <!-- 回复请求按账号去重，同时核对内容指纹，避免同一请求号被用于不同回复。 -->
     <update id="createReplyReceipt">
         create table if not exists blog_sync_reply_receipt(
           owner_id bigint not null references auth_user(id) on delete cascade,
@@ -101,6 +103,7 @@
         update blog_sync_reply_receipt set comment_id=#{args[2]} where owner_id=#{args[0]} and request_id=#{args[1]}
     </update>
 
+    <!-- 全站唤醒序号只保留最新值，指定账号和设备的请求另存于 blog_sync_request。 -->
     <update id="createSignal">
         create table if not exists blog_sync_signal(
           id integer primary key check(id=1),
@@ -181,6 +184,7 @@ $$
         ]]>
     </update>
 
+    <!-- 触发器在业务写入的事务内维护实体版本和变更日志，回滚时两者一起撤销。 -->
     <update id="createTriggerFunction">
         <![CDATA[
 create or replace function blog_sync_trigger()
@@ -415,6 +419,7 @@ $$
         order by d.last_seen_at desc nulls last,d.device_id
     </select>
 
+    <!-- 取快照中最早仍活跃的事务号，避免用最大日志序号跳过尚未提交的写入。 -->
     <select id="snapshotHighWater" resultType="java.util.LinkedHashMap">
         select pg_snapshot_xmin(pg_current_snapshot())::text::bigint as xid
     </select>
@@ -430,6 +435,7 @@ $$
         where entity_type=#{args[0]} and entity_id=#{args[1]}
     </select>
 
+    <!-- 按实体合并同一窗口内的多次变更。下界包含起始事务，分页位置取上一页末尾的实体键。 -->
     <select id="changeGroups" resultType="java.util.LinkedHashMap">
         select entity_type,entity_id,max(seq) as max_seq from blog_sync_change
         where xid &gt;= #{args[0]} and (entity_type,entity_id) &gt; (#{args[1]},#{args[2]})

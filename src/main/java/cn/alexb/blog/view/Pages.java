@@ -33,7 +33,7 @@ import java.util.*;
  */
 @Component
 public class Pages {
-    /** 沿用旧表结构的数据库访问对象。 */
+    /** 读取公开文章路径、电子书目录和账号进度，并将页面模型编码为 JSON。 */
     private final Database db;
 
     /** 读取文章和站点设置并转换页面数据的业务对象。 */
@@ -101,7 +101,7 @@ public class Pages {
     }
 
     /**
-     * 为站点和请求组装 页面模型、SEO 信息和缓存头。
+     * 为站点和请求组装页面模型、SEO 信息和缓存头。
      *
      * @param req 本次页面或接口请求
      * @param view 布局内需要渲染的页面模板名

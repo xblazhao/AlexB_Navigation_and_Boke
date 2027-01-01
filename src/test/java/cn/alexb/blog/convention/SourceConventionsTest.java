@@ -3,6 +3,7 @@ package cn.alexb.blog.convention;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.source.doctree.DocCommentTree;
+import com.sun.source.doctree.DocTree;
 import com.sun.source.doctree.ParamTree;
 import com.sun.source.doctree.ThrowsTree;
 import com.sun.source.tree.ClassTree;
@@ -20,8 +21,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import javax.lang.model.element.Modifier;
 import javax.tools.ToolProvider;
@@ -69,6 +75,12 @@ class SourceConventionsTest {
                         if (!file.getFileName().toString().matches("[A-Z][A-Za-z0-9]*[.]java")) {
                             problems.add(file + " 文件名应采用大驼峰命名");
                         }
+                        for (var declaration : unit.getTypeDecls()) {
+                            if (declaration instanceof ClassTree type
+                                    && !file.endsWith(type.getSimpleName() + ".java")) {
+                                problems.add(file + " 顶层类型 " + type.getSimpleName() + " 应放在同名文件中");
+                            }
+                        }
                         int lineNumber = 0;
                         for (String line : Files.readAllLines(file)) {
                             lineNumber++;
@@ -103,6 +115,9 @@ class SourceConventionsTest {
      * @since 1.0.0
      */
     private static final class DocumentationScanner extends TreePathScanner<Void, Void> {
+        /** 用原始注释匹配日期，避免文档树输出转义中文。 */
+        private static final Pattern CREATED = Pattern.compile("创建日期\\s*(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
+
         /** 当前编译任务的文档树与源码坐标服务。 */
         private final DocTrees docs;
 
@@ -141,14 +156,29 @@ class SourceConventionsTest {
                     if (!hasTag(doc, "author")) {
                         report(tree, "类型缺少 @author");
                     }
-                    // 文档树的字符串输出可能转义中文，日期按原始注释文本匹配。
-                    if (!docs.getDocComment(getCurrentPath())
-                            .matches("(?s).*创建日期\\s*\\d{4}-\\d{2}-\\d{2}.*")) {
+                    var date = CREATED.matcher(docs.getDocComment(getCurrentPath()));
+                    if (!date.find()) {
                         report(tree, "类型缺少创建日期");
+                    } else {
+                        try {
+                            LocalDate.parse(date.group(1));
+                        } catch (DateTimeException invalid) {
+                            report(tree, "无效的创建日期 " + date.group(1));
+                        }
                     }
+                    var names = new HashSet<String>();
                     for (var parameter : tree.getTypeParameters()) {
-                        checkParam(doc, parameter, parameter.getName().toString(), true);
+                        names.add("<" + parameter.getName() + ">");
                     }
+                    if (tree.getKind() == Tree.Kind.RECORD) {
+                        for (var member : tree.getMembers()) {
+                            if (member instanceof VariableTree component
+                                    && !component.getModifiers().getFlags().contains(Modifier.STATIC)) {
+                                names.add(component.getName().toString());
+                            }
+                        }
+                    }
+                    checkParams(doc, tree, names);
                 }
             }
             return super.visitClass(tree, ignored);
@@ -165,16 +195,22 @@ class SourceConventionsTest {
         public Void visitMethod(MethodTree tree, Void ignored) {
             var doc = documentation(tree);
             if (doc != null) {
+                var names = new HashSet<String>();
                 for (var parameter : tree.getTypeParameters()) {
-                    checkParam(doc, parameter, parameter.getName().toString(), true);
+                    names.add("<" + parameter.getName() + ">");
                 }
                 for (var parameter : tree.getParameters()) {
-                    checkParam(doc, parameter, parameter.getName().toString(), false);
+                    names.add(parameter.getName().toString());
                 }
-                if (tree.getReturnType() != null
-                        && !"void".equals(tree.getReturnType().toString())
-                        && !hasTag(doc, "return")) {
+                checkParams(doc, tree, names);
+                boolean returns = tree.getReturnType() != null && !"void".equals(tree.getReturnType().toString());
+                if (returns && !hasTag(doc, "return")) {
                     report(tree, "缺少 @return");
+                }
+                long returnTags = doc.getBlockTags().stream()
+                        .filter(tag -> tag.getKind() == DocTree.Kind.RETURN).count();
+                if (returnTags > (returns ? 1 : 0)) {
+                    report(tree, "多余的 @return");
                 }
                 for (var exception : tree.getThrows()) {
                     String type = simpleName(exception.toString());
@@ -195,7 +231,7 @@ class SourceConventionsTest {
         }
 
         /**
-         * 只检查类型直接声明的字段、枚举值和记录组件。
+         * 检查类型直接声明的字段和枚举值。记录组件已在所属类型的参数标签中核对。
          *
          * @param tree 变量声明
          * @param ignored 扫描器未使用附加参数
@@ -204,16 +240,10 @@ class SourceConventionsTest {
         @Override
         public Void visitVariable(VariableTree tree, Void ignored) {
             var parent = getCurrentPath().getParentPath();
-            if (parent.getLeaf() instanceof ClassTree type) {
-                if (type.getKind() == Tree.Kind.RECORD
-                        && !tree.getModifiers().getFlags().contains(Modifier.STATIC)) {
-                    var doc = docs.getDocCommentTree(parent);
-                    if (doc != null) {
-                        checkParam(doc, tree, tree.getName().toString(), false);
-                    }
-                } else {
-                    documentation(tree);
-                }
+            if (parent.getLeaf() instanceof ClassTree type
+                    && (type.getKind() != Tree.Kind.RECORD
+                            || tree.getModifiers().getFlags().contains(Modifier.STATIC))) {
+                documentation(tree);
             }
             return super.visitVariable(tree, ignored);
         }
@@ -249,22 +279,31 @@ class SourceConventionsTest {
         }
 
         /**
-         * 区分同名的类型参数与普通参数，并要求标签含有说明文字。
+         * 双向核对声明和注释，检测改名或删除参数后遗留的标签。类型参数以尖括号与普通参数区分。
          *
          * @param doc 所属类型或方法的文档
-         * @param tree 当前参数节点
-         * @param name 参数名
-         * @param generic 是否为泛型参数
+         * @param tree 类型或方法声明
+         * @param expected 声明中需要逐个说明的参数和记录组件
          */
-        private void checkParam(DocCommentTree doc, Tree tree, String name, boolean generic) {
-            if (doc.getBlockTags().stream()
-                    .noneMatch(
-                            tag ->
-                                    tag instanceof ParamTree param
-                                            && param.isTypeParameter() == generic
-                                            && name.equals(param.getName().toString())
-                                            && !param.getDescription().isEmpty())) {
-                report(tree, "缺少 @param " + (generic ? "<" + name + ">" : name));
+        private void checkParams(DocCommentTree doc, Tree tree, Set<String> expected) {
+            var documented = new HashSet<String>();
+            for (var tag : doc.getBlockTags()) {
+                if (!(tag instanceof ParamTree param)) {
+                    continue;
+                }
+                String name = param.isTypeParameter() ? "<" + param.getName() + ">" : param.getName().toString();
+                if (!expected.contains(name)) {
+                    report(tree, "声明中不存在 @param " + name);
+                } else if (!documented.add(name)) {
+                    report(tree, "重复的 @param " + name);
+                } else if (param.getDescription().isEmpty()) {
+                    report(tree, "@param " + name + " 缺少说明");
+                }
+            }
+            for (var name : expected) {
+                if (!documented.contains(name)) {
+                    report(tree, "缺少 @param " + name);
+                }
             }
         }
 

@@ -1,3 +1,4 @@
+/** 在测试安装目录演练客户端更新，检查更新程序的执行结果。 */
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';

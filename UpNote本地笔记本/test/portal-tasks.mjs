@@ -1,3 +1,4 @@
+/** 用隔离站点和临时笔记本验证首页待办的跨端同步。 */
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';

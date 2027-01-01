@@ -1,5 +1,5 @@
 /* 为看剧周历、片目网格和站内播放器提供沿用博客主题的布局。
- * 对应 blog-kanju.html，周历和播放器的状态样式依赖模板上的 ARIA 属性。
+ * 对应 blog-kanju.vue，周历和播放器的状态样式依赖模板上的 ARIA 属性。
  */
 .screen-room {
   min-height: 64vh;

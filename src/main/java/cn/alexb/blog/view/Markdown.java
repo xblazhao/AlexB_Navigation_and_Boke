@@ -59,7 +59,7 @@ public class Markdown {
                             + "|(?<block>^ {0,3}\\$\\$[ \\t]*\\R(?s:.*?)^ {0,3}\\$\\$[ \\t]*$)"
                             + "|(?<inline>\\$(?!\\$)[^$\r\n]{1,3001}(?<!\\\\)\\$)");
 
-    /** 生成公式 MathML 的 公式工作进程接口。 */
+    /** 将公式交给 KaTeX 工作进程生成 MathML。 */
     private final EquationRenderer equationRenderer;
 
     /** 解析 Markdown 文本的 CommonMark 解析器。 */

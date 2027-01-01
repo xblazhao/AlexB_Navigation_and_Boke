@@ -521,7 +521,7 @@ class AccountCenter {
     }
 
     /**
-     * 渲染独立资料页面，敏感字段不放入 页面模型。
+     * 组装当前账号的资料页模型，排除密码与会话凭据。
      *
      * @param request 当前请求
      * @param status HTTP 状态

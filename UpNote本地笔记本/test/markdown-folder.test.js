@@ -1,3 +1,4 @@
+/** 使用临时目录验证磁盘 Markdown 文件和本地笔记之间的同步。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';

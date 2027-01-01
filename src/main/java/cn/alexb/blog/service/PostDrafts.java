@@ -14,7 +14,7 @@ import java.util.UUID;
 /**
  * 保存账号私有的文章工作副本，避免自动保存覆盖正式记录或其他编辑窗口。
  *
- * <p>浏览器编辑器使用工作副本键和修订号保存进度。正式保存由 {@link PostEditing} 负责，提交后清理由 {@code main.js} 对照发起提交的副本执行。
+ * <p>浏览器编辑器使用工作副本键和修订号保存进度。提交后服务器按修订号清理工作副本，{@code main.js} 清理本次提交对应的本机草稿。
  *
  * <p>创建日期 2026-12-17。
  *
@@ -45,7 +45,7 @@ public class PostDrafts {
      *
      * @param owner 当前已登录的作者
      * @param postId 正式文章编号或当前新文章窗口的负临时编号
-     * @return 包含草稿及其修改基线的接口模型
+     * @return 含修订号和修改基线的工作副本，当前作者没有副本时返回空映射
      */
     public Map<String, Object> find(long owner, long postId) {
         var row =

@@ -304,17 +304,8 @@ class LegacyDatabaseTest {
             session.insert("LegacyDatabaseTestMapper.seedProject");
             session.insert("LegacyDatabaseTestMapper.seedDrive");
             session.update("LegacyDatabaseTestMapper.advanceSequences");
-            runner.run("alter table blog_content_type rename to django_content_type");
-            runner.run("alter sequence blog_content_type_id_seq rename to django_content_type_id_seq");
-            runner.run("alter table blog_admin_history rename to django_admin_log");
-            runner.run("alter table django_admin_log rename constraint "
-                    + "blog_admin_history_pkey to django_admin_log_pkey");
-            runner.run("create table django_session (session_key text primary key)");
-            runner.run("insert into django_session values ('legacy-session')");
-            runner.run("create table django_migrations (id integer primary key)");
-            runner.run("insert into django_migrations values (1)");
-            runner.run("insert into django_admin_log(action_time,object_repr,action_flag,change_message,user_id,"
-                    + "content_type_id) values(now(),'历史文章',2,'旧操作记录',1,1)");
+            // 等种子数据写完，再把表名和关联约束还原成迁移前的形态。
+            session.update("LegacyDatabaseTestMapper.prepareLegacyTables");
         }
         Files.writeString(Files.createDirectories(data.resolve("drive")).resolve("old-drive-file"),
                 LEGACY_DRIVE_BODY);
@@ -325,15 +316,11 @@ class LegacyDatabaseTest {
                 .withProperty("blog.command", "upgrade_db")
                 );
         new Database(upgrade, new ObjectMapper()).close();
-        new Database(upgrade, new ObjectMapper()).close(); // 重复执行显式升级，防止破坏已迁移的数据。
-        try (var db = postgres.connect(); var statement = db.createStatement();
-                var result = statement.executeQuery(
-                        "select (select count(*) from blog_admin_history),"
-                        + "(select count(*) from pg_class where relnamespace='public'::regnamespace"
-                        + " and relname like '%django%')")) {
-            assertTrue(result.next());
-            assertEquals(1, result.getLong(1));
-            assertEquals(0, result.getLong(2));
+        // 第二次升级必须保留历史记录，且不能重建旧表、序列或索引。
+        try (var migrated = new Database(upgrade, new ObjectMapper())) {
+            var counts = migrated.optional("LegacyDatabaseTestMapper.upgradedHistoryCounts");
+            assertEquals(1L, counts.get("history_rows"));
+            assertEquals(0L, counts.get("legacy_objects"));
         }
         application =
                 (ServletWebServerApplicationContext)

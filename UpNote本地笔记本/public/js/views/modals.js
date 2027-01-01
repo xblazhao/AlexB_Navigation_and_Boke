@@ -1,5 +1,6 @@
 import { escapeHtml, formatDate, uploadErrorCodeMeta } from '../utils.js';
 
+// 标题为纯文本，正文是调用方组装的 HTML，插入用户数据前需在各自模板中转义。
 function modalShell(title, body, { wide = false, noClose = false } = {}) {
   return `<div class="modal-backdrop">
     <div class="modal-card ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}" data-modal-box="1">

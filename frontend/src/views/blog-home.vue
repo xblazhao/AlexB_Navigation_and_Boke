@@ -1,5 +1,5 @@
 <template>
-<!-- 首页各布局共用搜索、常用网站、个人工具与阅读模块，默认使用云起山水。
+<!-- 首页各布局共用搜索、导航、个人工具和阅读模块。待办同步需登录并主动开启。
      初始模型来自 CatalogPages，portal.js 管理浏览器状态和交互。 -->
 <div class="portal-stage" :class="{'ink-stage':inkScene}">
   <img class="portal-wall" :key="scene.id" :srcset="scene.id==='yunqi'?inkSources:undefined" :src="scene.src" alt="" fetchpriority="high" data-scene-image>

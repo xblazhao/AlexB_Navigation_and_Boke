@@ -146,7 +146,7 @@ public class NotebookSyncWebController {
      * 后台本地笔记本同步配对与管理入口页面。
      *
      * @param req 当前后台请求
-     * @return 页面响应
+     * @return 供工作人员管理设备及配对令牌的后台页面模型
      */
     @GetMapping({"/admin/blog/notebook-sync/", "/admin/blog/notebook-sync"})
     public ResponseEntity<String> adminPage(HttpServletRequest req) {

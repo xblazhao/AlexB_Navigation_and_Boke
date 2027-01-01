@@ -13,6 +13,7 @@ const base = '/library/files/' + encodeURIComponent(props.book.revision) + '/';
 const isPdf = props.book.format === 'pdf';
 const isKindle = ['mobi','azw3'].includes(props.book.format);
 const unit = isPdf ? '页' : '节';
+// 同一书目更换文件后 revision 会变化，旧进度只属于原文件和原读者。
 const key = progressKey(props.owner, props.book.revision);
 const local = typeof window === 'undefined' ? {} : stored(key, {});
 const start: Position = local.changed > (props.initial?.changed || 0) ? local : props.initial || {chapter: 1, fraction: 0, changed: 0};
@@ -55,6 +56,7 @@ let restoring = false;
 let latest: Position | undefined;
 const frame = () => new Promise<void>(done => requestAnimationFrame(() => done()));
 
+/** 合并连续滚动产生的保存请求。旧请求的回执不能覆盖更新的位置。 */
 async function sync() {
     clearTimeout(saveTimer);
     const data = latest;
@@ -74,6 +76,7 @@ async function sync() {
     }
 }
 
+/** 记录节内滚动范围的万分比，恢复位置时忽略程序自动触发的滚动。 */
 function record() {
     if (loading.value || error.value || restoring || !screen.value || stopped) return;
     const view = screen.value;
@@ -101,6 +104,7 @@ async function drawPdf() {
     await pdf.draw(number.value, Math.max(200, width), zoom.value, paper.value);
 }
 
+/** 切换章节或 PDF 页时取消前一次加载，用请求序号过滤已返回的旧内容。 */
 async function load(target: number, position = 0) {
     if (stopped || !Number.isInteger(target) || target < 1 || target > count.value) return;
     const request = ++turn;
@@ -135,6 +139,7 @@ async function load(target: number, position = 0) {
                 img.src = base + 'image/' + img.dataset.illustration + '/';
             }
         }
+        // 恢复 EPUB 位置前给插图留出解码时间，慢图最多阻塞 1.5 秒。
         if (position && images.length) {
             await Promise.race([Promise.allSettled(images.map(img => img.decode())), new Promise(r => setTimeout(r, 1500))]);
         }

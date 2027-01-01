@@ -161,6 +161,7 @@ internal sealed partial class Desk {
         string query=search.Text.Trim();
         int first=offset;
         var records=await ReadCatalogRecords(library?"library_book":"home_tools");
+        // 查询期间用户可能已切换目录或搜索词，过期结果不能清空新列表。
         if (requestId!=request) return;
         notes.Children.Clear();
         if (library) {

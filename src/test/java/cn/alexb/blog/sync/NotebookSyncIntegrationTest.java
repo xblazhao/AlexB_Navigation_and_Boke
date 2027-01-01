@@ -1,5 +1,7 @@
 package cn.alexb.blog.sync;
 
+import static cn.alexb.blog.dao.Database.number;
+import static cn.alexb.blog.dao.Database.string;
 import static org.junit.jupiter.api.Assertions.*;
 
 import cn.alexb.blog.BlogApplication;
@@ -12,8 +14,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -29,8 +31,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
@@ -47,13 +47,12 @@ import java.util.concurrent.TimeUnit;
  * @author AlexB
  */
 @TestInstance(Lifecycle.PER_CLASS)
-@TestMethodOrder(OrderAnnotation.class)
 class NotebookSyncIntegrationTest {
     /** Jackson JSON 编解码器。 */
     private final ObjectMapper json = new ObjectMapper();
 
     /** JUnit 提供的临时数据目录。 */
-    Path tempDir;
+    private Path tempDir;
 
     /** 临时 PostgreSQL 实例。 */
     private PostgresFixture postgres;
@@ -94,11 +93,12 @@ class NotebookSyncIntegrationTest {
     /**
      * 初始化临时数据库、完整应用、账号与令牌，全程只访问 127.0.0.1。
      *
+     * @param directory 由 JUnit 分配且在整组用例结束后清理的目录
      * @throws Exception 启动临时集群或应用失败时
      */
     @BeforeAll
-    void startEnvironment() throws Exception {
-        tempDir = Files.createTempDirectory("nb-sync-it");
+    void startEnvironment(@TempDir Path directory) throws Exception {
+        tempDir = directory;
         Path pgDir = tempDir.resolve("pg");
         Files.createDirectories(pgDir);
         postgres = new PostgresFixture(pgDir);
@@ -166,19 +166,13 @@ class NotebookSyncIntegrationTest {
      * 验证令牌摘要存储、Bearer 认证、撤销/过期/降权失效、非 staff 拒绝与 CSRF 规则。
      */
     @Test
-    @Order(1)
     void tokensBearerCsrfAndStaffBoundaries() {
         var tokenRows = db.rows("NotebookSyncMapper.tokenListByOwner", adminId);
         assertFalse(tokenRows.isEmpty());
-        String storedHash = run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement();
-                 var rs = s.executeQuery("select token_hash from blog_sync_token where token_hash='"
-                         + AccountDevices.digest(adminToken) + "'")) {
-                assertTrue(rs.next(), "应能找到超管令牌的摘要行");
-                return rs.getString(1);
-            }
-        });
-        assertEquals(AccountDevices.digest(adminToken), storedHash);
+        String digest = AccountDevices.digest(adminToken);
+        var stored = db.optional("NotebookSyncIntegrationTestMapper.storedToken", digest);
+        assertNotNull(stored);
+        assertEquals(digest, stored.get("token_hash"));
 
         var bearerSession = send(null, "GET", "/notebook-sync/v1/session", null, adminToken, null);
         assertEquals(200, bearerSession.statusCode(), bearerSession.body());
@@ -189,8 +183,7 @@ class NotebookSyncIntegrationTest {
         assertEquals(serverId, UUID.fromString(serverId).toString());
         assertEquals(serverId, map(getJson(writerToken, "/notebook-sync/v1/session")).get("serverId"));
         assertEquals("device-alpha", sessionBody.get("deviceId"));
-        assertEquals("device-alpha", queryScalar("select device_id from blog_sync_token where token_hash='"
-                + AccountDevices.digest(adminToken) + "'"));
+        assertEquals("device-alpha", stored.get("device_id"));
 
         Map<String, Object> mutationBody = map("deviceId", "dev-csrf", "mutations", List.of(
                 mutation("tag", "", "upsert", 0, false, map("name", "CSRF标签"), null, null)));
@@ -225,8 +218,7 @@ class NotebookSyncIntegrationTest {
                 Instant.now().minusSeconds(60));
         assertEquals(401, send(null, "GET", "/notebook-sync/v1/session", null, expiredRaw, null).statusCode());
 
-        // 撤销测试令牌后立即失效。
-        // 单独创建一枚令牌用于测试撤销，避免撤销 adminToken 影响后续用例。
+        // 使用独立令牌验证撤销，避免使共享的管理员登录状态失效。
         var extra = send(adminSession, "POST", "/notebook-sync/web/tokens",
                 map("name", "待撤销", "deviceId", "revoke-dev"), null, adminCsrf);
         String extraRaw = string(map(extra.body()).get("token"));
@@ -247,20 +239,13 @@ class NotebookSyncIntegrationTest {
         db.execute("NotebookSyncMapper.tokenInsert", UUID.randomUUID().toString(), writerId, "降权令牌",
                 "demote-dev", AccountDevices.digest(demoteRaw), "demote", Instant.now(), null);
         assertEquals(200, send(null, "GET", "/notebook-sync/v1/session", null, demoteRaw, null).statusCode());
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement()) {
-                s.executeUpdate("update auth_user set is_staff=false where id=" + writerId);
-            }
-            return null;
-        });
-        int demotedStatus = send(null, "GET", "/notebook-sync/v1/session", null, demoteRaw, null).statusCode();
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement()) {
-                s.executeUpdate("update auth_user set is_staff=true where id=" + writerId);
-            }
-            return null;
-        });
-        assertTrue(demotedStatus == 401 || demotedStatus == 403);
+        db.update("auth_user", writerId, map("is_staff", false));
+        try {
+            int status = send(null, "GET", "/notebook-sync/v1/session", null, demoteRaw, null).statusCode();
+            assertTrue(status == 401 || status == 403);
+        } finally {
+            db.update("auth_user", writerId, map("is_staff", true));
+        }
 
         var status = send(adminSession, "GET", "/notebook-sync/web/status", null, null, null);
         assertEquals(200, status.statusCode(), status.body());
@@ -272,13 +257,10 @@ class NotebookSyncIntegrationTest {
     }
 
     /**
-     * 验证 PostEditing、原始 SQL 与物理删除触发器捕获、延迟事务 xid 重叠窗口和游标分页。
-     *
-     * @throws Exception 原始 JDBC 操作异常时
+     * 验证文章编辑、独立事务与物理删除触发器产生的变更，覆盖延迟提交和游标分页。
      */
     @Test
-    @Order(2)
-    void snapshotChangesAndXidOverlap() throws Exception {
+    void snapshotChangesAndXidOverlap() {
         long linkedTarget = createBarePost("链接目标文章", "target-slug", "published");
         var createdResult = firstResult(mutate("device-alpha", mutation("post", "", "upsert", 0, false,
                 map("title", "同步文章", "body", "首版正文\n\n[参考](/post/target-slug/)", "status", "draft",
@@ -293,13 +275,7 @@ class NotebookSyncIntegrationTest {
         assertTrue(item.get("origin").toString().startsWith("device:"), item.toString());
 
         // outbound_ids 只收普通正文链接、解析 blog_postslug 历史别名，排除图片/代码/外站/自引用并去重排序。
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement()) {
-                s.executeUpdate("insert into blog_postslug(slug,post_id) values('target-old-alias',"
-                        + linkedTarget + ") on conflict(slug) do nothing");
-            }
-            return null;
-        });
+        db.execute("PostEditingMapper.saveInsertPostslug", "target-old-alias", linkedTarget);
         createBarePost("不应计入外链引用", "excluded-target", "draft");
         String selfSlug = string(data.get("slug"));
         String richBody = "[别名引用](/post/target-old-alias/)\n\n"
@@ -317,24 +293,18 @@ class NotebookSyncIntegrationTest {
         assertEquals(List.of("target-old-alias", "future-notebook-post", selfSlug), richData.get("outbound_slugs"));
 
         String cursor = sessionHighWater();
-        try (var c = postgres.connect(); var s = c.createStatement()) {
-            s.executeUpdate("update blog_post set title='SQL直改标题' where id=" + postId);
-        }
+        db.update("blog_post", number(postId), map("title", "SQL直改标题"));
         var pulled = changesAll(adminToken, cursor, 200);
         Map<String, Object> updatedPost = findItem(pulled.items(), "post", postId);
         assertNotNull(updatedPost);
         assertEquals("SQL直改标题", map(updatedPost.get("data")).get("title"));
 
-        // 再插入两篇用于物理删除墓碑验证，其中一篇直接 JDBC DELETE。
+        // 跳过永久删除服务，确认数据库触发器本身也会记录删除。
         long rawDeleteId = createBarePost("将被物理删除", "raw-delete-me", "draft");
-        long bareTargetId = createBarePost("正文外键清理", "cleaned-after-delete", "draft");
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement()) {
-                s.executeUpdate("delete from blog_post_tags where post_id=" + rawDeleteId);
-                s.executeUpdate("delete from blog_postslug where post_id=" + rawDeleteId);
-                s.executeUpdate("delete from blog_post where id=" + rawDeleteId);
-            }
-            return null;
+        db.transaction(() -> {
+            db.execute("PostDeletionMapper.removeDeletePostTags", rawDeleteId);
+            db.execute("PostDeletionMapper.removeDeletePostslug", rawDeleteId);
+            return db.execute("NotebookSyncIntegrationTestMapper.deletePost", rawDeleteId);
         });
         var afterDelete = changesAll(adminToken, string(pulled.finalCursor()), 200);
         Map<String, Object> tomb = findItem(afterDelete.items(), "post", Long.toString(rawDeleteId));
@@ -362,52 +332,43 @@ class NotebookSyncIntegrationTest {
         }
         assertTrue(seenKeys.contains("post:" + postId));
 
-        // 延迟提交长事务 T1 与后提交 T2：重叠窗口保证不丢 T1，也不永久跳过 T2。
+        // 甲先写入、乙先提交，两条变更都应出现在本轮拉取结果中。
         long txPostA = createBarePost("事务甲原题", "tx-post-a", "draft");
         long txPostB = createBarePost("事务乙原题", "tx-post-b", "draft");
         String beforeTx = sessionHighWater();
-        try (Connection t1 = postgres.connect()) {
-            t1.setAutoCommit(false);
-            try (Statement s1 = t1.createStatement()) {
-                s1.executeUpdate("update blog_post set title='T1延迟提交' where id=" + txPostA);
-                long txid1 = scalarLong(t1, "select txid_current()");
-                try (var c2 = postgres.connect(); var s2 = c2.createStatement()) {
-                    s2.executeUpdate("update blog_post set title='T2先提交' where id=" + txPostB);
-                    long txid2 = scalarLong(c2, "select txid_current()");
-                    assertTrue(txid2 != txid1);
-                }
-                t1.commit();
-            }
-        }
+        db.transaction(() -> {
+            db.update("blog_post", txPostA, map("title", "T1延迟提交"));
+            var firstId = db.optional("NotebookSyncIntegrationTestMapper.currentTransaction").get("xid");
+            // Database 按线程复用事务。让乙在独立线程中写入并等它提交，再提交甲。
+            var second = runAsync(() -> db.transaction(() -> {
+                db.update("blog_post", txPostB, map("title", "T2先提交"));
+                return db.optional("NotebookSyncIntegrationTestMapper.currentTransaction").get("xid");
+            }));
+            assertNotEquals(firstId, run(() -> second.get(10, TimeUnit.SECONDS)));
+            return null;
+        });
         var overlapItems = changesAll(adminToken, beforeTx, 50).items();
         assertEquals("T1延迟提交", map(findItem(overlapItems, "post", Long.toString(txPostA)).get("data")).get("title"));
         assertEquals("T2先提交", map(findItem(overlapItems, "post", Long.toString(txPostB)).get("data")).get("title"));
 
-        // 更严格重叠场景：T1 未提交期间只拉到 toXid 前已结束事务，提交 T1 后 from 新水位仍能拉到 T1。
+        // 读完一轮分页后才提交慢事务，下一轮必须补回这条变更。
         long slowPost = createBarePost("慢事务原始标题", "slow-tx-post", "draft");
         String roundStart = sessionHighWater();
-        try (Connection slow = postgres.connect()) {
-            slow.setAutoCommit(false);
-            try (Statement st = slow.createStatement()) {
-                st.executeUpdate("update blog_post set title='慢事务最终标题' where id=" + slowPost);
-            }
+        String drainedCursor = db.transaction(() -> {
+            db.update("blog_post", slowPost, map("title", "慢事务最终标题"));
             var mid = map(getJson(adminToken, "/notebook-sync/v1/changes?after=" + roundStart));
-            String midCursor = string(mid.get("nextCursor"));
-            // mid 可能处于 opaque 页，先循环到底推进到本轮 toXid 纯数字水位。
-            String drainedCursor = drainCursor(adminToken, midCursor);
-            slow.commit();
-            var afterCommit = changesAll(adminToken, drainedCursor, 100).items();
-            Map<String, Object> slowItem = findItem(afterCommit, "post", Long.toString(slowPost));
-            assertNotNull(slowItem, "重叠窗口必须重新拉到本轮开始后提交的 T1 变更");
-            assertEquals("慢事务最终标题", map(slowItem.get("data")).get("title"));
-        }
+            return drainCursor(adminToken, string(mid.get("nextCursor")));
+        });
+        var afterCommit = changesAll(adminToken, drainedCursor, 100).items();
+        var slowItem = findItem(afterCommit, "post", Long.toString(slowPost));
+        assertNotNull(slowItem, "提交较晚的变更应由下一轮同步拉取");
+        assertEquals("慢事务最终标题", map(slowItem.get("data")).get("title"));
     }
 
     /**
      * 验证 mutation 幂等、clientKey 映射、版本冲突、标签、回收站状态机、专栏、reader_progress 与评论。
      */
     @Test
-    @Order(3)
     void mutationSemanticsAndDomainRules() {
         String mid = UUID.randomUUID().toString();
         var first = firstResult(mutate("device-alpha",
@@ -440,16 +401,17 @@ class NotebookSyncIntegrationTest {
         assertNotNull(stale.get("currentItem"));
         assertEquals("幂等文章", map(map(stale.get("currentItem")).get("data")).get("title"));
 
-        String slugBefore = queryScalar("select slug from blog_post where id=" + postId);
+        long publicPost = createBarePost("链接目标与评论", "occupied-for-mutation", "published");
+        String slugBefore = string(db.optional("PostEditingMapper.resolveSlugSelectPost", number(postId)).get("slug"));
         var slugConflict = firstResult(mutate("device-alpha", mutation("post", postId, "upsert",
-                remoteVersion, false, map("slug", "target-slug"), null, null)));
+                remoteVersion, false, map("slug", "occupied-for-mutation"), null, null)));
         assertEquals(false, slugConflict.get("ok"), slugConflict.toString());
         assertEquals("VALIDATION_ERROR", slugConflict.get("code"), slugConflict.toString());
         assertTrue(string(slugConflict.get("message")).contains("链接已被另一篇文章使用"),
                 slugConflict.toString());
         assertNotNull(slugConflict.get("currentItem"), slugConflict.toString());
         assertTrue(number(slugConflict.get("currentVersion")) >= remoteVersion);
-        assertEquals(slugBefore, queryScalar("select slug from blog_post where id=" + postId));
+        assertEquals(slugBefore, db.optional("PostEditingMapper.resolveSlugSelectPost", number(postId)).get("slug"));
 
         var missing = firstResult(mutate("device-alpha", mutation("post", "99999999", "upsert", 0,
                 false, map("title", "不应复活"), null, null)));
@@ -457,13 +419,13 @@ class NotebookSyncIntegrationTest {
         assertNull(missing.get("currentItem"));
         assertTrue(string(missing.get("message")).contains("已被删除或不存在"), missing.toString());
 
-        long tagCountBefore = scalarDb("select count(*) from blog_tag");
+        long tagCountBefore = number(db.optional("NotebookSyncIntegrationTestMapper.tagCount").get("total"));
         var withTags = firstResult(mutate("device-alpha", mutation("post", postId, "upsert", remoteVersion, false,
                 map("tag_names", List.of("同步新建标签Z")), UUID.randomUUID().toString(), null)));
         assertEquals(true, withTags.get("ok"), withTags.toString());
-        assertTrue(scalarDb("select count(*) from blog_tag") > tagCountBefore);
+        assertTrue(number(db.optional("NotebookSyncIntegrationTestMapper.tagCount").get("total")) > tagCountBefore);
 
-        // writer 无 delete_post、无 change_site、无 add_tag 对应的新建标签权限。
+        // 编辑账号有添加标签的权限，但不能永久删除文章或修改站点设置。
         long writerVersion = versionOf("post", postId);
         var writerDelete = firstResult(mutate("device-writer", writerToken,
                 mutation("post", postId, "delete", writerVersion, true, Map.of(), null, null)));
@@ -493,12 +455,7 @@ class NotebookSyncIntegrationTest {
                         ? null
                         : map(map(republish.get("item")).get("data")).get("publish_at"),
                 "立即发布必须补齐 publish_at，否则博客公开查询会漏掉 NULL 日期");
-        assertTrue(
-                scalarDb(
-                                "select count(*) from blog_post where id="
-                                        + postId
-                                        + " and status='published' and publish_at is not null and publish_at<=now()")
-                        >= 1);
+        assertNotNull(db.optional("NotebookSyncIntegrationTestMapper.publishedPost", number(postId)));
 
         var pageAuto = firstResult(mutate("device-alpha", mutation("page", "", "upsert", 0, false,
                 map("title", "自动地址独立页", "slug", "", "body", "正文", "public", false), null, null)));
@@ -514,11 +471,7 @@ class NotebookSyncIntegrationTest {
                         "demo_url", "/demo/", "technology", "Java", "order", 3, "public", false), null, null)));
         assertEquals(true, projAuto.get("ok"), projAuto.toString());
         assertNotNull(map(map(projAuto.get("item")).get("data")).get("github"));
-        assertTrue(
-                scalarDb(
-                                "select count(*) from blog_sync_entity_state"
-                                        + " where entity_type='site_presentation' and entity_id='1'")
-                        >= 1);
+        assertNotNull(db.optional("NotebookSyncMapper.stateOne", "site_presentation", "1"));
 
         long noConfirmV = number(map(republish.get("item")).get("version"));
         var noConfirm = firstResult(mutate("device-alpha", mutation("post", postId, "delete", noConfirmV, false,
@@ -532,7 +485,7 @@ class NotebookSyncIntegrationTest {
         // home_tools 空专栏与改名重定向完整路径。
         var series = new ArrayList<Map<String, Object>>();
         series.add(map("name", "空专栏", "slug", "empty-column", "intro", "还没有章节", "post_ids", List.of()));
-        series.add(map("name", "更名专栏", "slug", "before-name", "intro", "", "post_ids", List.of(number(barePostId()))));
+        series.add(map("name", "更名专栏", "slug", "before-name", "intro", "", "post_ids", List.of(publicPost)));
         var htSaved = firstResult(mutate("device-alpha", mutation("home_tools", "1", "upsert",
                 versionOf("home_tools", "1"), false, map("series", series, "search_mode", "both"), null, null)));
         assertEquals(true, htSaved.get("ok"), htSaved.toString());
@@ -541,16 +494,15 @@ class NotebookSyncIntegrationTest {
         assertEquals(List.of(), list(seriesData.get(0).get("post_ids")));
 
         series.set(1, map("name", "更名专栏", "slug", "after-name", "intro", "",
-                "post_ids", List.of(number(barePostId()))));
+                "post_ids", List.of(publicPost)));
         var htRenamed = firstResult(mutate("device-alpha", mutation("home_tools", "1", "upsert",
                 versionOf("home_tools", "1"), false, map("series", series), null, null)));
         assertEquals(true, htRenamed.get("ok"), htRenamed.toString());
-        assertEquals("/series/after-name/", run(() -> queryScalar(
-                "select target from blog_slug_redirect where model='series' and old_slug='before-name'")));
+        var redirect = db.optional("NotebookSyncMapper.redirectRow", "series", "before-name");
+        assertEquals("/series/after-name/", redirect.get("target"));
 
-        // site introduction 与 reading_category_id 绑定解绑。
-        long categoryId = scalarLongDb(
-                "insert into blog_category(name,slug) values('阅读绑定分类','reading-bind') returning id");
+        // 验证关于页和阅读栏目的分类绑定随站点配置一起保存。
+        long categoryId = db.insert("blog_category", map("name", "阅读绑定分类", "slug", "reading-bind"));
         var siteSaved = firstResult(mutate("device-alpha", mutation("site", "1", "upsert", versionOf("site", "1"),
                 false, map("introduction", "# 新版关于我\n\n介绍内容", "reading_category_id", categoryId), null, null)));
         assertEquals(true, siteSaved.get("ok"), siteSaved.toString());
@@ -563,13 +515,7 @@ class NotebookSyncIntegrationTest {
         Map<String, Object> progData = map(map(prog.get("item")).get("data"));
         assertEquals(adminId, number(progData.get("owner_id")));
         assertEquals(false, progData.get("payload"));
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement()) {
-                s.executeUpdate("insert into blog_reader_progress(owner_id,item,changed,payload) values("
-                        + writerId + ",'later:1',1,'{}') on conflict(owner_id,item) do nothing");
-            }
-            return null;
-        });
+        db.execute("ReaderSyncMapper.saveInsertReaderProgress", writerId, "later:" + publicPost, 1L, "{}");
         var adminSnapshot = snapshotAll(adminToken);
         for (var item : adminSnapshot) {
             if ("reader_progress".equals(item.get("type"))) {
@@ -581,8 +527,7 @@ class NotebookSyncIntegrationTest {
             assertNotEquals("site_presentation", item.get("type"), "非超管不能收到 site_presentation");
         }
 
-        // 评论新建 pending、审核、staff 回复与本人撤回。
-        long publicPost = createPublicCommentablePost();
+        // 待审评论只有通过审核后才允许回复，撤回操作要核对作者。
         var pendingComment = firstResult(mutate("device-alpha", mutation("comment", "", "upsert", 0, false,
                 map("post_id", publicPost, "body", "一条待审评论"), null, null)));
         assertEquals(true, pendingComment.get("ok"), pendingComment.toString());
@@ -606,7 +551,8 @@ class NotebookSyncIntegrationTest {
         var replyRetry = postAction(adminToken, replyRequest);
         assertEquals(200, replyRetry.statusCode(), replyRetry.body());
         assertEquals(replyItem.get("id"), map(map(replyRetry.body()).get("item")).get("id"));
-        assertEquals(1L, scalarLongDb("select count(*) from blog_comment where parent_id=" + commentId));
+        var replies = db.optional("NotebookSyncIntegrationTestMapper.replyCount", number(commentId));
+        assertEquals(1L, replies.get("total"));
         var editedRetry = new LinkedHashMap<>(replyRequest);
         editedRetry.put("body", "同一个请求不能改成另一条评论");
         assertEquals(409, postAction(adminToken, editedRetry).statusCode());
@@ -647,7 +593,6 @@ class NotebookSyncIntegrationTest {
      * @throws Exception 文件或 SSE 流操作失败时
      */
     @Test
-    @Order(4)
     void driveExportHeartbeatSignalAndSse() throws Exception {
         byte[] fileBytes = "网盘测试内容-UTF8".getBytes(StandardCharsets.UTF_8);
         String boundary = "----NotebookSyncBoundary" + System.nanoTime();
@@ -675,9 +620,8 @@ class NotebookSyncIntegrationTest {
         Path outside = tempDir.resolve("data/outside-secret.txt");
         Files.createDirectories(outside.getParent());
         Files.writeString(outside, "绝密内容");
-        long evilDrive = scalarLongDb(
-                "insert into blog_drivefile(name,blob,size,created) values("
-                        + "'evil','../outside-secret.txt',10,now()) returning id");
+        long evilDrive = db.insert("blog_drivefile", map("name", "evil", "blob", "../outside-secret.txt",
+                "size", 10, "created", Instant.now()));
         int evilStatus = run(() -> plain.send(HttpRequest.newBuilder(
                 URI.create(base + "/notebook-sync/v1/drive/" + evilDrive + "/content"))
                 .header("Authorization", "Bearer " + adminToken).GET().build(),
@@ -722,7 +666,7 @@ class NotebookSyncIntegrationTest {
         assertTrue(number(map(requested.body()).get("signalSeq")) > beforeSignal);
 
         var status = map(send(adminSession, "GET", "/notebook-sync/web/status", null, null, null).body());
-        assertEquals(adminId, adminId);
+        assertEquals(number(map(requested.body()).get("signalSeq")), number(map(status.get("signal")).get("seq")));
         assertEquals(true, listOfMaps(status.get("devices")).stream()
                 .filter(d -> "device-alpha".equals(d.get("deviceId"))).findFirst().orElseThrow().get("online"));
 
@@ -743,8 +687,10 @@ class NotebookSyncIntegrationTest {
      * 验证请求按账号和设备送达，未来序号及连接登记不能伪造已确认的状态。
      */
     @Test
-    @Order(5)
     void syncRequestsAreScopedAndRequireDeviceAcknowledgements() {
+        var alphaHeartbeat = send(null, "POST", "/notebook-sync/v1/heartbeat",
+                map("deviceId", "device-alpha", "state", "synced"), adminToken, null);
+        assertEquals(200, alphaHeartbeat.statusCode());
         var beta = send(adminSession, "POST", "/notebook-sync/web/tokens",
                 map("name", "第二台设备", "deviceId", "device-beta"), null, adminCsrf);
         assertEquals(200, beta.statusCode(), beta.body());
@@ -792,7 +738,6 @@ class NotebookSyncIntegrationTest {
      * @throws Exception 获取并行请求结果失败时
      */
     @Test
-    @Order(6)
     void futureCursorAndConcurrentCreates() throws Exception {
         var futurePage = map(getJson(adminToken, "/notebook-sync/v1/changes?after=" + Long.MAX_VALUE));
         assertEquals(true, futurePage.get("resetRequired"));
@@ -816,7 +761,7 @@ class NotebookSyncIntegrationTest {
         assertEquals(true, firstResult.get("ok"), firstResult.toString());
         assertEquals(true, secondResult.get("ok"), secondResult.toString());
         assertEquals(map(firstResult.get("item")).get("id"), map(secondResult.get("item")).get("id"));
-        assertEquals(1L, scalarLongDb("select count(*) from blog_post where slug like '" + slug + "%'"));
+        assertEquals(1L, db.optional("NotebookSyncIntegrationTestMapper.createdCount", slug).get("total"));
     }
 
     /**
@@ -857,21 +802,8 @@ class NotebookSyncIntegrationTest {
      * @param codes 权限 codename
      */
     private void grantPermissions(long ownerId, String... codes) {
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement();
-                 var rs = s.executeQuery("select p.id from auth_permission p join blog_content_type ct "
-                         + "on ct.id=p.content_type_id where ct.app_label='blog' and p.codename in ('"
-                         + String.join("','", codes) + "')")) {
-                var ids = new ArrayList<Long>();
-                while (rs.next()) {
-                    ids.add(rs.getLong(1));
-                }
-                for (long id : ids) {
-                    db.insert("auth_user_user_permissions", map("user_id", ownerId, "permission_id", id));
-                }
-            }
-            return null;
-        });
+        int granted = db.execute("NotebookSyncIntegrationTestMapper.grantPermissions", ownerId, List.of(codes));
+        assertEquals(codes.length, granted, "测试账号需要所有指定的权限");
     }
 
     /**
@@ -913,11 +845,10 @@ class NotebookSyncIntegrationTest {
     /**
      * 登录返回上下文记录。
      *
-     * @param client HTTP 客户端
-     * @param csrf CSRF 值
-     *
      * <p>创建日期 2026-12-30。
      *
+     * @param client HTTP 客户端
+     * @param csrf CSRF 值
      * @author AlexB
      * @since 1.0.0
      */
@@ -1166,29 +1097,7 @@ class NotebookSyncIntegrationTest {
         long id = db.insert("blog_post", map("title", title, "slug", slug, "excerpt", "摘要", "body", "正文",
                 "kind", "article", "status", status, "pinned", false, "allow_comments", true,
                 "updated", Instant.now(), "publish_at", "draft".equals(status) ? null : Instant.now()));
-        run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement()) {
-                s.executeUpdate("insert into blog_postslug(slug,post_id) values('" + slug + "'," + id
-                        + ") on conflict(slug) do nothing");
-            }
-            return null;
-        });
-        return id;
-    }
-
-    /**
-     * 创建公开且开放评论的文章。
-     *
-     * @return 文章主键
-     */
-    private long createPublicCommentablePost() {
-        long existing = scalarLongDb(
-                "select id from blog_post where allow_comments=true and status='published' limit 1");
-        if (existing > 0) {
-            return existing;
-        }
-        long id = createBarePost("公开评论测试文章", "comment-post-" + System.nanoTime(), "published");
-        db.update("blog_post", id, map("allow_comments", true));
+        db.execute("PostEditingMapper.saveInsertPostslug", slug, id);
         return id;
     }
 
@@ -1202,15 +1111,6 @@ class NotebookSyncIntegrationTest {
     private long versionOf(String type, String id) {
         var row = db.optional("NotebookSyncMapper.stateOne", type, id);
         return row == null ? 0L : number(row.get("version"));
-    }
-
-    /**
-     * 取任意存在的文章 ID 供专栏引用测试。
-     *
-     * @return 文章主键
-     */
-    private long barePostId() {
-        return scalarLongDb("select id from blog_post order by id desc limit 1");
     }
 
     /**
@@ -1294,17 +1194,17 @@ class NotebookSyncIntegrationTest {
      * 解析 JSON 对象为 Map。
      *
      * @param text JSON 文本
-     * @return Map
+     * @return 按 JSON 字段顺序排列的响应数据
      */
     private Map<String, Object> map(String text) {
         return run(() -> json.readValue(text, new TypeReference<LinkedHashMap<String, Object>>() {}));
     }
 
     /**
-     * 解析对象映射。
+     * 复制响应中的 JSON 对象，遇到数组或标量时直接报告不符合预期的值。
      *
-     * @param value 对象值
-     * @return Map
+     * @param value 待断言的响应字段
+     * @return 使用字符串键的映射副本
      */
     private static Map<String, Object> map(Object value) {
         if (value instanceof Map<?, ?> m) {
@@ -1316,30 +1216,30 @@ class NotebookSyncIntegrationTest {
     }
 
     /**
-     * 构造键值 Map。
+     * 按请求体字段顺序生成测试数据，允许显式提交空值。
      *
      * @param values 交替键值
-     * @return LinkedHashMap
+     * @return 保留传入顺序和空值的测试请求字段
      */
     private static Map<String, Object> map(Object... values) {
         return Database.map(values);
     }
 
     /**
-     * 列表转换。
+     * 将响应字段按 JSON 数组读取，保留原始元素类型。
      *
-     * @param value 对象
-     * @return List
+     * @param value 预期为数组的响应字段
+     * @return 用于后续逐项断言的原始列表
      */
     private static List<?> list(Object value) {
         return (List<?>) value;
     }
 
     /**
-     * 提取 Map 列表。
+     * 按响应顺序逐项读取对象，保留每项的字段顺序。
      *
      * @param value 原始列表值
-     * @return 转换后的列表
+     * @return 以字符串为键的对象副本列表
      */
     private static List<Map<String, Object>> listOfMaps(Object value) {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -1350,10 +1250,10 @@ class NotebookSyncIntegrationTest {
     }
 
     /**
-     * 提取 Long 列表。
+     * 统一数字和十进制文本两种标识格式，便于按顺序断言。
      *
-     * @param value 原始值
-     * @return Long 列表
+     * @param value 响应中的标识数组
+     * @return 保留原有顺序和重复项的长整数列表
      */
     private static List<Long> longList(Object value) {
         List<Long> out = new ArrayList<>();
@@ -1364,10 +1264,9 @@ class NotebookSyncIntegrationTest {
     }
 
     /**
-     * Database.number 简写。
+     * 为测试设备生成独立的令牌随机部分。
      *
-     * @param value 数字值
-     * @return Long
+     * @return 供 Base64 URL 编码的 32 个随机字节
      */
     private static byte[] randomBytes() {
         byte[] b = new byte[32];
@@ -1376,91 +1275,11 @@ class NotebookSyncIntegrationTest {
     }
 
     /**
-     * 转数字。
-     *
-     * @param value 数字值
-     * @return 长整数
-     */
-    private static long number2(Object value) {
-        return number(value);
-    }
-
-    /**
-     * 数字简写。
-     *
-     * @param value 数字值
-     * @return Long
-     */
-    private static long number(Object value) {
-        return Database.number(value);
-    }
-
-    /**
-     * Database.string 简写。
-     *
-     * @param value 值
-     * @return 字符串
-     */
-    private static String string(Object value) {
-        return Database.string(value);
-    }
-
-    /**
-     * JDBC 单值标量查询。
-     *
-     * @param sql SQL 查询
-     * @return 首列字符串
-     */
-    private String queryScalar(String sql) {
-        return run(() -> {
-            try (var c = postgres.connect(); var s = c.createStatement(); var rs = s.executeQuery(sql)) {
-                return rs.next() ? rs.getString(1) : "";
-            }
-        });
-    }
-
-    /**
-     * 连接内执行标量长整数查询。
-     *
-     * @param connection 连接
-     * @param sql 查询 SQL
-     * @return 首行首列长整数
-     */
-    private static long scalarLong(Connection connection, String sql) {
-        try (var s = connection.createStatement(); var rs = s.executeQuery(sql)) {
-            rs.next();
-            return rs.getLong(1);
-        } catch (Exception failure) {
-            throw new IllegalStateException(failure);
-        }
-    }
-
-    /**
-     * 独立连接查询 count 数值。
-     *
-     * @param sql SQL
-     * @return 数值
-     */
-    private long scalarDb(String sql) {
-        return scalarLongDb(sql);
-    }
-
-    /**
-     * 执行返回数值首列的 SQL。
-     *
-     * @param sql SQL
-     * @return 长整数
-     */
-    private long scalarLongDb(String sql) {
-        return Long.parseLong(queryScalar(sql));
-    }
-
-    /**
      * 包装受检异常为运行时异常。
      *
      * @param <T> 返回类型
      * @param work 可抛异常调用
-     * @return 返回值
+     * @return 任务正常完成时的结果，受检异常包装为 IllegalStateException
      */
     private static <T> T run(Callable<T> work) {
         try {
@@ -1477,7 +1296,7 @@ class NotebookSyncIntegrationTest {
      *
      * @param <T> 返回类型
      * @param work 阻塞任务
-     * @return Future
+     * @return 用于限时等待任务完成的句柄
      */
     private static <T> java.util.concurrent.Future<T> runAsync(Callable<T> work) {
         var pool = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -1493,11 +1312,10 @@ class NotebookSyncIntegrationTest {
     /**
      * 聚合一次增量拉取的列表与最终游标记录。
      *
-     * @param items 聚合项列表
-     * @param finalCursor 最终游标
-     *
      * <p>创建日期 2026-12-30。
      *
+     * @param items 聚合项列表
+     * @param finalCursor 最终游标
      * @author AlexB
      * @since 1.0.0
      */

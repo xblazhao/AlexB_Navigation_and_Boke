@@ -109,7 +109,7 @@ class EbookReader {
      *
      * @param revision 书籍版本
      * @param index 章节序号
-     * @return 纯文本或已清理的 HTML 正文
+     * @return 标明正文格式的 JSON，版本或章节不存在时返回 404
      */
     @GetMapping("/library/files/{revision}/chapter/{index}/")
     ResponseEntity<?> chapter(@PathVariable String revision, @PathVariable int index) {

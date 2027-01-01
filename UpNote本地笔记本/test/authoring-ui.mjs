@@ -1,3 +1,4 @@
+/** 通过浏览器操作编辑界面，检查投稿选项和实际提交结果。 */
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';

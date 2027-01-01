@@ -62,10 +62,11 @@ public class Database implements AutoCloseable {
     private final ThreadLocal<Connection> transaction = new ThreadLocal<>();
 
     /**
-     * 按数据库配置连接 PostgreSQL，统一管理连接与 JSON 转换。
+     * 连接 PostgreSQL，按维护命令建库或升级，并检查应用依赖的表结构。
      *
      * @param settings 提供站点运行参数和路径的配置对象
      * @param objectMapper 站点共享的 Jackson 映射器
+     * @throws IllegalStateException 缺少数据库配置、站点记录或仍需显式升级时
      */
     public Database(BlogSettings settings, ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
@@ -337,7 +338,7 @@ public class Database implements AutoCloseable {
     }
 
     /**
-     * 组织映射参数和数据库方言标记。
+     * 将位置参数按原顺序绑定到 Mapper 的 args 数组，统一处理时间值。
      *
      * @param values 按声明顺序传入的参数
      * @return 每次执行独立的参数集合
@@ -388,9 +389,9 @@ public class Database implements AutoCloseable {
     }
 
     /**
-     * 初始化时仅执行随应用打包的两套建表脚本。
+     * 在初始化事务中执行随应用打包的 PostgreSQL 建表语句。
      *
-     * @param statement 当前方言建表脚本中的一条语句
+     * @param statement 从 database/postgresql.sql 拆出的一条语句
      */
     void initializeSchema(String statement) {
         connection(connection -> {
@@ -495,7 +496,7 @@ public class Database implements AutoCloseable {
     /**
      * 按现有数据库列所需的格式表示 UUID。
      *
-     * @param uuid 需要跨数据库保存的标识
+     * @param uuid 待写入的 UUID
      * @return PostgreSQL 使用带连字符的标准形式
      */
     public String uuid(UUID uuid) {
@@ -551,9 +552,9 @@ public class Database implements AutoCloseable {
     }
 
     /**
-     * 将兼容不同数据库的布尔表示转换为 Java 布尔值。
+     * 兼容 PostgreSQL 布尔列和历史快照中的数字、字符串标记。
      *
-     * @param value 不同数据库返回的布尔字段值
+     * @param value 数据库或历史快照中的字段值
      * @return 布尔真值、非零数值或字符串 {@code true} 对应真
      */
     public static boolean flag(Object value) {

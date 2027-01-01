@@ -5,6 +5,7 @@ const priorities = {high:'高',normal:'普通',low:'低'};
 function options(current) {
   return Object.entries(priorities).map(([id,title])=>`<option value="${id}" ${id===current?'selected':''}>${title}</option>`).join('');
 }
+// 独立待办有自己的同步开关，正文中提取的任务仍随所属笔记保存。
 export function personalTasks(state, markdownTasks, remaining) {
   const list = state.taskList || {items:[],enabled:false};
   const draft = state.taskInput || {text:'',priority:'normal',due:''};

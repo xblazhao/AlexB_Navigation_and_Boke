@@ -1,3 +1,4 @@
+/** 先比对发行包中的关键代码，再从桌面投稿并检查公开页面。 */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

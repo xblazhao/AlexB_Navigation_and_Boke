@@ -63,10 +63,26 @@
 | blog_slug_redirect | 分类、标签、专栏等历史地址 | StudioModels、HomeToolsPages |
 | blog_home_tools | 公共快捷链接和搜索设置 | HomeTools |
 | blog_home_profile | 布局、模块、轮换与专栏 | HomeTools |
-| blog_personal_tasks | 按账号和修订号保存同步待办 | PersonalTasks、HomeAccountsMapper |
+| blog_personal_tasks | 按账号和修订号保存主动开启同步的待办，随账号删除 | PersonalTasks、HomeAccountsMapper |
 | blog_user_navigation | 账号个人导航及同步版本 | HomeAccounts |
-| blog_personal_tasks | 用户主动开启同步的待办清单和修订号，随账号删除 | PersonalTasks |
 | blog_app_migration | 记录已执行的一次性默认值迁移 | HomeTools |
+
+## 笔记本同步
+
+表结构和触发器见 [NotebookSyncMapper.xml](../src/main/resources/mapper/NotebookSyncMapper.xml)。[同步协议](notebook-sync-contract.md) 说明游标、重试和冲突处理。客户端 SQLite 表由笔记本单独维护。
+
+| 表 | 用途 | 主要入口 |
+| --- | --- | --- |
+| blog_sync_token | 设备令牌摘要、权限、有效期与撤销时间 | NotebookSyncService |
+| blog_sync_device | 设备心跳、同步进度、冲突数和已处理的信号序号 | NotebookSyncService |
+| blog_sync_signal | 唤醒订阅客户端的最新信号 | NotebookSyncEvents |
+| blog_sync_request | 按账号、设备和文章记录同步请求 | NotebookSyncService |
+| blog_sync_meta | 服务器标识和变更日志清理水位 | NotebookSyncStore |
+| blog_sync_entity_state | 各实体的当前版本与删除标记 | NotebookSyncStore |
+| blog_sync_change | 业务写入触发的变更日志，按事务号拉取增量 | NotebookSyncService、NotebookSyncEvents |
+| blog_sync_mutation | 保存写入结果，供客户端重试时查询 | NotebookSyncMutations |
+| blog_sync_client_map | 关联客户端新建对象的键和服务端主键 | NotebookSyncMutations |
+| blog_sync_reply_receipt | 按账号保存回复请求的内容指纹和评论编号，防止重复发布 | NotebookSyncController |
 
 ## 历史数据处理
 

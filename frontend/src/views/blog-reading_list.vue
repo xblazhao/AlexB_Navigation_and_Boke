@@ -1,6 +1,6 @@
 <template>
 <!-- 展示收藏、稍后读和最近阅读记录，访客在本机保存，登录后可同步。
-     reading-list.js 填充条目，公开路径清单和账号快照由 Pages 提供。 -->
+     reading-list.js 填充文章条目，reader/shelf.js 按文件版本恢复电子书进度。 -->
 <div class="wrap inner reading-list" data-reading-list :data-public-paths="public_post_paths">
   <header class="page-title">
     <h1>{{ title }}</h1>

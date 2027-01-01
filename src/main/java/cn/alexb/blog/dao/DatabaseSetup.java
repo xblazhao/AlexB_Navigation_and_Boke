@@ -115,7 +115,7 @@ public final class DatabaseSetup {
     }
 
     /**
-     * 在同一事务内升级馆藏及移除退役媒体结构，不删除任何文章。
+     * 在同一事务内迁移权限与历史、升级馆藏、清理旧媒体结构并将知识条目转为文章。
      *
      * @param db 已备份的站点数据库
      */
@@ -153,7 +153,7 @@ public final class DatabaseSetup {
     }
 
     /**
-     * 将仅用于退役媒体库的列、权限和表移除，保留所有其他关系及正文。
+     * 清理退役媒体的字段、权限和旧表，同时转换版本与预览中的旧知识条目。
      *
      * @param db 正在执行显式升级事务的站点数据库
      */
@@ -331,8 +331,7 @@ public final class DatabaseSetup {
                     if (column != null) {
                         return null;
                     }
-                    // 新关联允许为空，旧内容的类型与正文均保持原值。
-
+                    // 新关联允许为空，已有内容先保留原值，再由栏目迁移处理类型。
                     db.executeDdl("DatabaseSetupMapper.upgradeLibraryCreateLibrarybook");
                     db.executeDdl("DatabaseSetupMapper.upgradeLibraryAlterPost");
                     db.executeDdl("DatabaseSetupMapper.upgradeLibraryCreatePostLibraryBookIdIdx");

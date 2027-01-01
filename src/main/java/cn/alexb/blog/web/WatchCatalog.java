@@ -167,7 +167,7 @@ public class WatchCatalog {
      * 展示无需登录的公共看剧页面。用户自己的片单及访问记录在浏览器端读取。
      *
      * @param request 看剧页面请求
-     * @return 保留博客顶部导航和主题的 HTML 页面
+     * @return 看剧页的标题和简介，周历与短片由浏览器另行请求
      */
     @GetMapping("/kanju/")
     ResponseEntity<String> home(HttpServletRequest request) {

@@ -35,7 +35,7 @@ public class EquationRenderer {
     /** 负责 Java 与 Node.js 之间逐行 JSON 编解码的数据库工具。 */
     private final Database json;
 
-    /** 启动 公式转换进程使用的 Node 可执行文件路径。 */
+    /** 启动 KaTeX 公式进程使用的 Node.js 可执行文件路径。 */
     private final String node;
 
     /** 串行读写渲染管道的执行器，所有公式共用同一个 Node.js 工作进程。 */
@@ -49,7 +49,7 @@ public class EquationRenderer {
                     Thread.ofVirtual().name("vue-renderer-", 0).factory(),
                     new ThreadPoolExecutor.AbortPolicy());
 
-    /** 从 Java 应用资源中释放的 Vue 工作脚本。 */
+    /** 由 KaTeX 库和 equation.cjs 拼接而成的临时 Node.js 脚本。 */
     private Path script;
 
     /** 当前 KaTeX 公式进程，关闭后可在后续请求重建。 */
@@ -88,6 +88,7 @@ public class EquationRenderer {
      * @param expression 不带定界符的公式内容
      * @param display 是否按独立块级公式排版
      * @return 公式的 MathML，排版失败时返回已转义的公式原文
+     * @throws RendererException 工作进程启动失败、通信中断或响应超时
      */
     public String equation(String expression, boolean display) {
         try {
@@ -104,7 +105,7 @@ public class EquationRenderer {
      * 串行向工作进程发送一行消息，在八秒内等待响应。
      *
      * @param message 发送给渲染进程的公式请求
-     * @return 工作进程返回的 公式标记
+     * @return 工作进程返回的公式标记
      * @throws RendererException 工作进程异常、渲染失败、线程中断或响应超时时
      */
     private synchronized String request(Map<String, Object> message) {

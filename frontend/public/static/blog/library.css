@@ -1,5 +1,5 @@
 /* 区分书目信息与关联馆藏文章的页面层次。
- * 对应 blog-library.html，书目总览与详情共用同一套主题变量。
+ * 对应 blog-library.vue，书目总览与详情共用同一套主题变量。
  */
 .library-header .page-title { margin: 0; }
 .library-header .page-title p { max-width: 62ch; overflow-wrap: anywhere; }

@@ -1,5 +1,5 @@
 /* 摸鱼热榜。页面共享云起配色，榜单独立伸缩，窄屏按阅读顺序排列。
- * 对应 blog-moyu.html，平台分类和加载状态由 moyu.ts 驱动。
+ * 对应 blog-moyu.vue，平台分类和加载状态由 moyu.js 驱动。
  */
 .moyu-wrap {
   width: min(1380px, 90%);

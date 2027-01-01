@@ -36,6 +36,7 @@
 | --- | --- |
 | web | HTTP 入口、访问控制、表单与响应组装 |
 | service | 文章、首页配置、订阅、备份等业务规则 |
+| sync | 笔记本配对、增量同步、设备状态和冲突处理 |
 | manager | 文件存储、邮件网关、统计和 KaTeX 公式转换 |
 | dao | MyBatis 映射注册、连接与事务、审计和结构迁移 |
 | view | 页面模型、模板资源、Markdown 与展示格式 |
@@ -43,7 +44,7 @@
 | config、command | 站点配置、Web 配置和维护命令 |
 | document、util | 文档导入导出和公共工具 |
 
-业务查询与写入放在 [生产 Mapper](../src/main/resources/mapper/) 中，测试数据与断言用的映射放在 [测试 Mapper](../src/test/resources/mapper/) 中。按 Java 调用点的“命名空间.语句名”定位对应 XML。普通参数使用 MyBatis 绑定，动态表名和列名取自内部模型并经过 Database.identifier 校验。初始化脚本按数据库方言放在 database 目录，由 MyBatis SqlRunner 在当前连接执行。
+业务查询与写入放在 [生产 Mapper](../src/main/resources/mapper/) 中，测试数据与断言用的映射放在 [测试 Mapper](../src/test/resources/mapper/) 中。按 Java 调用点的“命名空间.语句名”定位对应 XML。普通参数使用 MyBatis 绑定，动态表名和列名取自内部模型并经过 Database.identifier 校验。PostgreSQL 新库脚本位于 resources/database/postgresql.sql，由 MyBatis SqlRunner 在当前连接执行。
 
 涉及多个写入的操作通过 Database.transaction 复用连接。新增映射后运行 Maven clean verify，同时检查旧库迁移、事务回滚与审计记录。
 
@@ -69,7 +70,7 @@
 - 正文使用 `blog_post`，历史链接使用 `blog_postslug`，版本使用 `blog_version`。书目与文章分表保存。编辑别名后验证旧链接跳转、图谱和文章互链。新文章别名留空时按标题生成，同名时追加随机后缀。编辑时留空沿用原地址。
 - `backup_assets` 只归档可选 MongoDB 访问统计。迁移还要独立备份关系数据库和网盘目录，参见 [部署手册](java-deployment.md)。
 - 首页账号复用 `auth_user`，注册仅写入普通用户。`blog_user_navigation` 按账号保存新增项、隐藏网址和顺序。该表由 HomeAccounts 启动时补齐，备份站点时与关系库一起保存。
-- 访客收藏、阅读历史和界面偏好依赖浏览器本地存储。已登录读者和工作人员可同步收藏、稍后读和阅读进度。便签、待办和浏览器偏好不要当作服务端数据库的一部分。
+- 访客收藏、阅读历史和界面偏好依赖浏览器本地存储。已登录读者和工作人员可同步收藏、稍后读和阅读进度。便签和浏览器偏好保存在本机。待办默认保存在本机，用户开启同步后按账号和修订号合并。
 
 ### 首页账号与摸鱼区接口
 
@@ -81,10 +82,12 @@
 | POST /account/login/、/account/logout/ | 登录提交用户名和密码，退出无需业务参数 | 成功 204 后重新读取首页。登录失败 401，短时操作过多返回 429。 |
 | GET /account/navigation/ | 当前会话，无用户参数 | 返回 owner、name、revision 和 preferences。标识与版本均为字符串。 |
 | POST /account/navigation/ | owner、revision、preferences。最后一项是 JSON 字符串 | 支持 extra、hidden、order。成功返回新 revision。未登录 401，版本冲突 409。 |
+| GET /account/tasks/ | 当前会话 | 返回 owner、revision 和 items，初次读取的修订号为字符串 0。 |
+| POST /account/tasks/ | JSON 请求体含 owner、revision 和完整的 items | 最多 2000 项。账号或修订号不符返回 409，重新拉取后合并。 |
 | GET /moyu/ | 公开页面 | 首屏包含平台名称、分类和原榜入口。打开首页不请求上游热榜。 |
 | GET /moyu/boards/{id}/ | 已登记的平台标识 | 返回 items、updatedAt 和 stale。正常缓存 5 分钟，失败后 60 秒重试。旧榜保留至多 24 小时，未登记 404，无可用数据 503。 |
 
-账号接口通过同站表单提交，使用现有 CSRF 校验。登录后其他设备可在重新打开或切回首页时获取个人导航。访客导航继续保存在本机，主动导入后才写入账号。
+网页账号写入需通过同源和 CSRF 校验。待办使用 JSON，笔记本通过同步令牌访问 /api/notebook-sync/v1/tasks。登录后其他设备可在重新打开或切回首页时获取个人导航。访客导航继续保存在本机，主动导入后才写入账号。
 
 增加热榜来源时，在 TrendBoards 更新平台清单、提取逻辑和目标域名，给 TrendBoardsTest 添加一份离线样例，同时检查 moyu.js 的名称、图标与分类显示。上游请求只由服务端按固定配置发出。
 
@@ -98,6 +101,8 @@
 | `deploy/` | 部署所需的启动器和示例配置，区别于源码根目录下的本机启动文件。 |
 | `deploy/windows/` | 制作 Windows 发行包使用的启动模板。 |
 | `docs/` | 面向开发、使用、迁移和部署的说明。 |
+| `UpNote本地笔记本/` | [笔记本开发索引](alexnote-development.md)涵盖 WPF、Node 本地服务、浏览器界面、测试和打包。 |
+| `scripts/` | 隔离的博客与笔记本端到端测试。 |
 | `frontend/` | 前端工程，包含独立页面、组件、路由、交互和样式。 |
 | `frontend/src/` | Vue 组件和浏览器交互。 |
 | `frontend/src/interactions/` | 页面级脚本。部分由 Vite 单独输出，部分通过 vue-model 或 portal 引用。 |
@@ -169,10 +174,32 @@
 | [navigation.md](../docs/navigation.md) | 首页布局、常用站点、搜索、工具和阅读进度的用户操作说明。 |
 | [migration-baseline.md](../docs/migration-baseline.md) | 旧站迁移前的功能与运行基线。核对历史行为时使用，环境细节以当前实际配置为准。 |
 | [migration-verification.md](../docs/migration-verification.md) | 迁移阶段的验收记录与差异。排查旧路径、旧数据库兼容问题时查阅。 |
+| [database-tables.md](../docs/database-tables.md) | 按模块列出生产 PostgreSQL 表的用途与读写入口。 |
+| [library-and-catalog.md](../docs/library-and-catalog.md) | 图书格式、在线阅读和旧库转换步骤。 |
+| [notebook-sync-contract.md](../docs/notebook-sync-contract.md) | 客户端和服务端共用的同步协议。 |
+| [alexnote-sync-release.md](../docs/alexnote-sync-release.md) | 笔记本与博客同步的发布说明。 |
+| [alexnote-updates.md](../docs/alexnote-updates.md) | Windows 更新包签名、分发和验证流程。 |
+| [test-evaluation-2026-12-17.md](../docs/test-evaluation-2026-12-17.md) | 历史测试评估，当前结果以本次构建为准。 |
+| [首页](home.png)、[书架](library-shelf.png)、[手机阅读](ebook-mobile.png) | 前台说明截图。 |
+| [工作台](studio.png)、[文章列表](studio-posts.png)、[手机后台](studio-mobile.png) | 后台说明截图。 |
+
+### 结构检查和隔离联调
+
+| 文件 | 用途与修改提示 |
+| --- | --- |
+| [check-source-index.mjs](../scripts/check-source-index.mjs) | 核对跟踪文件、开发索引和生产表清单。 |
+| [run-e2e-all.mjs](../scripts/run-e2e-all.mjs) | 启动隔离环境并汇总结果。需先生成前端 dist 和后端可执行 JAR。 |
+| [e2e-isolated-stack.mjs](../scripts/e2e-isolated-stack.mjs) | 在临时目录创建 PostgreSQL 数据库，启动和关闭博客服务。 |
+| [e2e-clients.mjs](../scripts/e2e-clients.mjs) | 管理独立笔记本客户端和测试报告。 |
+| [e2e-helpers.mjs](../scripts/e2e-helpers.mjs) | 准备博客样本和场景共用的操作。 |
+| [e2e-scenarios-local.mjs](../scripts/e2e-scenarios-local.mjs) | 本地编辑、导入导出和界面回归。 |
+| [e2e-scenarios-sync.mjs](../scripts/e2e-scenarios-sync.mjs) | 配对、双向同步、冲突与重试场景。 |
+| [cdp-browser.mjs](../scripts/cdp-browser.mjs) | 通过 Chrome DevTools 协议驱动浏览器。 |
+| [sql.mjs](../scripts/sql.mjs) | 为测试数据中的 SQL 字面值转义。 |
 
 ## 5. Java 源码和测试
 
-以下子包位于 `src/main/java/cn/alexb/blog/`。从浏览器地址查代码时先看 web，从表名查查询时先看 Mapper。
+以下子包位于 `src/main/java/cn/alexb/blog/`。从浏览器地址查代码时先看 web 和 sync，从表名查 SQL 时先看 Mapper。
 
 ### 启动入口
 
@@ -180,12 +207,12 @@
 | --- | --- |
 | [BlogApplication.java](../src/main/java/cn/alexb/blog/BlogApplication.java) | 解析启动参数。维护命令使用非 Web 模式，正常启动则按设置增加 Tomcat 监听入口。 |
 
-### config 配置与错误页面
+### config 站点与 Web 配置
 
 | 文件 | 用途与修改提示 |
 | --- | --- |
 | [BlogSettings.java](../src/main/java/cn/alexb/blog/config/BlogSettings.java) | 汇总 Spring 环境和旧版配置文件，定位数据目录、时区、局域网网卡与站点来源。Lan 记录封装网段。 |
-| [WebConfiguration.java](../src/main/java/cn/alexb/blog/config/WebConfiguration.java) | 映射 /static/** 到类路径静态资源。同文件中的 BlogErrors 接收 /error，并为 404 复用站点布局。 |
+| [WebConfiguration.java](../src/main/java/cn/alexb/blog/config/WebConfiguration.java) | 映射 /static/** 到类路径静态资源。上传内容由相应控制器按权限提供。 |
 
 ### web HTTP 请求入口
 
@@ -195,9 +222,11 @@
 | [AccountRecovery.java](../src/main/java/cn/alexb/blog/web/AccountRecovery.java) | 邮箱验证、发送找回邮件及重置凭据。 |
 | [ArticleShare.java](../src/main/java/cn/alexb/blog/web/ArticleShare.java) | 为公开文章生成可用于分享的站内水墨图，私密预览不提供分享图片。 |
 | [CatalogPages.java](../src/main/java/cn/alexb/blog/web/CatalogPages.java) | 处理首页、列表、搜索、图书馆、归档及独立页。负责分页、关键词评分与结果片段。 |
+| [BlogErrors.java](../src/main/java/cn/alexb/blog/web/BlogErrors.java) | 处理 /error，404 返回 Vue 页面模型，其余错误保留状态码并返回文本。 |
 | [CommentThreads.java](../src/main/java/cn/alexb/blog/web/CommentThreads.java) | 关联登录读者与新评论，保护评论的归属和回复结构。 |
 | [EditorialPages.java](../src/main/java/cn/alexb/blog/web/EditorialPages.java) | 文章新增、编辑、私密预览、Markdown 导入导出、版本浏览和检查接口。表单写入与版本逻辑委托 PostEditing。 |
 | [HomeAccounts.java](../src/main/java/cn/alexb/blog/web/HomeAccounts.java) | 首页注册、登录、退出与个人导航接口。新账号是普通用户。导航以当前会话确定所属账号，版本不一致时拒绝覆盖。 |
+| [PersonalTasks.java](../src/main/java/cn/alexb/blog/web/PersonalTasks.java) | 按当前账号读写同步待办，拒绝覆盖更新的修订。 |
 | [HomeToolsPages.java](../src/main/java/cn/alexb/blog/web/HomeToolsPages.java) | 将网页搜索转为选定引擎的跳转，处理首页工具表单和专栏旧地址。 |
 | [OfflinePages.java](../src/main/java/cn/alexb/blog/web/OfflinePages.java) | 提供离线书架、Service Worker 和对访客公开的正文快照。 |
 | [Operations.java](../src/main/java/cn/alexb/blog/web/Operations.java) | 维护站长专用的审计列表、内容备份下载与恢复演练入口。 |
@@ -230,6 +259,19 @@
 | [SitePresentation.java](../src/main/java/cn/alexb/blog/service/SitePresentation.java) | 维护公告、公共 SEO 标题与默认描述以及维护模式设置。 |
 | [StaticSiteExport.java](../src/main/java/cn/alexb/blog/service/StaticSiteExport.java) | 导出可单独打开的公开文章、独立页、项目目录和引用的公开图片。 |
 
+### sync 笔记本同步
+
+| 文件 | 用途与修改提示 |
+| --- | --- |
+| [NotebookSyncController.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncController.java) | 客户端接口，处理同步、在线操作、网盘传输和导出。 |
+| [NotebookSyncWebController.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncWebController.java) | 会话登录的工作人员可在网页上配对和发起同步。 |
+| [NotebookSyncAdvice.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncAdvice.java) | 将同步接口异常转换为 JSON 响应。 |
+| [NotebookSyncService.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncService.java) | 验证设备和令牌，按快照和变更游标分页。 |
+| [NotebookSyncStore.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncStore.java) | 安装触发器，回填实体状态并读取当前业务行。 |
+| [NotebookSyncMutations.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncMutations.java) | 检查版本、处理重试并映射本地新建记录的主键。 |
+| [NotebookSyncEvents.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncEvents.java) | 以 SSE 唤醒客户端，定期清理过期变更。 |
+| [NotebookSyncSqlErrors.java](../src/main/java/cn/alexb/blog/sync/NotebookSyncSqlErrors.java) | 将数据库约束错误转换为中文提示。 |
+
 ### dao 数据访问与迁移
 
 | 文件 | 用途与修改提示 |
@@ -237,6 +279,7 @@
 | [AuditTrail.java](../src/main/java/cn/alexb/blog/dao/AuditTrail.java) | 将受控数据库变更及审计事件放在同一个事务中。 |
 | [Database.java](../src/main/java/cn/alexb/blog/dao/Database.java) | 管理 MyBatis 会话、JDBC 事务、结果类型转换和 JSON 编解码。 |
 | [DatabaseSetup.java](../src/main/java/cn/alexb/blog/dao/DatabaseSetup.java) | 区分新库建表与旧库馆藏升级，维护内容类型和权限。初始化脚本从 resources/database 读取。 |
+| [RetiredCatalog.java](../src/main/java/cn/alexb/blog/dao/RetiredCatalog.java) | 升级旧库时转换知识条目并清理退役结构。 |
 
 ### manager 存储与外部服务
 
@@ -278,7 +321,7 @@
 
 | 文件 | 用途与修改提示 |
 | --- | --- |
-| [Maintenance.java](../src/main/java/cn/alexb/blog/command/Maintenance.java) | ApplicationRunner 处理 check、建库、升级、管理员引导、知识导入、清理过期记录和资产归档等命令。 |
+| [Maintenance.java](../src/main/java/cn/alexb/blog/command/Maintenance.java) | ApplicationRunner 处理 check、建库、升级、管理员引导、清理过期记录和资产归档等命令。 |
 
 ### util 通用工具
 
@@ -303,6 +346,7 @@
 | [ExternalUrlsTest.java](../src/test/java/cn/alexb/blog/util/ExternalUrlsTest.java) | 外部地址校验与规范化测试。 |
 | [AdminEntryTest.java](../src/test/java/cn/alexb/blog/security/AdminEntryTest.java) | 用模拟请求验证不同入口的访问和跳转约定，覆盖公开网址与本机表单来源。 |
 | [LegacyDatabaseTest.java](../src/test/java/cn/alexb/blog/dao/LegacyDatabaseTest.java) | 在临时 PostgreSQL 旧库和随机端口上启动真实站点，验证前台、发布、登录、分享、评论及阅读进度等行为。 |
+| [RetiredCatalogTest.java](../src/test/java/cn/alexb/blog/dao/RetiredCatalogTest.java) | 验证旧知识条目迁移和清理结果。 |
 | [TrendBoardsTest.java](../src/test/java/cn/alexb/blog/web/TrendBoardsTest.java) | 用离线数据和可控时钟测试热榜解析、重复请求、来源失败与缓存过期，不依赖网络。 |
 | [WatchCatalogTest.java](../src/test/java/cn/alexb/blog/web/WatchCatalogTest.java) | 覆盖日历解析、GitHub 播放出处、缓存共享和跨周失效。 |
 | [AccountCenterTest.java](../src/test/java/cn/alexb/blog/web/AccountCenterTest.java) | 用临时库和模拟邮件网关验证账号及评论管理流程。 |
@@ -310,7 +354,9 @@
 | [ContentExportsTest.java](../src/test/java/cn/alexb/blog/document/ContentExportsTest.java) | 校验下载格式、正文和导入时可恢复的元数据。 |
 | [LifecycleCleanupTest.java](../src/test/java/cn/alexb/blog/service/LifecycleCleanupTest.java) | 验证过期记录清理、回收站保留期和默认保护。 |
 | [SeriesProfileTest.java](../src/test/java/cn/alexb/blog/service/SeriesProfileTest.java) | 验证旧专栏兼容、永久地址、重复校验和公开封面限制。 |
+| [EbookImportTest.java](../src/test/java/cn/alexb/blog/document/EbookImportTest.java) | 验证电子书格式、章节解析与文件校验。 |
 | [SourceConventionsTest.java](../src/test/java/cn/alexb/blog/convention/SourceConventionsTest.java) | 用 JDK 编译器语法树检查具名类型、枚举值、字段、方法、参数和异常的文档。错误报告包含文件和行号。 |
+| [NotebookSyncIntegrationTest.java](../src/test/java/cn/alexb/blog/sync/NotebookSyncIntegrationTest.java) | 验证同步接口、幂等、并发提交和设备隔离。 |
 
 ### 测试 SQL 映射
 
@@ -320,6 +366,7 @@
 | --- | --- |
 | [AccountCenterTestMapper.xml](../src/test/resources/mapper/AccountCenterTestMapper.xml) | 为账号测试准备用户、验证记录和断言数据。 |
 | [LegacyDatabaseTestMapper.xml](../src/test/resources/mapper/LegacyDatabaseTestMapper.xml) | 建立旧站样例，验证迁移和写入结果，用触发器模拟批量删除失败。 |
+| [NotebookSyncIntegrationTestMapper.xml](../src/test/resources/mapper/NotebookSyncIntegrationTestMapper.xml) | 创建同步测试数据，模拟交错提交并查询测试结果。 |
 | [LifecycleCleanupTestMapper.xml](../src/test/resources/mapper/LifecycleCleanupTestMapper.xml) | 准备有效和过期记录，统计清理后各表剩余行数。 |
 
 ### 测试数据结构
@@ -334,7 +381,7 @@
 
 按《Java开发手册》v1.5.0 华山版正文第 21 至 22 页的注释规约，具名类型、类字段、方法、构造器及枚举值使用 Javadoc。方法说明应写明业务结果和边界条件，参数、返回值及声明的异常按签名记录。record 组件用所属类型的 `@param` 描述。方法内部只解释必要的原因、事务边界和回退条件，单行注释放在语句上方。
 
-`SourceConventionsTest` 在构建时检查 Java 文件名、包路径、启动根包、单行 120 字符上限、制表符和注释结构。单独运行可执行 `mvn.cmd "-Dtest=SourceConventionsTest" test`。语义是否准确仍需通过代码评审确认，尤其是无数据时的行为、权限范围和事务时点。
+`SourceConventionsTest` 在构建时检查 Java 文件名、包路径、启动根包、单行 120 字符上限和制表符。每个文件只放一个同名顶层类型。注释检查覆盖署名、创建日期、泛型及普通参数、record 组件、返回值和声明异常。单独运行可执行 `mvn.cmd "-Dtest=SourceConventionsTest" test`。语义是否准确仍需通过代码评审确认，尤其是无数据时的行为、权限范围和事务时点。
 
 **历史署名**　HomeTools、ReaderSync 和 ReadingMap 的原始文件未署名，按项目所有者指定补记为 AlexB。其他原有署名保持不变。原文件已有明确日期时优先保留，其余旧类型以当前工作区的文件创建日补录，嵌套类型沿用外层文件日期。此日期不等同于可核验的首次提交日期。
 
@@ -362,6 +409,9 @@
 | [server/gateway.js](../frontend/server/gateway.js) | 为 API、文件、重定向和原生表单保留同源路径。 |
 | [server/document.js](../frontend/server/document.js) | 组装 SEO 信息、样式和初始 JSON。 |
 | [server/desktop.js](../frontend/server/desktop.js) | Windows 统一启动入口，管理本机、局域网和 FRP 代理。 |
+| [check-alexnote.js](../frontend/server/check-alexnote.js) | 校验发布清单的签名和安装包摘要。 |
+| [alexnote-key.json](../frontend/server/alexnote-key.json) | 更新验签公钥，与客户端信任的密钥配套。 |
+| [latest.json](../frontend/public/static/alexnote/windows-x64/latest.json) | 签名更新清单。对应 ZIP 按版本与摘要命名，位于[同一发布目录](../frontend/public/static/alexnote/windows-x64/)。 |
 | [test/component.js](../frontend/test/component.js)、[test/site.js](../frontend/test/site.js) | 为 Java 集成测试生成组件快照，生产构建独立运行。 |
 | [annotations.js](../frontend/src/interactions/annotations.js) | 原有选区实验代码，未绑定到文章页。 |
 
@@ -376,14 +426,15 @@
 | [home-model.js](../frontend/src/home-model.js) | 首页和后台共用的导航结构、模块名称、排序和导出。 |
 | [icons.js](../frontend/src/icons.js) | 为首页、其他栏目和写作后台注册相同的线性图标。 |
 | [portal.js](../frontend/src/portal.js) | 首页的布局、场景解码、时钟、搜索、快捷键和工具对话框。通过首页数据模型读取各模块名称。 |
-| [portal-tools.js](../frontend/src/portal-tools.js) | 便签、任务、番茄钟和文本转换工具。依赖浏览器存储与计时器，放在客户端执行。 |
+| [portal-tools.js](../frontend/src/portal-tools.js) | 便签、待办、番茄钟和文本转换。用户开启同步后，通过账号接口交换待办。 |
 | [account.js](../frontend/src/account.js) | 处理注册、登录和退出表单，封装个人导航同步请求与错误信息。 |
 | [moyu.js](../frontend/src/moyu.js) | 按平台获取榜单、跨平台搜索并处理分类、置顶、展开和重试。 |
 | [kanju.js](../frontend/src/kanju.js) | 管理播出日期、片目筛选、短剧切换、片单和本机打开记录。 |
 | [watch-player.js](../frontend/src/watch-player.js) | 只在看剧页加载，通过 HLS.js 播放从 GitHub 清单选取的公开分片，并支持 MP4 备用地址。 |
 | [shortcuts.js](../frontend/src/shortcuts.js) | 合并站长入口与个人排序，处理分组、导入导出及状态检查。改动备份字段时要兼容旧文件。 |
 | [progress.js](../frontend/src/progress.js) | 区分访客和账号的本机记录，首屏合并服务器快照并重试未同步的更新。与 ReaderSync 的键名和时间单位配套。 |
-| [reading.js](../frontend/src/reading.js) | 管理正文阅读偏好、知识图谱检索及中心节点。图谱连线数据来自 ReadingMap。 |
+| [task-list.js](../frontend/src/task-list.js) | 按字段合并本地、基线和远端待办。与笔记本共用相同实现。 |
+| [reading.js](../frontend/src/reading.js) | 管理正文阅读偏好、文章引用图谱检索及中心节点。图谱连线数据来自 ReadingMap。 |
 
 ### 页面交互
 
@@ -395,8 +446,10 @@
 | [header.js](../frontend/src/interactions/header.js) | 前台移动导航、前后台共用的弹出菜单和键盘焦点处理。 |
 | [studio-navigation.js](../frontend/src/interactions/studio-navigation.js) | 对后台已授权入口分组，管理桌面侧栏收起状态和手机抽屉的键盘焦点。 |
 | [list-filters.js](../frontend/src/interactions/list-filters.js) | 管理后台筛选分组，窄屏支持顶部折叠。 |
+| [studio-list.js](../frontend/src/interactions/studio-list.js) | 处理列表批量选择、计数和动作提交。 |
 | [article-links.js](../frontend/src/interactions/article-links.js) | 按标题检索已发布内容，在正文选区插入可选的 Markdown 互链。 |
-| [editor.js](../frontend/src/interactions/editor.js) | Markdown 编辑、实时预览、文件上传和按作者保存工作副本。 |
+| [editor.js](../frontend/src/interactions/editor.js) | Markdown 编辑、实时预览、站内链接插入和按作者保存工作副本。 |
+| [book-upload.js](../frontend/src/interactions/book-upload.js) | 在书目表单提交前检查文件大小。 |
 | [editorial.js](../frontend/src/interactions/editorial.js) | 发布前调用预检接口，显示摘要、图片、链接等问题，处理作者的继续提交选择。 |
 | [hero-background.js](../frontend/src/interactions/hero-background.js) | 首屏绘制前恢复已选背景与色调，图片切换交给 portal.js。 |
 | [home-tools-admin.js](../frontend/src/interactions/home-tools-admin.js) | 首页管理表单的校验、模块与专栏排序、配置导入导出。部分字段与公共首页共用。 |
@@ -405,6 +458,7 @@
 | [site.js](../frontend/src/interactions/site.js) | 处理窄屏目录、代码复制、文章分享、站内命令面板和评论回复。 |
 | [site-settings.js](../frontend/src/interactions/site-settings.js) | 站点导航与社交链接的表单行编辑、排序和介绍预览。 |
 | [theme.js](../frontend/src/interactions/theme.js) | 在首屏样式加载前读取主题，处理明暗、定时和系统切换。前台和后台共用。 |
+| [notebook-sync.js](../frontend/src/interactions/notebook-sync.js) | 管理网页配对、同步请求和设备反馈。 |
 
 ## 7. 数据库、电子书与 Vue 模板
 
@@ -439,12 +493,13 @@
 | [DatabaseMapper.xml](../src/main/resources/mapper/DatabaseMapper.xml) | 配置数据库连接、补齐基础表，提供通用插入和按主键更新。 |
 | [DatabaseSetupMapper.xml](../src/main/resources/mapper/DatabaseSetupMapper.xml) | 检测旧表和字段，迁移馆藏、置顶、媒体及旧学习路线数据。 |
 | [EditorialPagesMapper.xml](../src/main/resources/mapper/EditorialPagesMapper.xml) | 读取编辑基线、文章版本、引用目标和导入所需的书目。 |
-| [HomeAccountsMapper.xml](../src/main/resources/mapper/HomeAccountsMapper.xml) | 注册普通用户，按账号和修订号保存个人导航。 |
+| [HomeAccountsMapper.xml](../src/main/resources/mapper/HomeAccountsMapper.xml) | 注册普通用户，按账号和修订号保存个人导航及同步待办。 |
 | [HomeToolsMapper.xml](../src/main/resources/mapper/HomeToolsMapper.xml) | 读写全站首页工具和布局配置，迁移旧站默认值。 |
 | [HomeToolsPagesMapper.xml](../src/main/resources/mapper/HomeToolsPagesMapper.xml) | 为设置表单查询可选文章，维护专栏旧地址跳转。 |
 | [LifecycleCleanupMapper.xml](../src/main/resources/mapper/LifecycleCleanupMapper.xml) | 发布已到期的定时文章，清理过期凭据、限速计数和审计记录。 |
 | [LoginGuardMapper.xml](../src/main/resources/mapper/LoginGuardMapper.xml) | 记录登录失败、锁定和动态验证码使用情况，写入安全事件。 |
-| [MaintenanceMapper.xml](../src/main/resources/mapper/MaintenanceMapper.xml) | 为命令行检查、管理员初始化、项目同步和知识导入提供数据。 |
+| [MaintenanceMapper.xml](../src/main/resources/mapper/MaintenanceMapper.xml) | 为命令行检查、管理员初始化和项目同步提供数据。 |
+| [NotebookSyncMapper.xml](../src/main/resources/mapper/NotebookSyncMapper.xml) | 同步表、触发器、令牌、设备、变更分页和写入回执。 |
 | [NewsletterDeliveryMapper.xml](../src/main/resources/mapper/NewsletterDeliveryMapper.xml) | 将文章通知加入发件队列，核对订阅状态并记录投递或重试结果。 |
 | [OfflinePagesMapper.xml](../src/main/resources/mapper/OfflinePagesMapper.xml) | 读取访客可见的文章，供离线快照使用。 |
 | [OperationsMapper.xml](../src/main/resources/mapper/OperationsMapper.xml) | 后台按条件查询审计事件。 |
@@ -482,6 +537,16 @@
 
 [格式与数据升级](library-and-catalog.md) · [EbookImport.java](../src/main/java/cn/alexb/blog/document/EbookImport.java) · [EpubImport.java](../src/main/java/cn/alexb/blog/document/EpubImport.java) · [EbookShelf.java](../src/main/java/cn/alexb/blog/service/EbookShelf.java) · [EbookMapper.xml](../src/main/resources/mapper/EbookMapper.xml) · [EbookReader.java](../src/main/java/cn/alexb/blog/web/EbookReader.java) · [阅读器组件](../frontend/src/reader/EbookReader.vue)
 
+上传的书籍由 EbookImport 识别格式，EPUB 交给 EpubImport 拆章。EbookShelf 通过 EbookMapper 保存原件、分章和版本。EbookReader 按权限提供文件、章节和进度接口。
+
+| 阅读器文件 | 用途 |
+| --- | --- |
+| [shelf.js](../frontend/src/reader/shelf.js) | 按账号和书籍版本筛选本机续读记录。 |
+| [pdf.js](../frontend/src/reader/pdf.js) | 加载 PDF 并按页渲染。 |
+| [kindle-worker.js](../frontend/src/reader/kindle-worker.js) | 在工作线程中解析 Kindle 电子书。 |
+| [kindle.js](../frontend/src/reader/kindle.js) | 过滤解析后的正文，只允许本地插图。 |
+| [ebook.css](../frontend/src/reader/ebook.css) | 阅读区排版与窄屏工具栏。 |
+
 ### 前台与后台模板
 
 `frontend/src/views/`  Vue 页面位于 views，共享组件位于 components，由 Vite 编译。
@@ -493,12 +558,14 @@
 | [blog-home.vue](../frontend/src/views/blog-home.vue) | 起始页，包含搜索栏、快捷入口、阅读卡片、可排序模块与工具对话框。由 portal.js 管理交互。 |
 | [blog-post.vue](../frontend/src/views/blog-post.vue) | 文章与私密预览共用的正文页，含目录、阅读设置、章节、收藏、引用和评论。 |
 | [blog-list.vue](../frontend/src/views/blog-list.vue) | 文章、笔记、分类、归档详情及站内搜索共用的列表和分页布局。 |
-| [blog-entry.vue](../frontend/src/components/blog-entry.vue) | 普通列表中的单条记录，显示标题、封面、摘要和相关标签。 |
+| [blog-entry.vue](../frontend/src/components/blog-entry.vue) | 普通列表中的单条记录，显示标题、发布日期、分类、摘要和相关标签。 |
+| [notebook-sync-button.vue](../frontend/src/components/notebook-sync-button.vue) | 前后台共用的同步按钮和状态提示。 |
 | [blog-search_result.vue](../frontend/src/components/blog-search_result.vue) | 搜索命中的条目，组合标题、摘要片段和阅读链接。 |
 | [blog-search_fragments.vue](../frontend/src/components/blog-search_fragments.vue) | 按服务端的命中标记输出普通文本与高亮片段，避免拼接任意 HTML。 |
 | [blog-archive.vue](../frontend/src/views/blog-archive.vue) | 按月份跳转至相应时段的公开记录。 |
 | [blog-taxonomy.vue](../frontend/src/views/blog-taxonomy.vue) | 分类或标签索引，展示条目数量与详情链接。 |
 | [blog-library.vue](../frontend/src/views/blog-library.vue) | 书架与书目详情共用模板，展示读书状态及馆藏文章。 |
+| [blog-ebook.vue](../frontend/src/views/blog-ebook.vue) | 挂载阅读器并传入当前书籍和进度。 |
 | [blog-moyu.vue](../frontend/src/views/blog-moyu.vue) | 摸鱼页的标题、搜索框、榜单、来源链接与异常提示。 |
 | [blog-kanju.vue](../frontend/src/views/blog-kanju.vue) | 看剧页的浏览分区、日历、影片列表和来源跳转。 |
 | [blog-map.vue](../frontend/src/views/blog-map.vue) | 呈现文章引用关系、关键词筛选和专栏入口。图形交互由 reading.js 负责。 |
@@ -523,6 +590,7 @@
 | [admin-studio_index.vue](../frontend/src/views/admin-studio_index.vue) | 写作工作台，显示写作入口、稿件数量、审核项和访问统计。 |
 | [admin-app.vue](../frontend/src/views/admin-app.vue) | 内容管理的模型入口索引，按权限显示查看与新增操作。 |
 | [admin-list.vue](../frontend/src/views/admin-list.vue) | 模型列表、搜索、筛选、列展示、批量操作和分页。 |
+| [admin-notebook_sync.vue](../frontend/src/views/admin-notebook_sync.vue) | 工作人员管理配对令牌与同步设备。 |
 | [admin-form.vue](../frontend/src/views/admin-form.vue) | 后台通用录入表单，承载文章编辑、上传、关联对象及只读字段。 |
 | [admin-home_tools.vue](../frontend/src/views/admin-home_tools.vue) | 站长设置公共导航、首页模块、搜索模式、背景和专栏的表单。 |
 | [admin-import.vue](../frontend/src/views/admin-import.vue) | Markdown 导入与馆藏上传入口，可选择关联书目。 |
@@ -573,6 +641,7 @@
 | [library.css](../frontend/public/static/blog/library.css) | 书架布局、馆藏卡片以及书目与文章之间的视觉层级。 |
 | [reading-list.css](../frontend/public/static/blog/reading-list.css) | 收藏与最近阅读分栏、条目和操作按钮。 |
 | [studio-list.css](../frontend/public/static/blog/studio-list.css) | 后台模型表格、筛选、批量操作和手机字段布局。 |
+| [notebook-sync.css](../frontend/public/static/blog/notebook-sync.css) | 同步按钮、设备列表与状态样式。 |
 | [studio.css](../frontend/public/static/blog/studio.css) | 后台配色、登录页、工作台和通用管理布局。 |
 | [portal-admin.css](../frontend/public/static/blog/portal-admin.css) | 首页工具后台页专用的可变行、表单、壁纸和排序控件。 |
 | [authoring.css](../frontend/public/static/blog/authoring.css) | Markdown 编辑与实时预览布局、字号、代码块和窄屏适配。 |
@@ -633,7 +702,6 @@
 
 | 文件 | 用途与修改提示 |
 | --- | --- |
-| [studio-list.js](../frontend/src/interactions/studio-list.js) | 列表批量选择、已选计数和动作提交。 |
 | [calendar.js](../frontend/public/static/admin/js/calendar.js) | 日历网格、翻月与日期选择，和 DateTimeShortcuts 配套。 |
 | [core.js](../frontend/public/static/admin/js/core.js) | 日期及 DOM 操作辅助函数，供日期与选择器脚本调用。 |
 | [filters.js](../frontend/public/static/admin/js/filters.js) | 管理列表的筛选面板交互与展开状态。 |
@@ -707,7 +775,7 @@
 | `.alexb-runtime/data/drive` | 网盘文件本体，以存储键命名。对应关系来自数据库，不能按无扩展名判定为垃圾文件。 |
 | `.alexb-runtime/data/media` | 上传媒体根目录，数据库只保存访问标识和相对路径。 |
 | `.alexb-runtime/data/media/images` | 已转码的 WebP 图片及封面，空目录也可能由上传流程创建。 |
-| `.env.django` | 源码站点默认读取的本地连接与运行配置，名称来自历史版本。不要放入发布包。 |
+| `.env.django` | 未指定 blog.config 且缺少 .alexb-runtime/postgresql/blog.env 时使用的旧配置。不要放入发布包。 |
 | `.idea` | IDE 的工程配置和本机工作状态。 |
 | `.idea/.gitignore` | IDE 自身的忽略规则。 |
 | `.idea/compiler.xml` | IntelliJ IDEA 编译器和注解处理设置。 |
@@ -718,8 +786,8 @@
 | `.idea/workspace.xml` | 个人窗口、运行记录和工作区状态，通常仅保留在本机。 |
 | `.maven-cache` | 本机 Maven 仓库，按组织、组件和版本存放依赖及校验文件。离线构建指定此目录可避免重新下载。 |
 | `frontend/dist` | Vite 输出，在 Maven 打包前生成。修改源脚本后先重新执行 npm 构建。 |
-| `frontend/dist/static` | 进入应用静态资源树的浏览器产物。 |
-| `frontend/dist/static/blog` | 浏览器脚本输出。主入口在 dist/assets，其余为独立交互脚本。 |
+| `frontend/dist/static` | 由前端服务提供，包含从 public/static 复制的资源和独立脚本。 |
+| `frontend/dist/static/blog` | 业务样式、固定素材和独立交互脚本。带哈希的主入口在 dist/assets。 |
 | `frontend/dist/static/blog/editor.js` | 由 editor.js 打包的页面交互脚本。 |
 | `frontend/dist/static/blog/editorial.js` | 由 editorial.js 打包的页面交互脚本。 |
 | `frontend/dist/static/blog/hero-background.js` | 由 hero-background.js 打包的页面交互脚本。 |
@@ -731,7 +799,7 @@
 | `target` | Maven 输出目录。clean 会删除上次打包结果，勿存业务数据。 |
 | `target/alexb-blog.jar` | Spring Boot 可执行应用，含生产类、MyBatis 映射、后端资源和依赖。启动脚本读取此文件。 |
 | `target/alexb-blog.jar.original` | Spring Boot 重打包前生成的普通 Maven JAR，不作为日常启动入口。 |
-| `target/classes` | 编译后的生产类和资源副本，来自 src/main/resources。 |
+| `target/classes` | 由 src/main/java 编译的生产类及从 src/main/resources 复制的资源。 |
 | `target/generated-sources` | 注解处理器可能生成的生产源代码。 |
 | `target/generated-test-sources` | 注解处理器可能生成的测试源代码。 |
 | `target/maven-archiver` | 打包生成的项目坐标信息。 |
@@ -756,4 +824,4 @@
 | 本地文章数与预期不同 | 核实实际加载的配置文件、数据库类型、数据目录以及发布时区。不要用初始化尝试恢复已有内容。 |
 | 提交后某一项校验失败 | 先读 target/surefire-reports 中对应测试类的报告。若是源码注释缺失，按报告行号定位。 |
 
-**提交前**　先构建前端，再执行完整 Maven 测试。用独立测试库检查访客和工作人员两种视图、桌面与手机布局、文章预览和站点配置。修改数据库时分别核对两种新库脚本、旧库升级路径和对应测试。配置、数据库、上传内容与个人工作区都不进入源码交付包。
+**提交前**　增删或移动文件时更新本页或笔记本开发索引。将改动暂存后执行 `node scripts/check-source-index.mjs` 校验文件索引和 PostgreSQL 表清单。先构建前端，再执行完整 Maven 测试。用独立测试库检查访客和工作人员两种视图、桌面与手机布局、文章预览和站点配置。修改数据库时分别核对 PostgreSQL 新库脚本、旧库升级路径和对应测试。配置、数据库、上传内容与个人工作区都不进入源码交付包。

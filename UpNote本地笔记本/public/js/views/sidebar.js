@@ -13,6 +13,7 @@ function navItem(view, label, count, active, value = '') {
     ${icon(symbols[view] || 'folder-closed')}<span>${escapeHtml(label)}</span>${badge}</button>`;
 }
 
+// 同一视图可对应多个笔记本，选中状态还需匹配当前筛选值。
 function isActiveView(state, view, value = null) {
   return state.activePanel === 'notes' && state.view === view && String(state.value ?? '') === String(value ?? '');
 }

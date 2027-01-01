@@ -6,6 +6,7 @@ function cardHtml(note, state) {
   const selected = state.currentId === note.id;
   const checked = state.selectedIds.has(note.id);
   const inTrash = state.view === 'trash' || note.trashed || note.status === 'trash';
+  // 远端文章只显示服务端已确认的状态，本机修改尚未同步时仍可能处于草稿。
   const status = note.remoteType === 'post' ? (note.confirmedStatus ? blogStatusLabel(note.confirmedStatus, state) : '待确认') : statusLabel(note);
   const date = formatDate(note.updatedAt);
   const time = date.slice(0,10) === formatDate(new Date().toISOString()).slice(0,10) ? date.slice(11,16) : date.slice(5,10).replace('-','/');

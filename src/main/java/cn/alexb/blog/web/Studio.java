@@ -524,7 +524,7 @@ public class Studio {
      * @param req 本次页面或接口请求
      * @param name 不含 admin 前缀的后台模板名
      * @param data 需要补充账号、面包屑和提示信息的页面数据
-     * @return 套用后台布局的完整 HTML 页面
+     * @return 供网关和 Vue 后台外壳使用的 JSON 页面模型
      */
     public ResponseEntity<String> view(HttpServletRequest req, String name, Map<String, Object> data) {
         data.putIfAbsent("breadcrumbs", true);

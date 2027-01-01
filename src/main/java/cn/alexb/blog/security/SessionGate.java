@@ -30,7 +30,7 @@ import javax.crypto.spec.PBEKeySpec;
  * 处理管理会话、密码兼容、CSRF 及公网入口边界。
  *
  * <p>过滤器在控制器前建立请求访问边界。
- * 增加入口或表单时，联查 {@link cn.alexb.blog.config.WebConfiguration}、现有会话 Cookie 以及 {@code AdminEntryTest} 覆盖的访问约定。
+ * 增加入口或表单时，联查 {@code BlogErrors} 的响应、现有会话 Cookie 以及 {@code AdminEntryTest} 覆盖的访问约定。
  *
  * <p>创建日期 2026-12-09。
  *
@@ -516,7 +516,7 @@ public class SessionGate extends OncePerRequestFilter {
             response.setHeader("Cache-Control", "no-store");
         }
         if (forwarded(request)) {
-            // 转发入口只新增账号、个人导航、同步接口及原有后台表单。其他公开页仍按只读方式处理。
+            // 转发入口允许账号、笔记本同步和后台写入，公开文章下的评论仍按只读处理。
             if (!read && !admin && !account && !syncPath) {
                 response.setHeader("Allow", "GET, HEAD, OPTIONS");
                 response.sendError(405);

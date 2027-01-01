@@ -118,6 +118,7 @@ export function openStickyWindow({ getState, getCurrentEditorInfo, showToast, on
     return win;
   };
 
+  // 优先使用可置顶的文档画中画，浏览器不支持或拒绝时尝试普通弹窗。
   if (window.documentPictureInPicture && typeof window.documentPictureInPicture.requestWindow === 'function') {
     return window.documentPictureInPicture.requestWindow({ width: 480, height: 640 })
       .then(setupWindow)

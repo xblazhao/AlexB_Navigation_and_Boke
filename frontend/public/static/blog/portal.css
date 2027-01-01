@@ -1,5 +1,5 @@
 /* 摄影背景和水墨版共用主题、内容模块与个人工具。
- * 供首页、正文和知识图谱共用，Pages 按视图加载本文件，再加载对应云起覆盖。
+ * 首页、正文和文章图谱共用。server/document.js 在云起主题之前加载本文件。
  */
 .portal{--space:clamp(20px,4.2vw,84px);--p-accent:var(--accent);--p-line:var(--fine);--p-dim:var(--muted);--p-bg:var(--canvas);--p-fg:var(--ink);color:var(--p-fg);background:var(--p-bg)}
 :root[data-scene=misty-evergreen] .portal{--scene-hue:190}

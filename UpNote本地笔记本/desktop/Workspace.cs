@@ -90,6 +90,7 @@ internal sealed partial class Desk : Window {
         Width=Math.Min(1400,SystemParameters.WorkArea.Width); Height=Math.Min(920,SystemParameters.WorkArea.Height);
         MinWidth=740; MinHeight=520; WindowStartupLocation=WindowStartupLocation.CenterScreen;
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Ideal);
+        // 将滚动条样式限定在工作区，避免改变独立对话框的系统控件。
         shell.Resources[typeof(ScrollBar)]=(Style)XamlReader.Parse(@"
 <Style TargetType='ScrollBar' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
  <Setter Property='Width' Value='6'/><Setter Property='MinWidth' Value='0'/>

@@ -1,3 +1,4 @@
+/** 从桌面端打开博客目录，验证分类和书目导航。 */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';

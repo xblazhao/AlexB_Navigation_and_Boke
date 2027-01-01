@@ -174,8 +174,7 @@ public class BlogContent {
             post.put("pinned", flag(post.get("pinned")));
             post.put("allow_comments", flag(post.get("allow_comments")));
         }
-        // 关联字段补全不能改变调用方的次序。普通列表由 SQL 按发布时间排序，
-        // 置顶列表则必须保留 pinned_at 的顺序。
+        // 保留查询顺序，普通列表按发布时间排序，置顶列表按 pinned_at 排序。
         return entries;
     }
 
