@@ -5,6 +5,59 @@
         select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE'
     </select>
 
+    <select id="checkLegacyDjangoStorage" resultType="java.util.LinkedHashMap">
+        select table_name from information_schema.tables where table_schema=current_schema()
+          and table_name in ('django_content_type','django_admin_log','django_session','django_migrations')
+        limit 1
+    </select>
+
+    <update id="renameLegacyContentType">
+        alter table django_content_type rename to blog_content_type
+    </update>
+
+    <update id="renameLegacyAdminHistory">
+        alter table django_admin_log rename to blog_admin_history
+    </update>
+
+    <update id="renameLegacyDjangoObjects">
+        DO $migration$
+        DECLARE
+            item record;
+        BEGIN
+            FOR item IN
+                select c.relname as table_name, k.conname as old_name,
+                       replace(replace(replace(k.conname,'django_content_type','blog_content_type'),
+                           'django_admin_log','blog_admin_history'),'fk_django_co','fk_blog_content_type') as new_name
+                from pg_constraint k join pg_class c on c.oid=k.conrelid
+                where c.relnamespace=current_schema()::regnamespace and k.conname like '%django%'
+                  and c.relname in ('blog_content_type','blog_admin_history','auth_permission')
+            LOOP
+                execute format('alter table %I.%I rename constraint %I to %I',
+                               current_schema(),item.table_name,item.old_name,item.new_name);
+            END LOOP;
+
+            FOR item IN
+                select relname as old_name, relkind,
+                       replace(replace(relname,'django_content_type','blog_content_type'),
+                           'django_admin_log','blog_admin_history') as new_name
+                from pg_class
+                where relnamespace=current_schema()::regnamespace and relkind in ('S','i')
+                  and relname ~ '^(django_content_type|django_admin_log)_'
+            LOOP
+                execute format('alter %s %I.%I rename to %I',case when item.relkind='S' then 'sequence' else 'index' end,
+                               current_schema(),item.old_name,item.new_name);
+            END LOOP;
+        END $migration$
+    </update>
+
+    <update id="dropDjangoSession">
+        drop table if exists django_session restrict
+    </update>
+
+    <update id="dropDjangoMigrations">
+        drop table if exists django_migrations restrict
+    </update>
+
     <update id="upgradeAlterPost">
         alter table blog_post add column pinned_at timestamp with time zone
     </update>
@@ -17,8 +70,8 @@
         drop table if exists blog_media
     </update>
 
-    <select id="removeMediaSelectDjangoContentType" resultType="java.util.LinkedHashMap">
-        select id from django_content_type where app_label='blog' and model='media'
+    <select id="removeMediaSelectContentType" resultType="java.util.LinkedHashMap">
+        select id from blog_content_type where app_label='blog' and model='media'
     </select>
 
     <delete id="removeMediaDeleteAuthPermission">
@@ -29,12 +82,12 @@
         delete from auth_permission where content_type_id=#{args[0]}
     </delete>
 
-    <update id="removeMediaUpdateDjangoAdminLog">
-        update django_admin_log set content_type_id=null where content_type_id=#{args[0]}
+    <update id="removeMediaUpdateAdminHistory">
+        update blog_admin_history set content_type_id=null where content_type_id=#{args[0]}
     </update>
 
-    <delete id="removeMediaDeleteDjangoContentType">
-        delete from django_content_type where id=#{args[0]}
+    <delete id="removeMediaDeleteContentType">
+        delete from blog_content_type where id=#{args[0]}
     </delete>
 
     <select id="removeMediaSelectHomeTools" resultType="java.util.LinkedHashMap">
@@ -92,25 +145,26 @@
         create index blog_post_library_book_id_idx on blog_post(library_book_id)
     </update>
 
-    <select id="permissionsSelectDjangoContentType" resultType="java.util.LinkedHashMap">
-        select id from django_content_type where app_label='blog' and model=#{args[0]}
+    <select id="permissionsSelectContentType" resultType="java.util.LinkedHashMap">
+        select id from blog_content_type where app_label='blog' and model=#{args[0]}
     </select>
 
     <select id="permissionsSelectAuthPermission" resultType="java.util.LinkedHashMap">
         select id from auth_permission where content_type_id=#{args[0]} and codename=#{args[1]}
     </select>
 
-    <select id="removeRetiredContentSelectPost" resultType="java.util.LinkedHashMap">
-        select p.id,p.updated from blog_post p join blog_category c on p.category_id=c.id
-        where p.kind='reference' and p.slug='java-ref-roadmap' and c.slug='java-00-roadmap'
-          and p.title in ('Java 全栈学习路线','Java 全栈实战路线：从零做出学习卡片')
-         for update of p
+    <select id="checkCatalog" resultType="java.util.LinkedHashMap">
+        select id from blog_post where kind='reference' limit 1
     </select>
 
-    <insert id="removeRetiredContentInsertAuditEvent">
-        insert into blog_audit_event(id,occurred_at,actor_id,actor,action,subject,detail)
-        values (#{args[0]},#{args[1]},0,'系统','删除','blog_post',#{args[2]})
-    </insert>
+    <select id="catalogPosts" resultType="java.util.LinkedHashMap">
+        select id,kind,body,excerpt from blog_post where kind='reference' order by id for update
+    </select>
+
+    <select id="catalogDrafts" resultType="java.util.LinkedHashMap">
+        select d.owner_id,d.post_key,d.fields from blog_editor_draft d join blog_post p on p.id=d.post_key
+        where p.kind='reference' for update of d
+    </select>
 
     <select id="retireLearningRouteSelectSite" resultType="java.util.LinkedHashMap">
         select navigation from blog_site where id=1 for update

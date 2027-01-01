@@ -9,6 +9,12 @@
   <noscript><p class="empty panel">启用 JavaScript 后即可使用收藏和继续阅读。</p></noscript>
   <p class="empty panel" data-reading-unavailable role="status" hidden>此浏览器暂时无法保存收藏或阅读进度。</p>
   <label class="reading-preference" data-reading-preference hidden><input type="checkbox" data-reading-auto-resume> 在此设备打开文章时自动续读</label>
+  <section v-if="recentShelf.length" class="reading-books">
+    <h2>最近读过的书</h2>
+    <a v-for="item in recentShelf" :key="item.path" :href="item.path">
+      <nav-icon name="BookOpen" :size="17"/><span>{{ item.title }}</span><small>{{ item.label }} →</small>
+    </a>
+  </section>
   <div class="reading-shelves" data-reading-shelves hidden>
     <section aria-labelledby="reading-saved" data-reading-shelf="saved">
       <h2 id="reading-saved">我的收藏</h2>

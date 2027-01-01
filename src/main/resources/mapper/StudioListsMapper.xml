@@ -13,6 +13,10 @@
         select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
     </select>
 
+    <select id="lockListRow" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]} for update
+    </select>
+
     <select id="filtersSelectCategory" resultType="java.util.LinkedHashMap">
         select id,name from blog_category order by name
     </select>
@@ -22,11 +26,11 @@
     </update>
 
     <update id="actionUpdatePost2">
-        update blog_post set status='draft',updated=#{args[0]} where id=#{args[1]} and status&lt;&gt;'trash'
+        update blog_post set status='draft',updated=#{args[0]} where id=#{args[1]} and status in ('published','scheduled')
     </update>
 
     <update id="actionUpdatePost3">
-        update blog_post set status='trash',updated=#{args[0]} where id=#{args[1]}
+        update blog_post set status='trash',updated=#{args[0]} where id=#{args[1]} and status&lt;&gt;'trash'
     </update>
 
     <update id="actionUpdatePost4">
@@ -34,15 +38,17 @@
     </update>
 
     <update id="actionUpdatePost5">
-        update blog_post set pinned_at=case when pinned=true then coalesce(pinned_at,#{args[0]}) else #{args[1]} end,pinned=true,updated=#{args[2]} where id=#{args[3]} and status&lt;&gt;'trash'
+        update blog_post set pinned_at=#{args[0]},pinned=true,updated=#{args[0]}
+        where id=#{args[1]} and status&lt;&gt;'trash' and pinned=false
     </update>
 
     <update id="actionUpdatePost6">
-        update blog_post set pinned=false,pinned_at=null,updated=#{args[0]} where id=#{args[1]}
+        update blog_post set pinned=false,pinned_at=null,updated=#{args[0]} where id=#{args[1]} and pinned=true and status&lt;&gt;'trash'
     </update>
 
     <update id="actionUpdatePost7">
         update blog_post set allow_comments=#{args[0]},updated=#{args[1]} where id=#{args[2]}
+        and allow_comments&lt;&gt;#{args[0]} and status&lt;&gt;'trash'
     </update>
 
     <update id="actionUpdateDrivefile">
@@ -54,11 +60,12 @@
     </update>
 
     <update id="updateVisibility">
-        update ${@cn.alexb.blog.dao.Database@identifier(args[0])} set public=#{args[1]} where id=#{args[2]}
+        update ${@cn.alexb.blog.dao.Database@identifier(args[0])} set public=#{args[1]}<if test="args[0] == 'blog_page'">,updated=#{args[3]}</if>
+        where id=#{args[2]} and public&lt;&gt;#{args[1]}
     </update>
 
     <update id="actionUpdateLibrarybook">
-        update blog_librarybook set reading_status=#{args[0]} where id=#{args[1]}
+        update blog_librarybook set reading_status=#{args[0]} where id=#{args[1]} and reading_status&lt;&gt;#{args[0]}
     </update>
 
     <update id="snapshotRelatedPostsUpdatePost">

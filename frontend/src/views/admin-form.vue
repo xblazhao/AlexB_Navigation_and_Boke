@@ -17,7 +17,8 @@
 </nav>
 <div id="content-main">
   <p v-if="reply_disabled_reason" class="help" role="status">{{ reply_disabled_reason }}</p>
-  <form method="post" :id="form_id" :enctype="upload ? 'multipart/form-data' : null" novalidate>
+  <form method="post" :id="form_id" :enctype="upload ? 'multipart/form-data' : null" novalidate
+        @submit="form_id==='librarybook_form' && sendBook($event)">
     <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
     <input v-if="list_return" type="hidden" name="list_return" :value="list_return">
     <input v-if="popup" type="hidden" name="_popup" value="1">
@@ -73,9 +74,10 @@
                       @click="addSiteLink(field.name)">添加{{ field.label }}</button>
             </div>
             <textarea v-else-if="field.type==='textarea'" :id="'id_'+field.name" :name="field.name" :rows="field.rows || 4"
-                      cols="40" :spellcheck="field.name==='body' ? 'false' : null" :maxlength="field.max || null" :value="field.value" :readonly="!editable"></textarea>
+                      cols="40" :spellcheck="field.name==='body' ? 'false' : null" :maxlength="field.max || null" v-model="field.value" :readonly="!editable"></textarea>
             <div v-else-if="field.type==='select'" class="related-widget-wrapper">
-              <select :name="field.name" :id="'id_'+field.name" :multiple="field.multi" :class="field.name==='tags' && editable ? 'selectfilter' : null" :data-field-name="field.label" data-is-stacked="0" :disabled="!editable" :required="field.required">
+              <select :name="field.name" :id="'id_'+field.name" :multiple="field.multi" :class="field.name==='tags' && editable ? 'selectfilter' : null" :data-field-name="field.label" data-is-stacked="0" :disabled="!editable" :required="field.required"
+                      @change="!field.multi && (field.value=$event.target.value)">
                 <option v-for="option in field.options" :value="option[0]" :selected="field.multi ? field.value.includes(String(option[0])) : String(field.value ?? '')===String(option[0])">{{ option[1] }}</option>
               </select>
               <a v-if="editable && field.add" :href="field.add" data-popup="yes" class="related-widget-wrapper-link add-related" :id="'add_id_'+field.name" :title="'添加'+field.label">
@@ -85,7 +87,21 @@
               日期：<input type="text" aria-label="发布日期" :name="field.name+'_0'" class="vDateField" size="10" :id="'id_'+field.name+'_0'" :value="field.date" :readonly="!editable">
               <br>时间：<input type="text" aria-label="发布时刻" :name="field.name+'_1'" class="vTimeField" size="8" :id="'id_'+field.name+'_1'" :value="field.time" :readonly="!editable">
             </p>
+            <div v-else-if="field.name==='file' && form_id==='librarybook_form'" class="book-upload">
+              <template v-if="ebook">
+                <input type="hidden" name="ebook_revision" :value="ebook.revision">
+                <p>{{ ebook.filename }} · {{ (ebook.size / 1048576).toFixed(2) }} MB</p>
+                <label v-if="editable"><input type="checkbox" name="remove_ebook" :disabled="!!bookSelected"> 移除文件和阅读进度，保留书目</label>
+              </template>
+              <input v-if="editable" type="file" id="id_file" name="file" :accept="field.accept" aria-describedby="help_file"
+                     :aria-invalid="!!bookIssue" @change="selectBook">
+              <p v-if="bookIssue" role="alert" class="errorlist">{{ bookIssue }}</p>
+              <small v-else-if="bookSelected">已选 {{ bookSelected }}</small>
+              <small v-if="ebook && editable">留空保留原件。更换文件后读者将从头开始阅读。</small>
+              <span v-if="!editable && !ebook">仅书目，暂无文件。</span>
+            </div>
             <input v-else-if="field.type!=='checkbox'" :type="field.type || 'text'" :id="'id_'+field.name" :name="field.name" :value="field.type==='file' ? null : field.value"
+                   @input="field.type!=='file' && (field.value=$event.target.value)"
                    :class="field.css || 'vTextField'" :maxlength="field.max || null" :required="field.required"
                    :accept="field.accept || null" :readonly="!editable" :aria-describedby="field.help ? 'help_'+field.name : null">
           </div>
@@ -113,8 +129,11 @@
 </section>
       </template>
       <div class="submit-row" v-if="editable || delete_url">
+        <div v-if="form_id==='librarybook_form' && bookBusy" role="status" class="book-busy">
+          <progress aria-label="上传和处理电子书"></progress>正在上传并处理电子书，请稍候…
+        </div>
         <template v-if="editable">
-          <input type="submit" value="保存" class="default" name="_save">
+          <input type="submit" :value="form_id==='librarybook_form' && bookSelected ? '保存并公开阅读' : '保存'" class="default" name="_save">
           <input v-if="can_add && !popup" type="submit" value="保存并增加另一个" name="_addanother">
           <input v-if="can_continue && !popup" type="submit" value="保存并继续编辑" name="_continue">
         </template>

@@ -3,7 +3,7 @@
  */
 (() => {
   // 小屏幕目录默认折叠，保留键盘展开能力。
-  for (const details of document.querySelectorAll('.toc details, .reference-topics details')) {
+  for (const details of document.querySelectorAll('.toc details')) {
     if (matchMedia(details.closest('.toc') ? '(max-width: 860px)' : '(max-width: 700px)').matches)
       details.open = false;
   }

@@ -10,12 +10,15 @@
       <details data-menu>
         <summary class="studio-button">更多创作<nav-icon name="ChevronDown" :size="16"/></summary>
         <div class="studio-popover">
-          <a :href="url('admin:blog_post_add')+'?kind=reference'"><nav-icon name="BookOpen"/>新建知识条目</a>
           <a :href="url('admin:editor_import')"><nav-icon name="FileUp"/>导入文章</a>
-          <a :href="url('admin:library_upload')"><nav-icon name="LibraryBig"/>上传馆藏文章</a>
+          <a v-if="perms.blog.add_librarybook" :href="url('admin:library_upload')"><nav-icon name="LibraryBig"/>上传电子书</a>
+          <a href="/admin/editor/library-article/"><nav-icon name="BookOpen"/>导入馆藏文章</a>
         </div>
       </details>
     </nav>
+    <a v-else-if="perms.blog.add_librarybook" class="studio-button primary" :href="url('admin:library_upload')">
+      <nav-icon name="LibraryBig"/>上传电子书
+    </a>
   </section>
 
   <template v-if="truth(post_counts) || moderation !== null"><section class="studio-metrics" aria-label="发布与审核状态">

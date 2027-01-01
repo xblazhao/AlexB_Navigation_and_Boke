@@ -32,3 +32,13 @@ pgpass.conf
 *.log
 .DS_Store
 Thumbs.db
+# UpNote 本地笔记本运行时数据、加密凭据、备份与生成发行包。
+/UpNote本地笔记本/data/
+/UpNote本地笔记本/.test-tmp/
+/UpNote本地笔记本/导出/
+/UpNote本地笔记本/发行包/*.zip
+/UpNote本地笔记本-便携版.zip
+/【外观交接】给其他AI.zip
+/【外观交接】给其他AI/外观交接包-给其他AI.zip
+/【外观交接】给其他AI/preview-harness/.tmp-export/
+/【外观交接】给其他AI/preview-harness/导出预览/

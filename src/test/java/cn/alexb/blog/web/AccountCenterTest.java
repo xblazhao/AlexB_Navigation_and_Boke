@@ -6,6 +6,7 @@ import cn.alexb.blog.support.FrontendFixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cn.alexb.blog.BlogApplication;
@@ -284,6 +285,10 @@ class AccountCenterTest {
         assertTrue(secondary.get("/account/center/").body().contains("登录后即可"));
         assertTrue(primary.get("/account/center/").body().contains("登录后即可"));
         primary.login("reader_demo", resetPassword);
+        var database = application.getBean(Database.class);
+        long taskOwner = JSON.readTree(primary.get("/account/tasks/").body()).path("owner").asLong();
+        assertTrue(taskOwner > 0);
+        assertEquals(1, database.execute("HomeAccountsMapper.insertPersonalTasks", taskOwner, "[]"));
 
         assertEquals(
                 400,
@@ -291,12 +296,14 @@ class AccountCenterTest {
                                 "/account/center/close/",
                                 Map.of("confirmation", "reader_demo", "password", changedPassword))
                         .statusCode());
+        assertNotNull(database.optional("HomeAccountsMapper.personalTasks", taskOwner));
         assertEquals(
                 302,
                 primary.form(
                                 "/account/center/close/",
                                 Map.of("confirmation", "reader_demo", "password", resetPassword))
                         .statusCode());
+        assertNull(database.optional("HomeAccountsMapper.personalTasks", taskOwner));
         assertTrue(primary.get("/account/center/").body().contains("登录后即可"));
         assertEquals(404, primary.get("/account/center/avatar/").statusCode());
     }

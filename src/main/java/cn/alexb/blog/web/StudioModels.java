@@ -7,6 +7,8 @@ import static cn.alexb.blog.web.Studio.*;
 import cn.alexb.blog.config.BlogSettings;
 import cn.alexb.blog.dao.AuditTrail;
 import cn.alexb.blog.dao.Database;
+import cn.alexb.blog.document.EbookImport;
+import cn.alexb.blog.service.EbookShelf;
 import cn.alexb.blog.manager.AccountMail;
 import cn.alexb.blog.manager.AssetStore;
 import cn.alexb.blog.security.AdminRoles;
@@ -60,6 +62,9 @@ class StudioModels {
     /** 保存或删除媒体和网盘磁盘文件的服务。 */
     private final AssetStore assets;
 
+    /** 电子书原件、章节和插图。 */
+    private final EbookShelf shelf;
+
     /** 提供文章预览、媒体及网盘响应的控制器。 */
     private final ReaderPages reader;
 
@@ -95,6 +100,7 @@ class StudioModels {
      * @param studio 提供后台公共布局、表单和操作提示的服务
      * @param access 当前账号和后台访问权限的查询入口
      * @param assets 管理媒体和网盘文件的存储服务
+     * @param shelf 处理电子书与书目的关联
      * @param reader 提供与公开页面一致的正文或附件响应的控制器
      * @param projects 处理项目同步和关联记录清理的服务
      * @param display 为后台编辑和列表页提供一致的显示值
@@ -111,6 +117,7 @@ class StudioModels {
             Studio studio,
             SessionGate access,
             AssetStore assets,
+            EbookShelf shelf,
             ReaderPages reader,
             Projects projects,
             StudioDisplay display,
@@ -127,6 +134,7 @@ class StudioModels {
         this.studio = studio;
         this.access = access;
         this.assets = assets;
+        this.shelf = shelf;
         this.reader = reader;
         this.projects = projects;
         this.display = display;
@@ -235,6 +243,19 @@ class StudioModels {
     record Field(String name, String label, String type, boolean required, int length) {}
 
     /**
+     * 从工作台直达电子书上传，与书目管理共用同一套权限、验证和保存逻辑。
+     *
+     * @param req 当前请求
+     * @param file 上传的电子书文件
+     * @return 书目表单或保存结果
+     */
+    @RequestMapping(path = "/admin/library/upload/", method = {RequestMethod.GET, RequestMethod.POST})
+    ResponseEntity<String> uploadBook(HttpServletRequest req,
+            @RequestParam(name = "file", required = false) MultipartFile file) {
+        return editor(req, "blog", "librarybook", null, null, file);
+    }
+
+    /**
      * 校验权限后打开管理表单或保存提交。
      *
      * @param req 本次页面或接口请求
@@ -242,6 +263,7 @@ class StudioModels {
      * @param model 后台路径中的模型标识
      * @param id 编辑时的记录主键，新增时为空
      * @param blob 新增网盘记录时上传的文件
+     * @param file 上传或替换的电子书文件
      * @return 表单页面、带错误的回填表单或保存成功后的跳转
      */
     @RequestMapping(
@@ -255,7 +277,8 @@ class StudioModels {
             @PathVariable String app,
             @PathVariable String model,
             @PathVariable(required = false) Long id,
-            @RequestParam(name = "blob", required = false) MultipartFile blob) {
+            @RequestParam(name = "blob", required = false) MultipartFile blob,
+            @RequestParam(name = "file", required = false) MultipartFile file) {
         var type = lookup(app, model);
         if (type == null || model.equals("post")) {
             return pages.missing(req);
@@ -283,6 +306,8 @@ class StudioModels {
         if (existing == null) {
             return pages.missing(req);
         }
+        boolean library = model.equals("librarybook");
+        var ebook = library && id != null ? db.optional("EbookMapper.info", id) : null;
         var definitions = fields(model, id == null);
         if (model.equals("user")) {
             if (!AdminRoles.canReadUser(user, existing)) {
@@ -322,9 +347,26 @@ class StudioModels {
             }
             try {
                 var changes = validate(req, type, definitions, id, errors);
+                EbookImport.Book upload = null;
+                boolean removeBook = library && id != null && req.getParameter("remove_ebook") != null;
+                if (library) {
+                    if (file != null && (file.getSize() > 0 || !string(file.getOriginalFilename()).isBlank())) {
+                        if (removeBook) {
+                            throw new IllegalArgumentException("更换文件和移除文件请选择一项。");
+                        }
+                        upload = EbookImport.read(file);
+                    }
+                    shelf.fill(changes, id, upload, existing, errors);
+                }
                 values.putAll(changes);
                 if (errors.isEmpty()) {
-                    long saved = save(req, type, id, changes, blob, existing);
+                    var book = upload;
+                    long saved = book == null && !removeBook ? save(req, type, id, changes, blob, existing)
+                            : db.transaction(() -> {
+                                long pk = save(req, type, id, changes, blob, existing);
+                                shelf.replace(pk, param(req, "ebook_revision"), book);
+                                return pk;
+                            });
                     if (req.getParameter("_popup") != null
                             || req.getQueryString() != null
                                     && req.getQueryString().contains("_popup=1")) {
@@ -346,6 +388,11 @@ class StudioModels {
                                                 + "\"></script></body></html>");
                     }
                     String message = type.label() + "已成功" + (id == null ? "添加。" : "修改。");
+                    if (book != null) {
+                        message = "《" + values.get("title") + "》已上传，可在前台图书馆直接阅读。";
+                    } else if (removeBook) {
+                        message = "已移除电子书，书目和关联文章已保留。";
+                    }
                     if (model.equals("project")
                             && id != null
                             && !Objects.equals(values.get("repository"), existing.get("repository"))) {
@@ -361,16 +408,25 @@ class StudioModels {
                     return redirect(user.view(model) ? listReturn(req, type) : "/admin/");
                 }
             } catch (IllegalArgumentException e) {
-                errors.put(
-                        model.equals("drivefile")
-                                ? "blob"
-                                : definitions.getFirst().name(),
-                        e.getMessage());
+                errors.put(model.equals("drivefile") ? "blob" : definitions.getFirst().name(), e.getMessage());
+                if (library) {
+                    for (String field : List.of("title", "slug", "author", "reading_status", "recommendation")) {
+                        values.put(field, param(req, field));
+                    }
+                }
             }
         }
         var tools = new ArrayList<Map<String, Object>>();
         if (id != null) {
             tools.add(map("label", "历史", "url", type.root() + id + "/history/"));
+            if (library) {
+                String link = "/library/" + BlogContent.path(existing.get("slug")) + "/";
+                tools.add(map("label", ebook == null ? "前台书目" : "在线阅读",
+                        "url", link + (ebook == null ? "" : "read/"), "target", "_blank"));
+                if (ebook != null) {
+                    tools.add(map("label", "下载原件", "url", type.root() + id + "/original/"));
+                }
+            }
             if (model.equals("comment") && comments.replyTarget(user, id) != null) {
                 tools.add(map("label", "回复评论", "url", type.root() + id + "/reply/"));
             }
@@ -430,7 +486,7 @@ class StudioModels {
                         errors,
                         writable,
                         tools,
-                        id == null && model.equals("drivefile"),
+                        library || id == null && model.equals("drivefile"),
                         id != null
                                         && !Set.of("site", "user").contains(model)
                                         && (!model.equals("group") || user.superuser())
@@ -442,6 +498,10 @@ class StudioModels {
                         false,
                         0);
         viewsForm.put("list_return", listReturn(req, type));
+        if (library) {
+            viewsForm.put("ebook", ebook);
+            viewsForm.put("title", id == null ? "上传电子书或新建书目" : writable ? "编辑书目" : "查看书目");
+        }
         viewsForm.put("crumb_model", type.label());
         viewsForm.put("crumb_url", type.root());
         if (model.equals("comment") && id != null && comments.replyTarget(user, id) == null) {
@@ -596,7 +656,7 @@ class StudioModels {
             case "drivefile" -> "确定永久删除该网盘条目和对应磁盘文件？此操作无法撤销。";
             case "category" -> "确定删除该分类？关联文章会保留并清除分类。";
             case "tag" -> "确定删除该标签？关联文章会保留并解除该标签。";
-            case "librarybook" -> "确定删除该书目？关联文章会保留并解除书目关联。";
+            case "librarybook" -> "确定删除该书目、电子书和阅读进度？关联文章会保留并解除书目关联。";
             case "group" -> "确定删除该角色？其成员的该角色权限会一并移除。";
             default -> "确定永久删除该记录？此操作无法撤销。";
         };
@@ -691,7 +751,7 @@ class StudioModels {
             return forbidden();
         }
         var history = new ArrayList<>(db.rows(
-                        "StudioModelsMapper.historySelectDjangoAdminLog",
+                        "StudioModelsMapper.historySelectAdminHistory",
                         app,
                         model,
                         string(id)));
@@ -838,7 +898,7 @@ class StudioModels {
             case "category", "tag" -> parse("name:名称:text:50!,slug:链接标识:text:70!");
             case "librarybook" ->
                     parse(
-                            "title:书名:text:140!,slug:链接标识:text:100!,author:作者:text:100,"
+                            "file:电子书:file,title:书名:text:140,slug:链接标识:text:100,author:作者:text:100,"
                                     + "reading_status:阅读状态:select!,recommendation:推荐理由:textarea:600");
             case "project" ->
                     parse(
@@ -951,6 +1011,20 @@ class StudioModels {
                                 : def.type().equals("password") ? "" : value,
                         def.required(),
                         def.length());
+        if (model.key().equals("librarybook")) {
+            switch (def.name()) {
+                case "file" -> {
+                    doc.put("accept", "." + String.join(",.", EbookImport.LIMITS.keySet().stream().sorted().toList()));
+                    doc.put("limits", EbookImport.LIMITS);
+                    doc.put("help", "保存后公开阅读。TXT 最大 24 MB，EPUB、MOBI、AZW3 最大 48 MB，PDF 最大 96 MB。"
+                            + "FB2、Markdown、DOCX、HTML 最大 8 MB。请使用无密码、无 DRM 的文件。");
+                }
+                case "title" -> doc.put("help", "上传文件时可留空，自动使用书内标题或文件名。");
+                case "slug" -> doc.put("help", "留空自动生成，修改书目时留空沿用原地址。");
+                case "author" -> doc.put("help", "新书可自动读取 EPUB 和 PDF 的作者。");
+                default -> { }
+            }
+        }
         if (def.name().equals("repository")) {
             // 服务端最终存储 owner/repo。输入框保留完整链接，避免编辑时截去主机名。
             doc.put("max", HomeTools.MAX_URL);
@@ -1089,6 +1163,9 @@ class StudioModels {
             }
             var key = f.name();
             var raw = param(req, key);
+            if (model.key().equals("librarybook") && key.equals("reading_status") && raw.isBlank()) {
+                raw = "planned";
+            }
             if (model.key().equals("user") && key.equals("username")) {
                 raw = raw.toLowerCase(Locale.ROOT);
             }
@@ -1166,7 +1243,7 @@ class StudioModels {
                     || key.equals("reading_status") && !BlogContent.BOOK_STATES.containsKey(raw)) {
                 errors.put(key, "请选择一个有效的选项。");
             }
-            if ((key.equals("slug")
+            if ((key.equals("slug") && !raw.isBlank()
                             || key.equals("username")
                             || key.equals("name")
                                     && Set.of("group", "category", "tag").contains(model.key()))

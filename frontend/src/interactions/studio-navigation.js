@@ -12,6 +12,7 @@ const groups = [
     { title: '站点管理', icons: {
             '/admin/blog/project/': 'FolderOpen',
             '/admin/blog/drivefile/': 'Cloud',
+            '/admin/blog/notebook-sync/': 'RefreshCw',
             '/admin/blog/link/': 'Link',
             '/admin/blog/site/': 'Settings2',
             '/admin/operations/presentation/': 'Megaphone'

@@ -51,3 +51,8 @@
 @media (max-width: 880px) {
   .reading-shelves { grid-template-columns: minmax(0, 1fr); }
 }
+.reading-books { margin: 1.2rem 0; }
+.reading-books h2 { font: 650 21px/1.6 var(--serif); margin-bottom: .5rem; }
+.reading-books a { display: flex; align-items: center; gap: .65rem; padding: .9rem 0; border-top: 1px solid var(--fine); }
+.reading-books span { flex: 1; overflow-wrap: anywhere; }
+.reading-books small { color: var(--muted); }

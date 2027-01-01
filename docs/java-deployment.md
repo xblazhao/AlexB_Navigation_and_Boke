@@ -21,7 +21,7 @@ POSTGRES_HOST、POSTGRES_PORT、POSTGRES_DB、POSTGRES_USER、POSTGRES_PASSWORD 
 
 ## 维护命令
 
-使用 java -jar target/alexb-blog.jar --blog.command=<命令>。常用命令包括 check、upgrade_db、bootstrap_admin、import_knowledge、prune_blog、clearsessions、sync_github、backup_assets 和 restore_assets。资产命令仅处理可选的 MongoDB 访问统计，需加 --blog.archive=<文件路径>。数据库和网盘文件另行备份。
+使用 java -jar target/alexb-blog.jar --blog.command=<命令>。常用命令包括 check、upgrade_db、bootstrap_admin、prune_blog、sync_github、backup_assets 和 restore_assets。资产命令仅处理可选的 MongoDB 访问统计，需加 --blog.archive=<文件路径>。数据库和网盘文件另行备份。
 
 常驻服务启动一小时后首次运行清理，之后每轮结束一小时再执行，也可手动运行 `java -jar target/alexb-blog.jar --blog.command=prune_blog`。它会清理过期的频控记录、登录失败计数、邮箱验证与找回令牌、文章预览链接和设备会话。回收站内容与应用审计日志默认永久保留。
 
@@ -31,7 +31,7 @@ POSTGRES_HOST、POSTGRES_PORT、POSTGRES_DB、POSTGRES_USER、POSTGRES_PASSWORD 
 
 ## 初始化和升级
 
-新建 PostgreSQL 空站时先创建专用空库和角色。按 Windows 手册第 5 节设置 `BLOG_CONFIG`、`BLOG_DATA` 和 `BLOG_NODE` 后，在 `app` 目录执行以下命令。初始化只运行一次，保持空站时不要执行 `import_knowledge`。
+新建 PostgreSQL 空站时先创建专用空库和角色。按 Windows 手册第 5 节设置 `BLOG_CONFIG`、`BLOG_DATA` 和 `BLOG_NODE` 后，在 `app` 目录执行以下命令。初始化只运行一次，新站没有内置文章和外部快捷网址。
 
 ~~~powershell
 java -jar target/alexb-blog.jar --blog.command=init_db
@@ -47,9 +47,4 @@ java -jar target/alexb-blog.jar --blog.command=bootstrap_admin
 
 **线上数据保护。** 部署时沿用线上数据库及上传目录。每次发布前保存并校验数据库归档、上传文件和配置。涉及删表或删列时，在切换前暂停写入，从最新线上快照恢复到独立库，检查依赖并执行迁移。对照迁移前后的文章正文、版本、账号和附件，再切换到新库。回滚优先保留发布后的线上写入，避免直接用发布前快照覆盖。仅在新库尚未接受写入时，才将旧应用和原库一并切回。
 
-独立的可选命令 `--blog.command=retire_learning_route` 才会永久删除符合以下条件的旧版内置文章：
-
-- 文章类型为 `reference`，当前别名为 `java-ref-roadmap`，分类标识为 `java-00-roadmap`。
-- 标题为《Java 全栈学习路线》或《Java 全栈实战路线：从零做出学习卡片》。
-
-删除包含其版本、评论、工作副本、历史别名和相关阅读记录。重复升级不会重建这篇文章。已存在的站点请勿运行 `init_db`。
+新版升级还会把原有知识条目、相关版本和预览转换为普通文章。核对迁移结果和电子书的代理限制时，请参阅[图书馆与栏目升级](library-and-catalog.md)。

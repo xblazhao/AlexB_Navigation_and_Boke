@@ -130,15 +130,16 @@ public class Studio {
                 // 不信任表单携带的返回链接，按当前筛选条件重新生成。
             }
         }
-        var allowed = new HashSet<>(List.of("q", "o", "p"));
+        var allowed = new HashSet<>(List.of("q", "o", "p", "_facets"));
         allowed.addAll(
                 switch (model.key()) {
-                    case "post" -> Set.of("publication", "kind", "category", "tag", "pinned", "comments",
+                    case "post" -> Set.of("publication", "kind__exact", "category__id__exact",
+                            "pinned__exact", "allow_comments__exact",
                             "updated__year", "updated__month", "updated__day");
-                    case "comment" -> Set.of("status", "post");
-                    case "project", "page" -> Set.of("public");
-                    case "librarybook" -> Set.of("reading_status");
-                    case "user" -> Set.of("staff", "active", "is_staff", "is_active", "is_superuser", "group");
+                    case "comment" -> Set.of("status__exact");
+                    case "project", "page" -> Set.of("public__exact");
+                    case "librarybook" -> Set.of("reading_status__exact");
+                    case "user" -> Set.of("is_staff__exact", "is_active__exact", "is_superuser__exact");
                     case "drivefile" -> Set.of("shared");
                     default -> Set.of();
                 });
@@ -759,12 +760,17 @@ public class Studio {
             }
             boolean active =
                     path.startsWith(model.root())
+                            || model.key().equals("librarybook") && path.startsWith("/admin/library/")
                             || model.key().equals("post")
                                     && (path.startsWith("/admin/editor/")
-                                            || path.startsWith("/admin/library/")
                                             || path.equals("/admin/blog/"));
             items.add(List.of(model.label(), model.root(), active));
         }
+        items.add(
+                List.of(
+                        "本地笔记本",
+                        "/admin/blog/notebook-sync/",
+                        path.startsWith("/admin/blog/notebook-sync/")));
         if (account.view("user") || account.view("group") || account.can("add_user")) {
             items.add(List.of("用户与角色", "/admin/auth/", path.startsWith("/admin/auth/")));
         }

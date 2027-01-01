@@ -190,6 +190,11 @@ public class Pages {
                         .contains(view)) {
             ctx.put("reader_state", readerSync.records(user.id()));
         }
+        if (Set.of("blog-home", "blog-library", "blog-reading_list").contains(view)) {
+            long owner = guestView ? 0 : user.id();
+            ctx.put("book_owner", Long.toString(owner));
+            ctx.put("book_index", db.rows("EbookMapper.readerIndex", owner));
+        }
         if (view.equals("blog-reading_list")) {
             var paths = new ArrayList<String>();
             Instant now = Instant.now();

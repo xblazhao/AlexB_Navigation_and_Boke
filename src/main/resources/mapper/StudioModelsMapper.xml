@@ -37,9 +37,9 @@
         select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
     </select>
 
-    <select id="historySelectDjangoAdminLog" resultType="java.util.LinkedHashMap">
-        select a.action_time,a.change_message,a.action_flag,u.username from django_admin_log a
-          join django_content_type c on a.content_type_id=c.id join auth_user u on a.user_id=u.id
+    <select id="historySelectAdminHistory" resultType="java.util.LinkedHashMap">
+        select a.action_time,a.change_message,a.action_flag,u.username from blog_admin_history a
+          join blog_content_type c on a.content_type_id=c.id join auth_user u on a.user_id=u.id
           where c.app_label=#{args[0]} and c.model=#{args[1]} and a.object_id=#{args[2]} order by a.action_time desc,a.id desc
     </select>
 

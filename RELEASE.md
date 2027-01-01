@@ -1,38 +1,28 @@
-# AlexB 导航与个人博客 v2.0.0
+# AlexB 与 AlexNote v2.4.1
 
-本版将 Vue 前端与 Spring Boot API 拆分为两个可独立部署的服务，统一使用 PostgreSQL。首页、文章、后台和分享链接沿用原有地址。
+## 本次更新
 
-**升级前请确认两项变化。** 站点需要同时部署前端和后端。旧版 SQLite 数据需要先转换到 PostgreSQL，直接替换 JAR 无法完成升级。
+- **Windows 笔记本**支持离线 Markdown 写作、分类投稿、定时发布和冲突处理。后台可以管理配对设备、请求同步并查看回执。
+- **个人待办**可在首页和 AlexNote 之间双向同步，支持截止日期、优先级和完成状态。两端分别开启后生效。修复注销账号时服务端遗留个人待办的问题。
+- **图书馆**支持上传 TXT、EPUB、PDF、MOBI、AZW3、FB2、Markdown、HTML 和 DOCX，并按章节或页码在线阅读、续读。
+- **列表操作**支持点击状态发布、撤回、恢复草稿、置顶和审核。批量操作随选择内容调整，保留跨页选择。
+- **内容迁移**将旧知识库条目归入文章，保留原地址、分类和历史版本。移除默认外站快捷网址，导航可自行配置。权限模型与后台历史迁入博客表。
 
-## 下载选择
+## 下载和升级
 
-| 文件 | 适用场景 |
+| 文件 | 用途 |
 | --- | --- |
-| `AlexB-Navigation-Windows-x64-v2.0.0.zip` | Windows 整包，含前后端、启动脚本、空白配置样例、手册和本版源码 |
-| `alexb-blog.jar` | Java 21 兼容的后端服务，默认端口 8199 |
-| `alexb-frontend-v2.0.0.zip` | 前端构建、Node.js 同源代理和生产依赖，解压后在包目录执行 `npm start`，默认端口 8198 |
-| `SHA256SUMS.txt` | 上述三个发行文件的 SHA-256 摘要 |
+| AlexB-Navigation-Windows-x64-v2.4.1.zip | Windows 博客整包，含前端、Java 后端、启动脚本、源码和手册 |
+| alexb-blog.jar 和 alexb-frontend-v2.4.1.zip | 分开部署后端和前端时配套使用 |
+| AlexNote-Windows-x64-2.4.1.zip | Windows 10/11 x64 笔记本，解压后运行 AlexNote.exe |
+| SHA256SUMS.txt | 核对各文件的 SHA-256 摘要 |
 
-运行环境需要 Java 21+、Node.js 22.12+ 和 PostgreSQL。Windows 用户下载整包即可，分开部署时请下载同版 JAR 和前端 ZIP。[首次部署](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.0.0/README.md#首次部署)
+已有站点先备份 PostgreSQL、配置、历史图片和网盘。在独立副本上执行 `java -jar alexb-blog.jar --blog.command=upgrade_db` 和 `java -jar alexb-blog.jar --blog.command=check`。升级会清理旧知识条目和相关版本中的 Markdown 超链接、旧会话和迁移表。核对原文章地址和账户权限后再切换正式服务。完整部署前端目录，包括签名清单、更新包与 PDF 阅读资源。
 
-## 本版变化
+升级 AlexNote 时先退出旧版并备份整个 `data` 目录。首次安装或从 2.3.1 及更早版本升级，请使用完整便携包。
 
-- **页面与路由**　44 个页面和共享模板迁为 Vue 单文件组件，使用 JavaScript、Vue Router 与 Vite。搜索、筛选和列表翻页可以原地更新，原生表单、重定向和下载继续通过同源入口处理。
-- **渲染方式**　浏览器负责页面渲染，前端代理保留标题、规范链接和分享元信息。关闭 JavaScript 的浏览器和仅获取原始 HTML 的工具无法看到完整正文。后端保留 KaTeX 公式转换。
-- **持久化**　业务 SQL 集中在 MyBatis XML，PostgreSQL 连接由 HikariCP 管理。新库停止创建 Django 历史迁移和旧会话表，保留权限与后台操作历史需要的表。[46 张表的用途](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.0.0/docs/database-tables.md)
-- **并发与运维**　首页摘要查询减少正文传输。可通过 `BLOG_REDIS_URL` 跨实例共享公开热榜，连接故障时回退到本地缓存和上游读取。邮件投递复用 PostgreSQL 发件队列。多实例部署需启用会话保持并共享上传目录。
-- **开发与测试**　Java 按职责分包，新增源码路径、命名和注释检查。集成测试使用独立 PostgreSQL 实例，页面测试使用编译后的 Vue 组件。
+## 验证
 
-## 从 v1.x 升级
+89 项 Java 测试、90 项笔记本测试、28 项隔离全栈场景通过。另用 Windows 正式包完成配对、投稿、原文修改和前台核对，并通过博客与笔记本待办界面的双向操作测试。
 
-1. 暂停写入，保存旧程序、数据库、私有配置、网盘文件及图片，先在副本演练。
-2. 使用 SQLite 的站点先离线转换数据，核对文章、版本、账号、文件引用及自增序列。已有 PostgreSQL 的站点先还原独立副本。`init_db` 仅用于新空库。
-3. 若还保留旧媒体库，先将正文引用的图片按 UUID 保存到 `legacy-article-media/`。升级会移除退役媒体结构及相关字段。
-4. 用新版后端指向 PostgreSQL 副本，依次执行 `--blog.command=upgrade_db` 和 `--blog.command=check`。启动同版前端，验证登录、搜索、文章旧链接、网盘和订阅后再切换。
-5. 若需回滚，先保存切换后的新增数据，再恢复匹配的旧版应用、配置与数据库。
-
-## 发布验证
-
-本次按 Java 21 编译目标打包，76 项 Maven 测试全部通过。已在 Windows 本机验证 PostgreSQL 迁移、首页、搜索翻页及文章阅读。共享缓存测试使用模拟 Redis，实际 Redis、Docker 和公网反向代理需在目标环境验收。
-
-[部署手册](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.0.0/docs/java-deployment.md) · [备份与恢复](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.0.0/docs/account-and-backups.md) · [对比 v1.1.0](https://github.com/xblazhao/AlexB_Navigation_and_Boke/compare/v1.1.0...v2.0.0)
+[部署手册](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.4.1/docs/java-deployment.md) · [迁移说明](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.4.1/docs/library-and-catalog.md) · [客户端使用说明](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/v2.4.1/UpNote本地笔记本/使用说明.md) · [对比 v2.0.0](https://github.com/xblazhao/AlexB_Navigation_and_Boke/compare/v2.0.0...v2.4.1)

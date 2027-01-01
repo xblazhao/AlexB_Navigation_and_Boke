@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="EbookMapper">
+    <!-- 书目删除或替换电子书时，同时回收旧原件、章节、插图和该版进度。 -->
+    <update id="createEbook">
+        create table if not exists blog_ebook (
+            book_id bigint primary key references blog_librarybook(id) on delete cascade,
+            revision varchar(36) not null unique, filename varchar(255) not null,
+            format varchar(12) not null, size integer not null check(size > 0),
+            pages integer not null, uploaded timestamptz not null, source bytea not null)
+    </update>
+    <update id="createPart">
+        create table if not exists blog_ebook_part (
+            revision varchar(36) not null references blog_ebook(revision) on delete cascade,
+            kind varchar(12) not null, ordinal integer not null, title text not null,
+            mime varchar(24) not null, content bytea not null, primary key(revision,kind,ordinal))
+    </update>
+    <update id="createProgress">
+        create table if not exists blog_ebook_progress (
+            owner_id bigint not null references auth_user(id) on delete cascade,
+            revision varchar(36) not null references blog_ebook(revision) on delete cascade,
+            chapter integer not null, fraction integer not null, changed bigint not null,
+            primary key(owner_id,revision))
+    </update>
+    <select id="findSlug" resultType="java.util.LinkedHashMap">
+        select id from blog_librarybook where slug=#{args[0]}
+        union all select 0 from blog_slug_redirect where model='librarybook' and old_slug=#{args[0]}
+    </select>
+    <select id="info" resultType="java.util.LinkedHashMap">
+        select revision,filename,format,size,pages from blog_ebook where book_id=#{args[0]}
+    </select>
+    <select id="lockBook" resultType="java.util.LinkedHashMap">
+        select id from blog_librarybook where id=#{args[0]} for update
+    </select>
+    <delete id="remove">
+        delete from blog_ebook where book_id=#{args[0]}
+    </delete>
+    <insert id="save">
+        insert into blog_ebook(book_id,revision,filename,format,size,pages,uploaded,source)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]},now(),#{args[6]})
+    </insert>
+    <insert id="savePart">
+        insert into blog_ebook_part(revision,kind,ordinal,title,mime,content)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]})
+    </insert>
+    <select id="directory" resultType="java.util.LinkedHashMap">
+        select ordinal,title from blog_ebook_part where revision=#{args[0]} and kind='chapter' order by ordinal
+    </select>
+    <select id="part" resultType="java.util.LinkedHashMap">
+        select mime,content from blog_ebook_part where revision=#{args[0]} and kind=#{args[1]} and ordinal=#{args[2]}
+    </select>
+    <select id="binaryInfo" resultType="java.util.LinkedHashMap">
+        select size,format from blog_ebook where revision=#{args[0]} and format in ('pdf','mobi','azw3')
+    </select>
+    <select id="sourceRange" resultType="java.util.LinkedHashMap">
+        select substring(source from #{args[1]} for #{args[2]}) as content from blog_ebook where revision=#{args[0]}
+    </select>
+    <select id="progress" resultType="java.util.LinkedHashMap">
+        select chapter,fraction,changed from blog_ebook_progress where owner_id=#{args[0]} and revision=#{args[1]}
+    </select>
+    <select id="readerIndex" resultType="java.util.LinkedHashMap">
+        select b.slug,b.title,e.format,e.revision,e.pages,p.chapter,p.fraction,p.changed
+        from blog_ebook e join blog_librarybook b on b.id=e.book_id
+        left join blog_ebook_progress p on p.revision=e.revision and p.owner_id=#{args[0]}
+    </select>
+    <insert id="saveProgress">
+        insert into blog_ebook_progress(owner_id,revision,chapter,fraction,changed)
+        select #{args[0]},revision,#{args[2]},#{args[3]},#{args[4]} from blog_ebook where revision=#{args[1]}
+          and (format in ('mobi','azw3') or pages &gt;= #{args[2]})
+        on conflict(owner_id,revision) do update set chapter=excluded.chapter,
+            fraction=excluded.fraction,changed=excluded.changed
+        where blog_ebook_progress.changed &lt;= excluded.changed
+    </insert>
+    <select id="adminList" resultType="java.util.LinkedHashMap">
+        select b.*,e.format,e.size from blog_librarybook b left join blog_ebook e on e.book_id=b.id
+    </select>
+    <select id="bookSearch" resultType="java.util.LinkedHashMap">
+        select b.id,b.slug,b.title,b.author,b.recommendation,e.format,e.uploaded
+        from blog_librarybook b left join blog_ebook e on e.book_id=b.id
+    </select>
+    <select id="backupIndex" resultType="java.util.LinkedHashMap">
+        select book_id,filename,format,revision,size,pages,uploaded from blog_ebook order by book_id
+    </select>
+</mapper>

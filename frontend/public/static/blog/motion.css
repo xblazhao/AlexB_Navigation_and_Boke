@@ -149,7 +149,7 @@
 .tags a:hover, .tag-link:hover, .browse-links a:hover, .pagination a:not(.button):hover {
   box-shadow: 0 3px 0 -1px var(--accent);
 }
-.index-card, .project-card, .reference-entry, .library-card {
+.index-card, .project-card, .library-card {
   transition: background-color var(--motion-feedback), transform var(--motion-panel) var(--ease-out),
     box-shadow var(--motion-panel), border-color var(--motion-feedback);
 }
@@ -157,11 +157,9 @@
   border-color: var(--line-strong);
   box-shadow: 0 18px 34px -28px color-mix(in srgb, var(--navy) 80%, transparent);
 }
-.reference-topics nav a { transition: color var(--motion-feedback); }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .entry:hover .entry-arrow, .reference-entry:hover > span { transform: translateX(2px); }
+  .entry:hover .entry-arrow { transform: translateX(2px); }
   .index-card:hover, .project-card:hover, .library-card:hover { transform: translateY(-2px); }
-  .reference-entry > span { transition: transform var(--motion-feedback) var(--ease-out); }
 }
 
 /* Sidebar */

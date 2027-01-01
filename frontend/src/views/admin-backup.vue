@@ -9,7 +9,8 @@
   <div class="studio-grid">
     <section class="studio-panel">
       <h2>导出站点内容</h2>
-      <p>便携包包含草稿、回收站文章、分类、标签、站点配置与导航、友链、独立页面、书目、项目和网盘清单。请妥善保管下载文件。</p>
+      <p>便携包包含文章、评论、分类、标签、站点配置与导航、友链、独立页面、项目，以及电子书和网盘文件清单。请妥善保管草稿和回收站内容。</p>
+      <p>电子书原件、章节、插图和读者进度请用 PostgreSQL 完整备份保存。网盘文件另行备份。</p>
       <form method="post" action="/admin/operations/backup/export/">
         <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
         <button class="studio-button primary" type="submit">下载备份 ZIP</button>

@@ -49,8 +49,8 @@
         select column_name from information_schema.columns where table_schema=current_schema() and table_name='blog_site' and column_name='avatar_id'
     </select>
 
-    <select id="mediaUpgradeSelectDjangoContentType" resultType="java.util.LinkedHashMap">
-        select id from django_content_type where app_label='blog' and model='media'
+    <select id="mediaUpgradeSelectContentType" resultType="java.util.LinkedHashMap">
+        select id from blog_content_type where app_label='blog' and model='media'
     </select>
 
     <select id="mediaUpgradeSelectAuthPermission" resultType="java.util.LinkedHashMap">
@@ -431,7 +431,7 @@
     </insert>
 
     <insert id="seedPostType">
-        insert into django_content_type(id,app_label,model) values(1,'blog','post')
+        insert into blog_content_type(id,app_label,model) values(1,'blog','post')
     </insert>
 
     <insert id="seedPostPermission">
@@ -461,7 +461,7 @@
     </insert>
 
     <insert id="seedMediaType">
-        insert into django_content_type(id,app_label,model) values(2,'blog','media')
+        insert into blog_content_type(id,app_label,model) values(2,'blog','media')
     </insert>
 
     <insert id="seedMediaPermission">
@@ -497,7 +497,7 @@
         alter table blog_site alter column id restart with 100;
         alter table blog_post alter column id restart with 100;
         alter table blog_version alter column id restart with 100;
-        alter table django_content_type alter column id restart with 100;
+        alter table blog_content_type alter column id restart with 100;
         alter table auth_permission alter column id restart with 100;
         alter table auth_group alter column id restart with 100;
         alter table blog_project alter column id restart with 100;

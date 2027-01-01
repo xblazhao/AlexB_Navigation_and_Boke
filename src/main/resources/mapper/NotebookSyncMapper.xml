@@ -1,0 +1,693 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="NotebookSyncMapper">
+    <update id="createToken">
+        create table if not exists blog_sync_token(
+          id varchar(36) primary key,
+          owner_id bigint not null references auth_user(id) on delete cascade,
+          name varchar(80) not null,
+          device_id varchar(80) not null,
+          token_hash varchar(64) not null unique,
+          token_hint varchar(16) not null,
+          scopes varchar(120) not null default 'notebook',
+          created_at timestamptz not null,
+          last_used_at timestamptz,
+          expires_at timestamptz,
+          revoked_at timestamptz)
+    </update>
+
+    <update id="createEntityState">
+        create table if not exists blog_sync_entity_state(
+          entity_type varchar(32) not null,
+          entity_id varchar(120) not null,
+          version bigint not null default 1,
+          deleted boolean not null default false,
+          updated_at timestamptz not null default now(),
+          primary key(entity_type, entity_id))
+    </update>
+
+    <update id="createChange">
+        create table if not exists blog_sync_change(
+          seq bigserial primary key,
+          xid bigint not null,
+          entity_type varchar(32) not null,
+          entity_id varchar(120) not null,
+          entity_version bigint not null,
+          operation varchar(16) not null,
+          origin varchar(120) not null default 'server',
+          changed_at timestamptz not null default now())
+    </update>
+
+    <update id="createChangeIndex">
+        create index if not exists blog_sync_change_window_idx
+          on blog_sync_change(xid, entity_type, entity_id, seq)
+    </update>
+
+    <update id="createMeta">
+        create table if not exists blog_sync_meta(
+          key varchar(80) primary key,
+          value text not null)
+    </update>
+
+    <insert id="initServerId">
+        insert into blog_sync_meta("key",value) values('server_id',#{args[0]})
+        on conflict("key") do nothing
+    </insert>
+
+    <update id="setReadSnapshot">
+        set transaction isolation level repeatable read read only
+    </update>
+
+    <update id="createMutation">
+        create table if not exists blog_sync_mutation(
+          mutation_id varchar(64) primary key,
+          owner_id bigint not null,
+          entity_type varchar(32) not null,
+          entity_id varchar(120) not null,
+          result text not null,
+          created_at timestamptz not null default now())
+    </update>
+
+    <update id="createClientMap">
+        create table if not exists blog_sync_client_map(
+          owner_id bigint not null,
+          entity_type varchar(32) not null,
+          client_key varchar(64) not null,
+          remote_id varchar(120) not null,
+          created_at timestamptz not null default now(),
+          primary key(owner_id, entity_type, client_key))
+    </update>
+
+    <update id="createReplyReceipt">
+        create table if not exists blog_sync_reply_receipt(
+          owner_id bigint not null references auth_user(id) on delete cascade,
+          request_id varchar(64) not null,
+          payload_fingerprint varchar(64) not null,
+          comment_id bigint,
+          primary key(owner_id,request_id))
+    </update>
+
+    <insert id="claimReply">
+        insert into blog_sync_reply_receipt(owner_id,request_id,payload_fingerprint)
+        values(#{args[0]},#{args[1]},#{args[2]}) on conflict do nothing
+    </insert>
+
+    <select id="replyReceipt" resultType="java.util.LinkedHashMap">
+        select payload_fingerprint,comment_id from blog_sync_reply_receipt
+        where owner_id=#{args[0]} and request_id=#{args[1]}
+    </select>
+
+    <update id="finishReply">
+        update blog_sync_reply_receipt set comment_id=#{args[2]} where owner_id=#{args[0]} and request_id=#{args[1]}
+    </update>
+
+    <update id="createSignal">
+        create table if not exists blog_sync_signal(
+          id integer primary key check(id=1),
+          seq bigint not null default 0,
+          kind varchar(32) not null default 'manual-sync',
+          origin varchar(120) not null default '',
+          post_id bigint,
+          changed_at timestamptz)
+    </update>
+
+    <insert id="initSignalRow">
+        insert into blog_sync_signal(id,seq,kind,origin,post_id,changed_at)
+        values(1,0,'manual-sync','',null,null) on conflict(id) do nothing
+    </insert>
+
+    <update id="createRequest">
+        create table if not exists blog_sync_request(
+          seq bigint primary key,
+          owner_id bigint not null references auth_user(id) on delete cascade,
+          device_id varchar(80) not null default '',
+          post_id bigint,
+          created_at timestamptz not null default now())
+    </update>
+
+    <update id="createRequestIndex">
+        create index if not exists blog_sync_request_owner_idx
+          on blog_sync_request(owner_id, seq desc)
+    </update>
+
+    <update id="createDevice">
+        create table if not exists blog_sync_device(
+          device_id varchar(80) primary key,
+          owner_id bigint not null,
+          label varchar(120) not null default '',
+          last_seen_at timestamptz,
+          last_sync_at timestamptz,
+          cursor text not null default '0',
+          state varchar(32) not null default 'idle',
+          message varchar(300) not null default '',
+          pending_count integer not null default 0,
+          conflict_count integer not null default 0,
+          signal_seq bigint not null default 0)
+    </update>
+
+    <update id="addDeviceToken">
+        alter table blog_sync_device add column if not exists last_token_id varchar(36)
+    </update>
+
+    <update id="createRecordFunction">
+        <![CDATA[
+create or replace function blog_sync_record(p_type text, p_id text, p_op text)
+returns bigint
+language plpgsql
+as $$
+declare
+  v_version bigint;
+  v_op text := case when p_op = 'delete' then 'delete' else 'upsert' end;
+begin
+  insert into blog_sync_entity_state(entity_type, entity_id, version, deleted, updated_at)
+  values(p_type, p_id, 1, v_op = 'delete', now())
+  on conflict(entity_type, entity_id) do update set
+    version = blog_sync_entity_state.version + 1,
+    deleted = excluded.deleted,
+    updated_at = now()
+  returning version into v_version;
+
+  insert into blog_sync_change(xid, entity_type, entity_id, entity_version, operation, origin)
+  values(
+    pg_current_xact_id()::text::bigint,
+    p_type,
+    p_id,
+    v_version,
+    v_op,
+    coalesce(nullif(current_setting('blog.sync_origin', true), ''), 'server'));
+  return v_version;
+end;
+$$
+        ]]>
+    </update>
+
+    <update id="createTriggerFunction">
+        <![CDATA[
+create or replace function blog_sync_trigger()
+returns trigger
+language plpgsql
+as $$
+declare
+  j jsonb;
+  v_id text := '';
+  v_op text;
+  v_part text;
+  v_first boolean := true;
+begin
+  if TG_OP = 'DELETE' then
+    j := to_jsonb(OLD);
+  else
+    j := to_jsonb(NEW);
+  end if;
+  if TG_ARGV[2] is not null and TG_ARGV[2] <> '' then
+    v_id := TG_ARGV[2];
+  else
+    foreach v_part in array string_to_array(TG_ARGV[1], ',') loop
+      if not v_first then
+        v_id := v_id || ':';
+      end if;
+      v_id := v_id || coalesce(j ->> btrim(v_part), '');
+      v_first := false;
+    end loop;
+  end if;
+  if TG_ARGV[3] = 'true' then
+    v_op := 'upsert';
+  elsif TG_OP = 'DELETE' then
+    v_op := 'delete';
+  else
+    v_op := 'upsert';
+  end if;
+  perform blog_sync_record(TG_ARGV[0], left(v_id, 120), v_op);
+  return null;
+end;
+$$
+        ]]>
+    </update>
+
+    <update id="createInstallFunction">
+        <![CDATA[
+create or replace function blog_sync_install_trigger(
+  tbl text, typ text, cols text, fixed_id text, parent_mode boolean)
+returns void
+language plpgsql
+as $$
+declare
+  v_name text := 'blog_sync_' || tbl || '_trg';
+begin
+  if to_regclass('public.' || tbl) is null then
+    return;
+  end if;
+  execute format('drop trigger if exists %I on public.%I', v_name, tbl);
+  execute format(
+    'create trigger %I after insert or update or delete on public.%I for each row execute function blog_sync_trigger(%L, %L, %L, %L)',
+    v_name, tbl, typ, cols, coalesce(fixed_id, ''), parent_mode::text);
+end;
+$$
+        ]]>
+    </update>
+
+    <select id="installTrigger" resultType="java.util.LinkedHashMap">
+        select blog_sync_install_trigger(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]}) is not null as ok
+    </select>
+
+    <insert id="backfillPost">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'post',id::text,1,false from blog_post on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillCategory">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'category',id::text,1,false from blog_category on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillTag">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'tag',id::text,1,false from blog_tag on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillLibraryBook">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'library_book',id::text,1,false from blog_librarybook on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillPage">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'page',id::text,1,false from blog_page on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillProject">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'project',id::text,1,false from blog_project on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillLink">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'link',id::text,1,false from blog_link on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillSite">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'site',id::text,1,false from blog_site on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillSitePresentation">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        values('site_presentation','1',1,false) on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillHomeTools">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        values('home_tools','1',1,false) on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillNavigation">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'navigation',owner_id::text,1,false from blog_user_navigation
+        on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillComment">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'comment',id::text,1,false from blog_comment on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillReaderProgress">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'reader_progress',owner_id::text || ':' || item,1,false from blog_reader_progress
+        on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillEditorDraft">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'editor_draft',owner_id::text || ':' || post_key::text,1,false from blog_editor_draft
+        on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillVersion">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'version',id::text,1,false from blog_version on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillDriveFile">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'drive_file',id::text,1,false from blog_drivefile on conflict(entity_type,entity_id) do nothing
+    </insert>
+    <insert id="backfillRedirect">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        select 'redirect',model || ':' || old_slug,1,false from blog_slug_redirect
+        on conflict(entity_type,entity_id) do nothing
+    </insert>
+
+    <select id="tokenAuthSelect" resultType="java.util.LinkedHashMap">
+        select t.id as token_id, t.device_id, u.id, u.username, u.password,
+            u.is_staff, u.is_superuser, u.is_active
+        from blog_sync_token t join auth_user u on u.id=t.owner_id
+        where t.token_hash=#{args[0]} and t.revoked_at is null
+          and (t.expires_at is null or t.expires_at&gt;now())
+          and u.is_active=true and u.is_staff=true
+    </select>
+
+    <update id="tokenTouch">
+        update blog_sync_token set last_used_at=now()
+        where id=#{args[0]} and (last_used_at is null or last_used_at &lt; now() - interval '5 minutes')
+    </update>
+
+    <insert id="tokenInsert">
+        insert into blog_sync_token(id,owner_id,name,device_id,token_hash,token_hint,scopes,created_at,expires_at)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]},'notebook',#{args[6]},#{args[7]})
+    </insert>
+
+    <select id="tokenListByOwner" resultType="java.util.LinkedHashMap">
+        select id,name,device_id,token_hint,created_at,last_used_at,expires_at,revoked_at
+        from blog_sync_token where owner_id=#{args[0]} order by created_at desc,id
+    </select>
+
+    <update id="tokenRevoke">
+        update blog_sync_token set revoked_at=coalesce(revoked_at,now())
+        where id=#{args[0]} and (owner_id=#{args[1]} or #{args[2]})
+    </update>
+
+    <select id="signalStatus" resultType="java.util.LinkedHashMap">
+        select (select coalesce(max(seq),0) from blog_sync_change) as max_seq,
+          (select coalesce(seq,0) from blog_sync_signal where id=1) as signal_seq
+    </select>
+
+    <select id="latestRequest" resultType="java.util.LinkedHashMap">
+        select seq,device_id,post_id,created_at as changed_at
+        from blog_sync_request where owner_id=#{args[0]}
+          and (#{args[1]} = '' or device_id in ('',#{args[1]}))
+        order by seq desc limit 1
+    </select>
+
+    <select id="createSyncRequest" resultType="java.util.LinkedHashMap" affectData="true" flushCache="true">
+        with signal as (
+          update blog_sync_signal set seq=seq+1,post_id=null,origin='',changed_at=now()
+          where id=1 returning seq
+        )
+        insert into blog_sync_request(seq,owner_id,device_id,post_id)
+        select seq,#{args[0]},#{args[1]},#{args[2]} from signal returning seq
+    </select>
+
+    <delete id="pruneRequests">
+        delete from blog_sync_request where created_at &lt; now() - interval '180 days'
+    </delete>
+
+    <insert id="deviceUpsert">
+        insert into blog_sync_device(device_id,owner_id,label,last_seen_at,last_sync_at,cursor,state,
+          message,pending_count,conflict_count,signal_seq,last_token_id)
+        values(#{args[0]},#{args[1]},coalesce(#{args[2]},''),now(),#{args[3]},coalesce(#{args[4]},'0'),
+          coalesce(#{args[5]},'idle'),coalesce(#{args[6]},''),coalesce(#{args[7]},0),coalesce(#{args[8]},0),
+          coalesce(#{args[9]},0),#{args[10]})
+        on conflict(device_id) do update set
+          label=coalesce(#{args[2]},blog_sync_device.label),
+          last_seen_at=now(),
+          last_sync_at=greatest(excluded.last_sync_at,blog_sync_device.last_sync_at),
+          cursor=coalesce(#{args[4]},blog_sync_device.cursor),
+          state=coalesce(#{args[5]},blog_sync_device.state),
+          message=coalesce(#{args[6]},blog_sync_device.message),
+          pending_count=coalesce(#{args[7]},blog_sync_device.pending_count),
+          conflict_count=coalesce(#{args[8]},blog_sync_device.conflict_count),
+          signal_seq=greatest(excluded.signal_seq,blog_sync_device.signal_seq),
+          last_token_id=coalesce(excluded.last_token_id,blog_sync_device.last_token_id)
+        where blog_sync_device.owner_id=excluded.owner_id
+    </insert>
+
+    <select id="deviceListByOwner" resultType="java.util.LinkedHashMap">
+        select d.device_id,d.label,d.last_seen_at,d.last_sync_at,d.state,d.message,d.pending_count,
+          d.conflict_count,d.signal_seq,coalesce(r.seq,0) as requested_seq,
+          case when d.last_token_id is null then 'unknown'
+            when t.id is null or t.revoked_at is not null then 'revoked'
+            when t.expires_at &lt;= now() then 'expired' else 'active' end as credential,
+          (d.last_seen_at is not null and d.last_seen_at &gt; now() - interval '35 seconds'
+            and (d.last_token_id is null or (t.id is not null and t.revoked_at is null
+              and (t.expires_at is null or t.expires_at &gt; now())))) as online
+        from blog_sync_device d left join blog_sync_token t on t.id=d.last_token_id and t.owner_id=d.owner_id
+        left join lateral (
+          select seq from blog_sync_request
+          where owner_id=d.owner_id and device_id in ('',d.device_id) order by seq desc limit 1
+        ) r on true
+        where d.owner_id=#{args[0]}
+        order by d.last_seen_at desc nulls last,d.device_id
+    </select>
+
+    <select id="snapshotHighWater" resultType="java.util.LinkedHashMap">
+        select pg_snapshot_xmin(pg_current_snapshot())::text::bigint as xid
+    </select>
+
+    <select id="statePage" resultType="java.util.LinkedHashMap">
+        select entity_type,entity_id,version,deleted from blog_sync_entity_state
+        where (entity_type,entity_id) &gt; (#{args[0]},#{args[1]})
+        order by entity_type,entity_id limit #{args[2]}
+    </select>
+
+    <select id="stateOne" resultType="java.util.LinkedHashMap">
+        select version,deleted from blog_sync_entity_state
+        where entity_type=#{args[0]} and entity_id=#{args[1]}
+    </select>
+
+    <select id="changeGroups" resultType="java.util.LinkedHashMap">
+        select entity_type,entity_id,max(seq) as max_seq from blog_sync_change
+        where xid &gt;= #{args[0]} and (entity_type,entity_id) &gt; (#{args[1]},#{args[2]})
+        group by entity_type,entity_id order by entity_type,entity_id limit #{args[3]}
+    </select>
+
+    <select id="changesBySeqs" resultType="java.util.LinkedHashMap">
+        select seq,entity_type,entity_id,entity_version,operation,origin,xid from blog_sync_change
+        where seq in
+        <foreach collection="args[0]" item="item" open="(" separator="," close=")">#{item}</foreach>
+    </select>
+
+    <select id="latestChange" resultType="java.util.LinkedHashMap">
+        select seq,origin,entity_version from blog_sync_change
+        where entity_type=#{args[0]} and entity_id=#{args[1]}
+        order by seq desc limit 1
+    </select>
+
+    <select id="metaGet" resultType="java.util.LinkedHashMap">
+        select value from blog_sync_meta where "key"=#{args[0]}
+    </select>
+
+    <insert id="metaPut">
+        insert into blog_sync_meta("key",value) values(#{args[0]},#{args[1]})
+        on conflict("key") do update set value=excluded.value
+    </insert>
+
+    <select id="pruneMaxXid" resultType="java.util.LinkedHashMap">
+        select coalesce(max(xid),0) as xid from blog_sync_change
+        where changed_at &lt; now() - interval '180 days'
+    </select>
+
+    <delete id="pruneChanges">
+        delete from blog_sync_change where changed_at &lt; now() - interval '180 days'
+    </delete>
+
+    <select id="mutationSelect" resultType="java.util.LinkedHashMap">
+        select owner_id,entity_type,entity_id,result from blog_sync_mutation
+        where mutation_id=#{args[0]}
+    </select>
+
+    <insert id="claimMutation">
+        insert into blog_sync_mutation(mutation_id,owner_id,entity_type,entity_id,result)
+        values(#{args[0]},#{args[1]},#{args[2]},'','{}')
+        on conflict(mutation_id) do nothing
+    </insert>
+
+    <update id="finishMutation">
+        update blog_sync_mutation set entity_id=#{args[1]},result=#{args[2]} where mutation_id=#{args[0]}
+    </update>
+
+    <select id="clientMapSelect" resultType="java.util.LinkedHashMap">
+        select remote_id from blog_sync_client_map
+        where owner_id=#{args[0]} and entity_type=#{args[1]} and client_key=#{args[2]}
+    </select>
+
+    <insert id="clientMapInsert">
+        insert into blog_sync_client_map(owner_id,entity_type,client_key,remote_id)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+        on conflict(owner_id,entity_type,client_key) do update set remote_id=excluded.remote_id
+        where blog_sync_client_map.remote_id=''
+    </insert>
+
+    <select id="rowById" resultType="java.util.LinkedHashMap">
+        select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </select>
+
+    <select id="lockById" resultType="java.util.LinkedHashMap">
+        select id from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
+        where id=#{args[1]} for update
+    </select>
+
+    <select id="lockFixedOne" resultType="java.util.LinkedHashMap">
+        select id from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
+        where id=1 for update
+    </select>
+
+    <select id="postTags" resultType="java.util.LinkedHashMap">
+        select t.id,t.name,t.slug from blog_tag t
+        join blog_post_tags pt on pt.tag_id=t.id
+        where pt.post_id=#{args[0]} order by t.id
+    </select>
+
+    <select id="postAliases" resultType="java.util.LinkedHashMap">
+        select slug from blog_postslug where post_id=#{args[0]} order by slug
+    </select>
+
+    <select id="commentRow" resultType="java.util.LinkedHashMap">
+        select c.id,c.post_id,c.parent_id,c.name,c.email,c.body,c.status,c.created,
+          coalesce(o.withdrawn,false) as withdrawn,o.owner_id
+        from blog_comment c left join blog_comment_owner o on c.id=o.comment_id
+        where c.id=#{args[0]}
+    </select>
+
+    <select id="userEmail" resultType="java.util.LinkedHashMap">
+        select email from auth_user where id=#{args[0]}
+    </select>
+
+    <select id="tagByName" resultType="java.util.LinkedHashMap">
+        select id,name,slug from blog_tag where name=#{args[0]} limit 1
+    </select>
+
+    <select id="tagBySlug" resultType="java.util.LinkedHashMap">
+        select id from blog_tag where slug=#{args[0]} limit 1
+    </select>
+
+    <select id="slugTaken" resultType="java.util.LinkedHashMap">
+        select id from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
+        where slug=#{args[1]} and id&lt;&gt;#{args[2]} limit 1
+    </select>
+
+    <select id="redirectRow" resultType="java.util.LinkedHashMap">
+        select model,old_slug,target from blog_slug_redirect
+        where model=#{args[0]} and old_slug=#{args[1]}
+    </select>
+
+    <select id="lockRedirect" resultType="java.util.LinkedHashMap">
+        select model from blog_slug_redirect
+        where model=#{args[0]} and old_slug=#{args[1]} for update
+    </select>
+
+    <insert id="upsertRedirect">
+        insert into blog_slug_redirect(model,old_slug,target) values(#{args[0]},#{args[1]},#{args[2]})
+        on conflict(model,old_slug) do update set target=excluded.target
+    </insert>
+
+    <delete id="deleteRedirect">
+        delete from blog_slug_redirect where model=#{args[0]} and old_slug=#{args[1]}
+    </delete>
+
+    <select id="rowNavigation" resultType="java.util.LinkedHashMap">
+        select owner_id,revision,preferences from blog_user_navigation where owner_id=#{args[0]}
+    </select>
+
+    <select id="lockNavigation" resultType="java.util.LinkedHashMap">
+        select owner_id from blog_user_navigation where owner_id=#{args[0]} for update
+    </select>
+
+    <insert id="navInsert">
+        insert into blog_user_navigation(owner_id,revision,preferences)
+        values(#{args[0]},1,#{args[1]}) on conflict(owner_id) do nothing
+    </insert>
+
+    <update id="navUpdate">
+        update blog_user_navigation set preferences=#{args[0]},revision=revision+1
+        where owner_id=#{args[1]} and revision=#{args[2]}
+    </update>
+
+    <select id="rowProgress" resultType="java.util.LinkedHashMap">
+        select owner_id,item,changed,payload from blog_reader_progress
+        where owner_id=#{args[0]} and item=#{args[1]}
+    </select>
+
+    <select id="lockProgress" resultType="java.util.LinkedHashMap">
+        select owner_id from blog_reader_progress
+        where owner_id=#{args[0]} and item=#{args[1]} for update
+    </select>
+
+    <insert id="upsertProgress">
+        insert into blog_reader_progress(owner_id,item,changed,payload)
+        values(#{args[0]},#{args[1]},#{args[2]},#{args[3]})
+        on conflict(owner_id,item) do update set changed=excluded.changed,payload=excluded.payload
+        where blog_reader_progress.changed &lt;= excluded.changed
+    </insert>
+
+    <delete id="deleteProgress">
+        delete from blog_reader_progress where owner_id=#{args[0]} and item=#{args[1]}
+    </delete>
+
+    <select id="rowDraft" resultType="java.util.LinkedHashMap">
+        select owner_id,post_key,revision,base_updated,saved_at,fields from blog_editor_draft
+        where owner_id=#{args[0]} and post_key=#{args[1]}
+    </select>
+
+    <select id="lockDraft" resultType="java.util.LinkedHashMap">
+        select owner_id from blog_editor_draft
+        where owner_id=#{args[0]} and post_key=#{args[1]} for update
+    </select>
+
+    <delete id="deleteDraftAll">
+        delete from blog_editor_draft where owner_id=#{args[0]} and post_key=#{args[1]}
+    </delete>
+
+    <delete id="deleteRowById">
+        delete from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]}
+    </delete>
+
+    <delete id="deleteCommentChildren">
+        delete from blog_comment where id in (
+          with recursive replies(id) as (
+            select id from blog_comment where parent_id=#{args[0]}
+            union
+            select c.id from blog_comment c join replies r on c.parent_id=r.id
+          ) select id from replies)
+    </delete>
+
+    <update id="clearCategoryFromPosts">
+        update blog_post set category_id=null where category_id=#{args[0]}
+    </update>
+
+    <update id="clearBookFromPosts">
+        update blog_post set library_book_id=null where library_book_id=#{args[0]}
+    </update>
+
+    <delete id="deletePostTagsByTag">
+        delete from blog_post_tags where tag_id=#{args[0]}
+    </delete>
+
+    <delete id="deleteCategoryBinding">
+        delete from blog_site_category_binding where category_id=#{args[0]}
+    </delete>
+
+    <update id="touchPost">
+        update blog_post set updated=#{args[0]} where id=#{args[1]}
+    </update>
+
+    <select id="setOrigin" resultType="java.util.LinkedHashMap">
+        select set_config('blog.sync_origin', #{args[0]}, true) as origin
+    </select>
+
+    <insert id="ensureState">
+        insert into blog_sync_entity_state(entity_type,entity_id,version,deleted)
+        values(#{args[0]},#{args[1]},1,false) on conflict(entity_type,entity_id) do nothing
+    </insert>
+
+    <select id="resolvePostSlugs" resultType="java.util.LinkedHashMap">
+        select slug,post_id,0 as priority from blog_postslug where slug in
+        <foreach collection="args[0]" item="slug" open="(" separator="," close=")">#{slug}</foreach>
+        union all
+        select slug,id as post_id,1 as priority from blog_post where slug in
+        <foreach collection="args[0]" item="slug" open="(" separator="," close=")">#{slug}</foreach>
+        order by priority
+    </select>
+
+    <select id="readingBinding" resultType="java.util.LinkedHashMap">
+        select category_id from blog_site_category_binding where binding='reading'
+    </select>
+
+    <insert id="upsertReadingBinding">
+        insert into blog_site_category_binding(binding,category_id) values('reading',#{args[0]})
+        on conflict(binding) do update set category_id=excluded.category_id
+    </insert>
+
+    <delete id="deleteReadingBinding">
+        delete from blog_site_category_binding where binding='reading'
+    </delete>
+
+    <select id="referenceSearch" resultType="java.util.LinkedHashMap">
+        select id,title,slug from blog_post
+        where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and id&lt;&gt;#{args[1]}
+          and lower(title) like lower(#{args[2]}) escape '!'
+        order by publish_at desc,id desc limit 15
+    </select>
+
+    <select id="latestReply" resultType="java.util.LinkedHashMap">
+        select id from blog_comment
+        where parent_id=#{args[0]} and id in (
+          select comment_id from blog_comment_owner where owner_id=#{args[1]})
+        order by id desc limit 1
+    </select>
+</mapper>

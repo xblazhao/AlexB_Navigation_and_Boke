@@ -7,7 +7,6 @@ export function scripts(model) {
         if (view === 'blog-reading_list' || (view === 'blog-post' && !preview)) files.push('blog/reading-list');
         return files;
     }
-    if (view === 'admin-list') return ['blog/admin-i18n','admin/js/actions'];
     if (view !== 'admin-form') return [];
     const files = ['blog/admin-i18n','admin/js/vendor/jquery/jquery.min','admin/js/jquery.init',
         'admin/js/core','admin/js/admin/RelatedObjectLookups'];

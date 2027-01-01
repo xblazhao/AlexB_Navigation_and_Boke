@@ -40,6 +40,7 @@ public final class AuditTrail {
                     "blog_tag",
                     "blog_link",
                     "blog_librarybook",
+                    "blog_ebook",
                     "blog_comment",
                     "blog_site",
                     "blog_site_presentation",

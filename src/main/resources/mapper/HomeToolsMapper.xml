@@ -36,10 +36,6 @@
         from blog_home_tools h left join blog_home_profile p on p.id=h.id where h.id=1
     </select>
 
-    <select id="hasConfiguredLinksSelectHomeTools" resultType="java.util.LinkedHashMap">
-        select links from blog_home_tools where id=1
-    </select>
-
     <insert id="saveInsertHomeTools">
         insert into blog_home_tools (id,links,search_mode,default_engine) values (1,#{args[0]},#{args[1]},#{args[2]})
         on conflict(id) do update set links=excluded.links,search_mode=excluded.search_mode,default_engine=excluded.default_engine

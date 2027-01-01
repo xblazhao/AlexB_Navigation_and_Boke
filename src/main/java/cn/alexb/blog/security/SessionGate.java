@@ -177,6 +177,21 @@ public class SessionGate extends OncePerRequestFilter {
         if (request.getAttribute("alexb.account") instanceof Account existing) {
             return existing;
         }
+        String authorization = request.getHeader("Authorization");
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            String raw = authorization.substring(7).strip();
+            Account bearer = raw.matches("abn_[A-Za-z0-9_-]{32,64}") ? tokenUser(request, raw) : null;
+            if (bearer != null) {
+                request.setAttribute("alexb.account", bearer);
+                return bearer;
+            }
+            boolean syncRequest = request.getRequestURI().startsWith("/notebook-sync/");
+            if (syncRequest) {
+                Account guest = new Account(0, "", false, false, false, Set.of());
+                request.setAttribute("alexb.account", guest);
+                return guest;
+            }
+        }
         var session = request.getSession(false);
         Map<String, Object> row = null;
         if (session != null && session.getAttribute("uid") instanceof Long id) {
@@ -212,6 +227,64 @@ public class SessionGate extends OncePerRequestFilter {
         }
         request.setAttribute("alexb.account", found);
         return found;
+    }
+
+    /**
+     * 按 Bearer 令牌摘要读取仍然有效的员工身份，并写入同步来源标记。
+     *
+     * @param request 当前 HTTP 请求
+     * @param raw 未落库的原始令牌
+     * @return 令牌有效且账号仍为工作人员时返回身份快照，否则返回 null
+     */
+    private Account tokenUser(HttpServletRequest request, String raw) {
+        Map<String, Object> row;
+        try {
+            row = db.optional("NotebookSyncMapper.tokenAuthSelect", AccountDevices.digest(raw));
+        } catch (Database.DatabaseException failure) {
+            return null;
+        }
+        if (row == null || !flag(row.get("is_staff")) || !flag(row.get("is_active"))) {
+            return null;
+        }
+        long id = number(row.get("id"));
+        var permissions = new HashSet<String>();
+        for (var perm : db.rows("SessionGateMapper.userSelectAuthPermission", id, id)) {
+            if (Set.of("blog", "auth").contains(perm.get("app_label"))) {
+                permissions.add(string(perm.get("codename")));
+            }
+        }
+        var found =
+                new Account(
+                        id,
+                        string(row.get("username")),
+                        true,
+                        flag(row.get("is_superuser")),
+                        !string(row.get("password")).startsWith("!"),
+                        permissions);
+        request.setAttribute("alexb.sync.token", string(row.get("token_id")));
+        request.setAttribute("alexb.sync.origin", "device:" + string(row.get("device_id")));
+        request.setAttribute("alexb.sync.device", string(row.get("device_id")));
+        try {
+            db.execute("NotebookSyncMapper.tokenTouch", string(row.get("token_id")));
+        } catch (Database.DatabaseException ignored) {
+            // 活动时间节流更新失败不影响本次认证。
+        }
+        return found;
+    }
+
+    /**
+     * 直接输出不跳登录页的 JSON 拒绝响应。
+     *
+     * @param response 当前 HTTP 响应
+     * @param status 401、403 等状态码
+     * @param message 中文错误说明
+     * @throws IOException 写入响应失败时
+     */
+    private static void rejectJson(HttpServletResponse response, int status, String message)
+            throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"message\":\"" + message.replace("\"", "") + "\"}");
     }
 
     /**
@@ -437,9 +510,14 @@ public class SessionGate extends OncePerRequestFilter {
         boolean read = Set.of("GET", "HEAD", "OPTIONS").contains(method);
         boolean admin = path.equals("/admin") || path.startsWith("/admin/");
         boolean account = path.startsWith("/account/");
+        boolean syncPath = path.startsWith("/notebook-sync/");
+        if (syncPath) {
+            response.setHeader("X-Robots-Tag", "noindex");
+            response.setHeader("Cache-Control", "no-store");
+        }
         if (forwarded(request)) {
-            // 转发入口只新增账号、个人导航及原有后台表单。其他公开页仍按只读方式处理。
-            if (!read && !admin && !account) {
+            // 转发入口只新增账号、个人导航、同步接口及原有后台表单。其他公开页仍按只读方式处理。
+            if (!read && !admin && !account && !syncPath) {
                 response.setHeader("Allow", "GET, HEAD, OPTIONS");
                 response.sendError(405);
                 return;
@@ -455,10 +533,27 @@ public class SessionGate extends OncePerRequestFilter {
             response.sendRedirect(path + "/" + (query == null ? "" : "?" + query));
             return;
         }
+        String authorization = request.getHeader("Authorization");
+        boolean bearerCsrf = syncPath
+                && authorization != null
+                && authorization.startsWith("Bearer ");
         if (!SAFE.contains(request.getMethod())
                 && !request.getMethod().equals("TRACE")
+                && !bearerCsrf
                 && !validCsrf(request)) {
-            response.sendError(403);
+            if (syncPath) {
+                rejectJson(response, 403, "CSRF 校验失败，请携带有效令牌。");
+            } else {
+                response.sendError(403);
+            }
+            return;
+        }
+        if (syncPath && !user(request).staff()) {
+            Account actor = user(request);
+            rejectJson(
+                    response,
+                    actor.id() == 0 ? 401 : 403,
+                    actor.id() == 0 ? "同步身份无效或已过期，请重新配对。" : "笔记本同步仅对工作人员开放。");
             return;
         }
         if (admin && !path.equals("/admin/login/") && !user(request).staff()) {
@@ -469,7 +564,7 @@ public class SessionGate extends OncePerRequestFilter {
                     "/admin/login/?next=" + BlogContent.path(destination).replace("%2F", "/"));
             return;
         }
-        if (!admin && !account && !path.startsWith("/static/") && !path.equals("/offline-worker.js")
+        if (!admin && !account && !syncPath && !path.startsWith("/static/") && !path.equals("/offline-worker.js")
                 && !path.equals("/offline/") && !path.startsWith("/offline/entry/")
                 && !path.equals("/preview/post/") && !path.startsWith("/preview/post/view/")
                 && presentation.maintenance() && !user(request).staff()) {

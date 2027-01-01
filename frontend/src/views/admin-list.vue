@@ -1,9 +1,10 @@
 <template>
 <!-- 后台模型列表根据当前过滤、排序和权限显示可用的列与批量动作。
      StudioLists 组装表头和筛选项，list-filters.js 依赖模板中的筛选分组标记。 -->
-<nav class="object-tools" aria-label="管理操作" v-if="add_url || home_tools_url || public_url_settings">
+<nav class="object-tools" aria-label="管理操作" v-if="add_url || home_tools_url || public_url_settings || model_key==='librarybook'">
   <a v-if="public_url_settings" :href="public_url_settings">网站公网地址</a>
   <a v-if="home_tools_url" :href="home_tools_url">首页工具</a>
+  <a v-if="model_key==='librarybook'" href="/library/" target="_blank" rel="noopener">查看图书馆 ↗</a>
   <a v-if="add_url" :href="add_url" class="studio-button primary"><nav-icon name="Plus" :size="17"/>{{ add_label }}</a>
 </nav>
 <div class="module" id="changelist" :class="filters.length ? 'filtered' : ''">
@@ -35,37 +36,50 @@
       <template v-for="item in hierarchy"><a v-if="item.url" :href="item.url" :class="{'date-back':item.back}">{{ item.label }}</a>
         <span v-else>{{ item.label }}</span></template>
     </nav>
+    <form id="quick-change" method="post" @submit="quickSubmit">
+      <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
+      <input type="hidden" name="list_return" :value="list_return">
+    </form>
     <form id="changelist-form" method="post">
       <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
       <input type="hidden" name="list_return" :value="list_return">
       <div class="actions" v-if="actions.length && rows.length">
-        <label><select aria-label="批量操作" name="action" required><option value="" selected>批量操作</option>
-          <option v-for="action in actions" :value="action[0]">{{ action[1] }}</option></select></label>
-        <input type="hidden" name="select_across" value="0" class="select-across">{{ ' ' }}<button type="submit" class="button" title="运行选中的动作" name="index" value="0">执行</button>{{ ' ' }}
-        <span class="action-counter" :data-actions-icnt="rows.length">选中了 {{ rows.length }} 个中的 0 个</span>
-        <template v-if="total > rows.length">
-          <span class="all hidden">选中了全部 {{ total }} 个</span>
-          <span class="question hidden"><a href="#" :title="'点击此处选择全部 '+total+' 个对象'">选择全部 {{ total }} 个 {{ singular }}</a></span>
-          <span class="clear hidden"><a href="#">清除选中项</a></span>
-        </template>
+        <label><select aria-label="批量操作" name="action" v-model="action" required>
+          <option value="">批量操作</option>
+          <option v-for="[key,label] in availableActions" :key="key" :value="key">{{ label }}</option>
+        </select></label>
+        <input type="hidden" name="select_across" :value="across?'1':'0'">
+        <button type="submit" class="button" :disabled="!action || !selected.size" name="index" value="0">执行</button>
+        <span class="action-counter" aria-live="polite">已选 {{ across ? total : selected.size }} / {{ total }} 项</span>
+        <button v-if="all && !across && total>rows.length" class="select-range" type="button" @click="across=true">选择全部 {{ total }} 项</button>
+        <button v-if="selected.size" class="select-range" type="button" @click="togglePage(false)">清空选择</button>
       </div>
       <div class="results" v-if="rows.length">
         <table id="result_list" :aria-label="singular"><thead><tr>
-          <th v-if="actions.length" scope="col" class="action-checkbox-column"><div class="text"><span><input type="checkbox" id="action-toggle" aria-label="选择此页面上的所有对象执行操作"></span></div><div class="clear"></div></th>
+          <th v-if="actions.length" scope="col" class="action-checkbox-column">
+            <input type="checkbox" id="action-toggle" aria-label="选择本页全部记录" :checked="all"
+                   :indeterminate="selected.size>0 && !all" @change="togglePage($event.target.checked)">
+          </th>
           <th v-for="heading in columns" scope="col" :aria-sort="heading.sorted ? heading.order : null" :class="['column-'+heading.key,heading.url?'sortable':'',heading.sorted?'sorted '+heading.order:'']">
             <a v-if="heading.url" :href="heading.url">{{ heading.label }}<nav-icon v-if="heading.sorted" :name="heading.order==='ascending'?'ArrowUp':'ArrowDown'" :size="14"/></a>
             <span v-else>{{ heading.label }}</span>
             <a v-if="heading.sorted && request.GET.o" class="sortremove" :href="heading.reset" aria-label="恢复默认排序"><nav-icon name="X" :size="14"/></a>
           </th>
         </tr></thead><tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td v-if="actions.length" class="action-checkbox"><input type="checkbox" class="action-select" name="_selected_action" :value="row.id"  :aria-label="'选择此对象执行操作 - '+row.name"></td>
+          <tr v-for="(row,index) in rows" :key="row.id">
+            <td v-if="actions.length" class="action-checkbox">
+              <input type="checkbox" class="action-select" name="_selected_action" :value="row.id"
+                     :checked="selected.has(row.id)" @click="toggleRow($event,index)" :aria-label="'选择 '+row.name">
+            </td>
             <template v-for="(cell, i) in row.cells">
               <th v-if="i === 0" :class="'field-'+columns[i].key">
                 <a :href="row.url" v-html="cell"></a>
-                <a v-if="row.delete_url" class="post-delete-link" :href="row.delete_url"
-                   :aria-label="'永久删除《'+row.name+'》'">永久删除</a>
               </th>
+              <td v-else-if="row.quick[columns[i].key]" :data-label="columns[i].label" :class="'field-'+columns[i].key">
+                <button class="quick-state" type="submit" form="quick-change" name="quick"
+                        :value="row.quick[columns[i].key].value" :title="row.quick[columns[i].key].label"
+                        :aria-label="row.name+'，'+row.quick[columns[i].key].label" v-html="cell"></button>
+              </td>
               <!-- 分享地址含临时令牌，复制时只写入剪贴板，不触发实际下载。 -->
               <td :data-label="columns[i].label" v-else-if="columns[i].key === 'share_link'" class="field-share_link"><drive-share :value="cell"></drive-share></td>
               <td v-else :data-label="columns[i].label" :class="['field-'+columns[i].key, ['created','share_until','updated','publish_at'].includes(columns[i].key) ? 'nowrap' : '']" v-html="cell"></td>

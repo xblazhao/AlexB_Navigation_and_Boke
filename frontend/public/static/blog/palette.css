@@ -132,7 +132,7 @@
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 :where(input, textarea, [contenteditable]) { caret-color: currentColor; }
 :where(time, progress) { font-variant-numeric: tabular-nums; }
-:where(dialog, .results, .toc, .reference-topics, pre, .studio-popover) {
+:where(dialog, .results, .toc, pre, .studio-popover) {
   scrollbar-color: var(--line-strong) transparent;
 }
 :where(button, input, select, textarea):disabled { cursor: not-allowed; }

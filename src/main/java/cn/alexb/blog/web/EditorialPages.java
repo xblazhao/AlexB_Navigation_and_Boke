@@ -567,6 +567,81 @@ public class EditorialPages {
             return api(400, map("errors", errors));
         }
 
+        Instant deadline = Instant.now();
+        if ("scheduled".equals(param(req, "status"))) {
+            try {
+                var time = editing.due(req);
+                if (time != null) {
+                    deadline = time;
+                }
+            } catch (java.time.DateTimeException ignored) {
+                // 日期格式由编辑表单另行校验。预检仍按当前时刻检查其他链接。
+            }
+        }
+        return api(200, map("issues", collectIssues(body, excerpt, slug, deadline, postId, req)));
+    }
+
+    /**
+     * 供同步接口按结构化参数执行与编辑器一致的发布前检查。
+     *
+     * @param input 包含 body、excerpt、slug、status、publish_at、post_id 的参数
+     * @param req 当前请求，用于解析本站公开来源
+     * @return 发布前检查问题列表
+     */
+    public List<Map<String, Object>> precheckIssues(Map<String, Object> input, HttpServletRequest req) {
+        String body = string(input.get("body"));
+        String excerpt = string(input.get("excerpt"));
+        String slug = string(input.get("slug"));
+        var issues = new ArrayList<Map<String, Object>>();
+        if (body.codePointCount(0, body.length()) > 200000) {
+            issues.add(issue("body", "正文请确认最多包含 200000 个字符。"));
+        }
+        if (excerpt.codePointCount(0, excerpt.length()) > 300) {
+            issues.add(issue("excerpt", "摘要请确认最多包含 300 个字符。"));
+        }
+        if (slug.codePointCount(0, slug.length()) > 100) {
+            issues.add(issue("slug", "链接请确认最多包含 100 个字符。"));
+        }
+        Long postId = null;
+        Object rawId = input.get("post_id");
+        if (rawId != null && !string(rawId).isBlank()) {
+            try {
+                long value = Long.parseLong(string(rawId).replaceFirst("\\.0+$", ""));
+                if (value > 0) {
+                    postId = value;
+                }
+            } catch (NumberFormatException ex) {
+                issues.add(issue("post_id", "文章编号必须是正整数。"));
+            }
+        }
+        Instant deadline = Instant.now();
+        if ("scheduled".equals(string(input.get("status"))) && input.get("publish_at") != null) {
+            try {
+                Instant due = instant(input.get("publish_at"));
+                if (due != null) {
+                    deadline = due;
+                }
+            } catch (java.time.DateTimeException ignored) {
+                // 时间格式错误交由保存校验处理。
+            }
+        }
+        issues.addAll(collectIssues(body, excerpt, slug, deadline, postId, req));
+        return issues;
+    }
+
+    /**
+     * 执行摘要、图片替代文字及站内链接的实际检查。
+     *
+     * @param body 正文 Markdown
+     * @param excerpt 摘要文本
+     * @param slug 文章链接标识
+     * @param deadline 判断目标是否公开的时间点
+     * @param postId 正在编辑的文章主键，可为 null
+     * @param req 当前请求
+     * @return 检查结果项列表
+     */
+    private List<Map<String, Object>> collectIssues(
+            String body, String excerpt, String slug, Instant deadline, Long postId, HttpServletRequest req) {
         var issues = new ArrayList<Map<String, Object>>();
         if (excerpt.isBlank()) {
             issues.add(issue("excerpt", "补充一段摘要，便于读者在列表中了解内容。"));
@@ -582,17 +657,6 @@ public class EditorialPages {
                         new Reference(image, target),
                         !image || !element.attr("alt").isBlank(),
                         (a, b) -> a && b);
-            }
-        }
-        Instant deadline = Instant.now();
-        if ("scheduled".equals(param(req, "status"))) {
-            try {
-                var time = editing.due(req);
-                if (time != null) {
-                    deadline = time;
-                }
-            } catch (java.time.DateTimeException ignored) {
-                // 日期格式由编辑表单另行校验。预检仍按当前时刻检查其他链接。
             }
         }
         var current = slug;
@@ -641,7 +705,7 @@ public class EditorialPages {
         if (references.size() > 200) {
             issues.add(issue("body", "仅检查了正文前 200 个不同的链接和图片。"));
         }
-        return api(200, map("issues", issues));
+        return issues;
     }
 
     /**
@@ -834,7 +898,7 @@ public class EditorialPages {
      * @return 文件选择表单、导入失败说明或新草稿编辑页的跳转
      */
     @RequestMapping(
-            path = {"/admin/editor/import/", "/admin/library/upload/"},
+            path = {"/admin/editor/import/", "/admin/editor/library-article/"},
             method = {RequestMethod.GET, RequestMethod.POST})
     ResponseEntity<String> markdownImport(
             HttpServletRequest req,
@@ -843,7 +907,7 @@ public class EditorialPages {
         if (!account.can("add_post")) {
             return forbidden();
         }
-        boolean library = req.getRequestURI().equals("/admin/library/upload/");
+        boolean library = req.getRequestURI().equals("/admin/editor/library-article/");
         String error = "";
         if (req.getMethod().equals("POST")) {
             try {
@@ -932,7 +996,7 @@ public class EditorialPages {
                                 "status",
                                 "draft",
                                 "kind",
-                                library ? "library" : metadata.getOrDefault("kind", "article"),
+                                library ? "library" : BlogContent.importKind(metadata.get("kind")),
                                 "library_book_id",
                                 book,
                                 "pinned",
@@ -1008,7 +1072,6 @@ public class EditorialPages {
                         "/notes/",
                         "/reading/",
                         "/reading-list/",
-                        "/knowledge/",
                         "/series/",
                         "/random/",
                         "/map/",
@@ -1030,6 +1093,10 @@ public class EditorialPages {
                         "/robots.txt")
                 .contains(path)) {
             return true;
+        }
+        if (path.matches("/library/[^/]+/read/")) {
+            var book = db.optional("CatalogPagesMapper.librarySelectLibrarybook", path.split("/")[2]);
+            return book != null && book.get("revision") != null;
         }
         for (var route :
                 Map.of(

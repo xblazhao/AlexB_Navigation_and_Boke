@@ -138,6 +138,9 @@ class StudioLists {
         if (!account.view(name)) {
             return forbidden();
         }
+        if ("POST".equals(req.getMethod()) && req.getParameter("quick") != null) {
+            return quickChange(req, model, account);
+        }
         var filters = filters(req, name);
         var entries = records(model, req, filters);
         var actions = actions(model, account);
@@ -169,15 +172,12 @@ class StudioLists {
                                 row ->
                                         map(
                                                 "id",
-                                                row.get("id"),
+                                                string(row.get("id")),
                                                 "url",
                                                 model.change(row.get("id")) + returnQuery,
-                                                "delete_url",
-                                                account.can("delete_" + name)
-                                                                && !Set.of("site", "user").contains(name)
-                                                                && (!name.equals("group") || account.superuser())
-                                                        ? model.root() + row.get("id") + "/delete/" + returnQuery
-                                                        : "",
+                                                "quick",
+                                                account.can("change_" + name)
+                                                        ? quickOptions(name, row) : Map.of(),
                                                 "name",
                                                 row.get(model.display()),
                                                 "cells",
@@ -241,6 +241,7 @@ class StudioLists {
                         "add_label",
                         switch (name) {
                             case "post" -> "新建文章";
+                            case "librarybook" -> "上传电子书或新建书目";
                             case "drivefile" -> "上传文件";
                             case "project" -> "新建项目";
                             case "user" -> "新建用户";
@@ -273,6 +274,8 @@ class StudioLists {
                         columns,
                         "actions",
                         actions,
+                        "model_key",
+                        name,
                         "filters",
                         filters,
                         "hierarchy",
@@ -319,6 +322,7 @@ class StudioLists {
                                             "StudioListsMapper.recordsSelectPost", !param(req, "q").isBlank());
                     case "comment" ->
                             db.rows("StudioListsMapper.recordsSelectComment");
+                    case "librarybook" -> db.rows("EbookMapper.adminList");
                     default -> db.rows("StudioListsMapper.listModelRows", model.table());
                 };
         String order = param(req, "o");
@@ -635,6 +639,9 @@ class StudioLists {
         return switch (field) {
             case "kind" -> Pages.escape(KINDS.get(value));
             case "reading_status" -> Pages.escape(BOOK_STATES.get(value));
+            case "format" -> value == null ? "仅书目" : "<a href=\"/library/" + path(row.get("slug"))
+                    + "/read/\" target=\"_blank\" rel=\"noopener\">"
+                    + Pages.escape(string(value).toUpperCase(Locale.ROOT)) + " · 阅读 ↗</a>";
             case "state" -> {
                 String state = string(row.get("status"));
                 boolean live = isLive(row, Instant.now());
@@ -685,6 +692,106 @@ class StudioLists {
     private static String projectLink(String address, String label) {
         return "<a target=\"_blank\" rel=\"noopener noreferrer\" href=\""
                 + Pages.escape(address) + "\">" + Pages.escape(label) + "</a>";
+    }
+
+    /**
+     * 根据当前状态提供明确的单行操作。令牌绑定原值，旧页面或双击不能把状态切换两次。
+     *
+     * @param name 已登记的模型
+     * @param row 生成列表时的记录或提交时锁定的记录
+     * @return 按可点击列给出的动作、说明和原状态
+     */
+    private static Map<String, Map<String, String>> quickOptions(String name, Map<String, Object> row) {
+        var result = new LinkedHashMap<String, Map<String, String>>();
+        String state = string(row.get("status"));
+        String version = row.get("id") + ":" + state + ":" + string(row.get("updated"));
+        switch (name) {
+            case "post" -> {
+                String action = switch (state) {
+                    case "draft" -> "publish";
+                    case "trash" -> "recover";
+                    default -> "withdraw";
+                };
+                String label = switch (action) {
+                    case "publish" -> "立即发布";
+                    case "recover" -> "恢复为草稿";
+                    default -> "scheduled".equals(state) && !isLive(row, Instant.now())
+                            ? "取消定时发布并撤回为草稿" : "撤回为草稿";
+                };
+                result.put("state", quickOption(version, action, label));
+                if (!"trash".equals(state)) {
+                    boolean pinned = flag(row.get("pinned"));
+                    result.put("pinned", quickOption(version, pinned ? "unpin" : "pin", pinned ? "取消置顶" : "置顶"));
+                }
+            }
+            case "project", "page" -> {
+                boolean visible = flag(row.get("public"));
+                result.put("public", quickOption(version, visible ? "make_private" : "make_public",
+                        visible ? "取消公开" : "公开展示"));
+            }
+            case "comment" -> {
+                boolean pending = "pending".equals(state);
+                result.put("review_state", quickOption(version, pending ? "approve" : "return_to_queue",
+                        pending ? "审核通过" : "退回待审核"));
+            }
+            case "librarybook" -> {
+                String next = switch (string(row.get("reading_status"))) {
+                    case "planned" -> "reading";
+                    case "reading" -> "finished";
+                    default -> "planned";
+                };
+                result.put("reading_status", quickOption(version, "book_" + next, "标记为" + BOOK_STATES.get(next)));
+            }
+            default -> { }
+        }
+        return result;
+    }
+
+    /**
+     * 生成可直接由普通表单提交的动作参数。
+     *
+     * @param version 当前记录编号和状态
+     * @param action 目标操作
+     * @param label 点击后的结果
+     * @return 表格按钮模型
+     */
+    private static Map<String, String> quickOption(String version, String action, String label) {
+        return Map.of("action", action, "label", label, "value", version + ":" + action);
+    }
+
+    /**
+     * 单行表单只接受一项明确的状态操作。即使同时收到全选或批量参数也不会扩大写入范围。
+     *
+     * @param req 当前列表提交
+     * @param model 当前模型
+     * @param account 已登录账号
+     * @return 保留筛选条件的列表跳转，权限不足时拒绝
+     */
+    private ResponseEntity<?> quickChange(HttpServletRequest req, Model model, SessionGate.Account account) {
+        if (!account.can("change_" + model.key())
+                || !Set.of("post", "project", "page", "comment", "librarybook").contains(model.key())) {
+            return forbidden();
+        }
+        String value = param(req, "quick");
+        long id;
+        try {
+            id = Long.parseLong(value.split(":", 2)[0]);
+        } catch (NumberFormatException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        return db.transaction(() -> {
+            var row = db.optional("StudioListsMapper.lockListRow", model.table(), id);
+            if (row != null) {
+                for (var option : quickOptions(model.key(), row).values()) {
+                    if (value.equals(option.get("value"))) {
+                        change(req, model, List.of(row), option.get("action"));
+                        return redirect(listReturn(req, model));
+                    }
+                }
+            }
+            flash(req, "warning", "记录已更新或操作已失效，未重复修改。请核对当前状态。");
+            return redirect(listReturn(req, model));
+        });
     }
 
     /**
@@ -819,7 +926,8 @@ class StudioLists {
                                 "title",
                                 "您确定吗？",
                                 "message",
-                                "确定要删除所选项目吗？",
+                                "librarybook".equals(model.key())
+                                        ? "删除所选书目及电子书？关联文章将保留并解除关联。" : "确定要删除所选项目吗？",
                                 "post_token",
                                 "",
                                 "objects",
@@ -858,139 +966,149 @@ class StudioLists {
                 }
             }
         } else {
-            var actionErrors = new ArrayList<String>();
-            int changed =
-                    db.transaction(
-                            () -> {
-                                int count = 0;
-                                var when = Instant.now();
-                                var deadline = when.plus(Duration.ofDays(7));
-                                boolean recordsVersion =
-                                        Set.of("pin", "unpin", "open_comments", "close_comments", "publish")
-                                                .contains(action);
-                                for (var row : rows) {
-                                    long id = number(row.get("id"));
-                                    if (recordsVersion) {
-                                        editing.snapshot(id);
-                                    }
-                                    count +=
-                                            switch (action) {
-                                                case "publish" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost",
-                                                                when,
-                                                                when,
-                                                                id);
-                                                case "withdraw" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost2",
-                                                                when,
-                                                                id);
-                                                case "trash" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost3",
-                                                                when,
-                                                                id);
-                                                case "recover" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost4",
-                                                                when,
-                                                                id);
-                                                case "pin" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost5",
-                                                                when,
-                                                                when,
-                                                                when,
-                                                                id);
-                                                case "unpin" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost6",
-                                                                when,
-                                                                id);
-                                                case "open_comments", "close_comments" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdatePost7",
-                                                                action.equals("open_comments"),
-                                                                when,
-                                                                id);
-                                                case "approve", "reject", "return_to_queue" -> {
-                                                    try {
-                                                        yield comments.moderate(
-                                                                        id,
-                                                                        action.equals("approve")
-                                                                                ? "approved"
-                                                                                : action.equals("reject")
-                                                                                        ? "rejected"
-                                                                                        : "pending")
-                                                                ? 1
-                                                                : 0;
-                                                    } catch (IllegalArgumentException ex) {
-                                                        actionErrors.add(ex.getMessage());
-                                                        yield 0;
-                                                    }
-                                                }
-                                                case "create_share" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdateDrivefile",
-                                                                db.uuid(UUID.randomUUID()),
-                                                                deadline,
-                                                                id);
-                                                case "revoke_share" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdateDrivefile2",
-                                                                id);
-                                                case "make_public", "make_private" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.updateVisibility", model.table(),
-                                                                action.equals("make_public"),
-                                                                id);
-                                                case "book_reading", "book_finished", "book_planned" ->
-                                                        db.execute(
-                                                                "StudioListsMapper.actionUpdateLibrarybook",
-                                                                action.equals("book_reading")
-                                                                        ? "reading"
-                                                                        : action.equals("book_finished")
-                                                                                ? "finished" : "planned",
-                                                                id);
-                                                default -> 0;
-                                            };
-                                    if (recordsVersion) {
-                                        editing.snapshot(id);
-                                    }
-                                }
-                                return count;
-                            });
-            String message =
-                    switch (action) {
-                        case "withdraw" -> "已将 " + changed + " 项撤回为草稿。";
-                        case "publish" -> "已发布 " + changed + " 篇草稿。";
-                        case "trash" -> "已将 " + changed + " 项移至回收站。";
-                        case "recover" -> "已将 " + changed + " 项恢复为草稿。";
-                        case "pin" -> "已置顶 " + changed + " 项内容。";
-                        case "unpin" -> "已取消 " + changed + " 项置顶。";
-                        case "close_comments" -> "已关闭 " + changed + " 项内容的新评论。";
-                        case "open_comments" -> "已开放 " + changed + " 项内容的新评论。";
-                        case "approve" -> changed == 0 ? "" : "已通过 " + changed + " 条评论。";
-                        case "reject" -> changed == 0 ? "" : "已拒绝 " + changed + " 条评论。";
-                        case "return_to_queue" -> changed == 0 ? "" : "已将 " + changed + " 条评论退回待审核。";
-                        case "create_share" -> "已为 " + changed + " 个文件生成链接。请从「分享外链」列复制地址。";
-                        case "revoke_share" -> "已撤销 " + changed + " 个文件的分享链接。";
-                        case "make_public" -> "已公开 " + changed + " 项记录。";
-                        case "make_private" -> "已将 " + changed + " 项记录设为私有。";
-                        case "book_reading" -> "已将 " + changed + " 本书标记为在读。";
-                        case "book_finished" -> "已将 " + changed + " 本书标记为已读。";
-                        case "book_planned" -> "已将 " + changed + " 本书标记为待读。";
-                        default -> "";
-                    };
-            if (!message.isBlank()) {
-                flash(req, "success", message);
-            }
-            if (!actionErrors.isEmpty()) {
-                flash(req, "warning", String.join(" ", actionErrors));
-            }
+            change(req, model, rows, action);
         }
         return redirect(listReturn(req, model));
+    }
+
+    /**
+     * 单条和批量操作共用同一状态流转、版本记录、审核和提示逻辑。
+     *
+     * @param req 当前已通过权限校验的请求
+     * @param model 当前模型
+     * @param rows 有权修改的记录
+     * @param action 已允许的动作
+     */
+    private void change(HttpServletRequest req, Model model, List<Map<String, Object>> rows, String action) {
+        var actionErrors = new ArrayList<String>();
+        int changed =
+                db.transaction(
+                        () -> {
+                            int count = 0;
+                            var when = Instant.now();
+                            var deadline = when.plus(Duration.ofDays(7));
+                            boolean recordsVersion =
+                                    Set.of("pin", "unpin", "open_comments", "close_comments", "publish")
+                                            .contains(action);
+                            for (var row : rows) {
+                                long id = number(row.get("id"));
+                                if (recordsVersion) {
+                                    editing.snapshot(id);
+                                }
+                                count +=
+                                        switch (action) {
+                                            case "publish" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost",
+                                                            when,
+                                                            when,
+                                                            id);
+                                            case "withdraw" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost2",
+                                                            when,
+                                                            id);
+                                            case "trash" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost3",
+                                                            when,
+                                                            id);
+                                            case "recover" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost4",
+                                                            when,
+                                                            id);
+                                            case "pin" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost5",
+                                                            when,
+                                                            id);
+                                            case "unpin" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost6",
+                                                            when,
+                                                            id);
+                                            case "open_comments", "close_comments" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdatePost7",
+                                                            action.equals("open_comments"),
+                                                            when,
+                                                            id);
+                                            case "approve", "reject", "return_to_queue" -> {
+                                                try {
+                                                    yield comments.moderate(
+                                                                    id,
+                                                                    action.equals("approve")
+                                                                            ? "approved"
+                                                                            : action.equals("reject")
+                                                                                    ? "rejected"
+                                                                                    : "pending")
+                                                            ? 1
+                                                            : 0;
+                                                } catch (IllegalArgumentException ex) {
+                                                    actionErrors.add(ex.getMessage());
+                                                    yield 0;
+                                                }
+                                            }
+                                            case "create_share" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdateDrivefile",
+                                                            db.uuid(UUID.randomUUID()),
+                                                            deadline,
+                                                            id);
+                                            case "revoke_share" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdateDrivefile2",
+                                                            id);
+                                            case "make_public", "make_private" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.updateVisibility", model.table(),
+                                                            action.equals("make_public"),
+                                                            id, when);
+                                            case "book_reading", "book_finished", "book_planned" ->
+                                                    db.execute(
+                                                            "StudioListsMapper.actionUpdateLibrarybook",
+                                                            action.equals("book_reading")
+                                                                    ? "reading"
+                                                                    : action.equals("book_finished")
+                                                                            ? "finished" : "planned",
+                                                            id);
+                                            default -> 0;
+                                        };
+                                if (recordsVersion) {
+                                    editing.snapshot(id);
+                                }
+                            }
+                            return count;
+                        });
+        String message =
+                switch (action) {
+                    case "withdraw" -> "已将 " + changed + " 项撤回为草稿。";
+                    case "publish" -> "已发布 " + changed + " 篇草稿。";
+                    case "trash" -> "已将 " + changed + " 项移至回收站。";
+                    case "recover" -> "已将 " + changed + " 项恢复为草稿。";
+                    case "pin" -> "已置顶 " + changed + " 项内容。";
+                    case "unpin" -> "已取消 " + changed + " 项置顶。";
+                    case "close_comments" -> "已关闭 " + changed + " 项内容的新评论。";
+                    case "open_comments" -> "已开放 " + changed + " 项内容的新评论。";
+                    case "approve" -> changed == 0 ? "" : "已通过 " + changed + " 条评论。";
+                    case "reject" -> changed == 0 ? "" : "已拒绝 " + changed + " 条评论。";
+                    case "return_to_queue" -> changed == 0 ? "" : "已将 " + changed + " 条评论退回待审核。";
+                    case "create_share" -> "已为 " + changed + " 个文件生成链接。请从「分享外链」列复制地址。";
+                    case "revoke_share" -> "已撤销 " + changed + " 个文件的分享链接。";
+                    case "make_public" -> "已公开 " + changed + " 项记录。";
+                    case "make_private" -> "已将 " + changed + " 项记录设为私有。";
+                    case "book_reading" -> "已将 " + changed + " 本书标记为在读。";
+                    case "book_finished" -> "已将 " + changed + " 本书标记为已读。";
+                    case "book_planned" -> "已将 " + changed + " 本书标记为待读。";
+                    default -> "";
+                };
+        if (!message.isBlank()) {
+            flash(req, "success", message);
+        }
+        if (!actionErrors.isEmpty()) {
+            flash(req, "warning", String.join(" ", actionErrors));
+        }
     }
 
     /**
@@ -1130,7 +1248,7 @@ class StudioLists {
                             "name:文件名,formatted_size:大小,created:上传时间,download_link:私有下载,"
                                     + "share_link:分享外链,share_until:链接到期";
                     case "site" -> "name:博客名称,author:作者,description:站点简介";
-                    case "librarybook" -> "title:书名,author:作者,reading_status:阅读状态";
+                    case "librarybook" -> "title:书名,author:作者,format:电子书,reading_status:阅读状态";
                     case "project" ->
                             "name:项目名称,technology:技术栈,repository:GitHub 仓库,order:排序,public:公开展示,"
                                     + "synced:同步时间,demo_url:使用链接";

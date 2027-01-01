@@ -140,7 +140,7 @@ body { line-height: 1.6; }
 .inner .search-query-row input { border-radius: 3px 0 0 3px; }
 .inner .search-form .button { font-family: var(--serif); }
 .inner .reading-list-item > a { font: 630 18px/1.6 var(--serif); }
-.inner > :is(.page-title, .reference-header, .library-header) {
+.inner > :is(.page-title, .library-header) {
   border: 0;
   border-bottom: 1px solid var(--line-strong);
   padding: 8px 0 28px;
@@ -150,7 +150,7 @@ body { line-height: 1.6; }
   min-width: 0;
   min-height: 114px;
 }
-.inner > :is(.page-title, .reference-header, .library-header)::before {
+.inner > :is(.page-title, .library-header)::before {
   content: "";
   position: absolute;
   inset: -16px 0 auto 52%;
@@ -162,19 +162,9 @@ body { line-height: 1.6; }
   filter: var(--paper-filter);
   opacity: .52;
 }
-.inner .reference-header .page-title { margin-bottom: 20px; }
 @media (min-width: 721px) {
-  .inner > :is(.page-title, .library-header), .inner .reference-header .page-title { padding-right: 20%; }
+  .inner > :is(.page-title, .library-header) { padding-right: 20%; }
 }
-.inner .reference-topics { top: 100px; background: transparent; padding: 10px 0; border: none; }
-.reference-topics summary, .reference-group h2 { font-family: var(--serif); letter-spacing: .04em; }
-.inner .reference-entries { background: transparent; border-inline: 0; padding-inline: 0; border-radius: 0; }
-.inner .reference-entry h3 { font: 650 18px/1.55 var(--serif); transition: color var(--motion-feedback); }
-.inner .reference-entry p { margin-top: 5px; line-height: 1.75; }
-.inner .reference-entry:is(:hover,:focus-visible) h3 { color: var(--seal); }
-.inner .reference-topics nav a { min-height: 39px; }
-.inner .reference-topics nav a:hover { color: var(--seal); }
-.reference-page .reference-entry { padding-block: 20px; }
 .inner .list-items { gap: 0; }
 .inner .entry { border-radius: 0; border: 0; border-bottom: 1px solid var(--fine); background: transparent; padding: 24px 4px; }
 .inner .entry h3 { font: 650 clamp(19px, 1.7vw, 24px)/1.55 var(--serif); margin: 6px 0; }
@@ -189,8 +179,7 @@ body { line-height: 1.6; }
 .inner :is(.button,.tag-link,.pill,input,textarea,select,.index-card,.project-card,.library-card) { border-radius: 4px; }
 .inner .index-card strong { font: 620 17px/1.55 var(--serif); }
 .inner .search-form :is(input,select) { background: var(--surface); border-color: var(--line-strong); }
-.inner .reference-group h2 { letter-spacing: .02em; }
-.inner :where(.project-card,.index-card,.reference-entry,.library-card) { min-width: 0; overflow-wrap: anywhere; }
+.inner :where(.project-card,.index-card,.library-card) { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .site-header .wrap.header-inner { min-height: 60px; width: calc(100% - 30px); padding-inline-start: 5px; }
   .site-header .header-tools { gap: 0; }
@@ -198,19 +187,18 @@ body { line-height: 1.6; }
   .portal .site-header .header-tools .theme-tool { display: none; }
   .portal.layout-B:has(.site-notice) .ink-stage { min-height: 0; padding-top: 12px; }
   .wrap.inner { padding-top: 24px; }
-  .inner > :is(.page-title, .reference-header, .library-header) { min-height: auto; padding-right: 0; padding-bottom: 20px; }
-  .inner > :is(.page-title, .reference-header, .library-header)::before { inset: -4px 0 auto 46%; height: 60px; opacity: .26; }
+  .inner > :is(.page-title, .library-header) { min-height: auto; padding-right: 0; padding-bottom: 20px; }
+  .inner > :is(.page-title, .library-header)::before { inset: -4px 0 auto 46%; height: 60px; opacity: .26; }
   .inner .page-title h1 { font-size: 28px; }
   .inner .page-title p { font-size: 15px; }
   .inner .entry { padding: 18px 0; }
   .inner .entry p { font-size: 14px; }
   .inner .entry-arrow { width: 28px; }
   .inner .entry-image { width: 64px; height: 76px; }
-  .inner .reference-topics { position: static; }
   .site-footer.wrap { margin-top: 36px; gap: 16px; }
 }
 @media print {
-  .inner > :is(.page-title, .reference-header, .library-header)::before { display: none; }
+  .inner > :is(.page-title, .library-header)::before { display: none; }
 }
 
 /* 页内表单和快捷跳转沿用正文的层级与键盘反馈。 */
@@ -228,7 +216,7 @@ body { line-height: 1.6; }
 .inner :is(.empty.panel,.reading-list-item.panel) { border-radius: 0; }
 .inner .empty.panel { padding-block: 26px; line-height: 1.85; }
 @media (max-width: 720px) {
-  .inner .reference-topics nav a, .inner .browse-links a { min-height: 42px; }
+  .inner .browse-links a { min-height: 42px; }
   .inner .browse-links a { display: inline-flex; align-items: center; }
   .inner :is(.search-form,.search-filters,.comment-form) :is(input,select,textarea) { font-size: 16px; }
 }

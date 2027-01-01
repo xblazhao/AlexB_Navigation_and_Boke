@@ -110,6 +110,7 @@ public class SiteBackup {
                     for (var table : CONFIG_TABLES) {
                         site.put(table, db.rows("SiteBackupMapper.listSnapshotRows", table));
                     }
+                    site.put("blog_ebook", db.rows("EbookMapper.backupIndex"));
                     int size = put(files, "site.json", jsonBytes(site), 0);
                     var articles = new ArrayList<Map<String, Object>>();
                     for (var post : content.posts("BlogContentMapper.listAll")) {

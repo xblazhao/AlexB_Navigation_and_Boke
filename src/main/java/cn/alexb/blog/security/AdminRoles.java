@@ -61,13 +61,13 @@ public class AdminRoles {
                 () -> {
                     for (var model : Studio.MODELS) {
                         db.execute(
-                                "AdminRolesMapper.initializeInsertDjangoContentType",
+                                "AdminRolesMapper.initializeInsertContentType",
                                 model.app(),
                                 model.key());
                         long id =
                                 number(
                                         db.optional(
-                                                        "AdminRolesMapper.initializeSelectDjangoContentType",
+                                                        "AdminRolesMapper.initializeSelectContentType",
                                                         model.app(),
                                                         model.key())
                                                 .get("id"));

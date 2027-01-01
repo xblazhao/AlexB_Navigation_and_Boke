@@ -55,6 +55,7 @@ class Operations {
                     Map.entry("blog_tag", "标签"),
                     Map.entry("blog_link", "友链"),
                     Map.entry("blog_librarybook", "图书馆书目"),
+                    Map.entry("blog_ebook", "电子书"),
                     Map.entry("blog_comment", "评论"),
                     Map.entry("blog_media", "历史媒体"),
                     Map.entry("blog_site", "站点信息"),

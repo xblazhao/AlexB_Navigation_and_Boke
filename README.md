@@ -1,12 +1,23 @@
-# AlexB 导航与个人博客
+# AlexB 导航、博客与 AlexNote
 
-AlexB 是一个可自托管的浏览器起始页和 Markdown 博客。首页把网页搜索、常用网站、置顶文章和上次阅读的位置放在一起。站长可以在同一站点的写作后台管理文章、专栏、项目和友链。
+AlexB 是可自托管的浏览器起始页和 Markdown 博客。你可以在网页管理文章、笔记、电子书和项目，也可以在 Windows 上使用 AlexNote 离线写作、向博客投稿，或在两端同步个人待办。
 
-[下载 v2.0.0](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/tag/v2.0.0) · [发行说明](RELEASE.md) · [首次部署](#首次部署) · [旧站升级](#旧站升级) · [开发指南](docs/developer-guide.md)
+[下载 v2.4.1](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/tag/v2.4.1) · [发行说明](RELEASE.md) · [首次部署](#首次部署) · [旧站升级](#旧站升级) · [开发指南](docs/developer-guide.md)
 
-> **从 v1.x 升级前先备份。** v2.0.0 统一使用 PostgreSQL，前端与 Java API 分开交付。使用 SQLite 的站点请先完成跨库迁移。
+> **已有站点升级前请先备份。** 从 v2.0.0 升级需在数据库副本上运行 `upgrade_db`。旧知识条目转为文章，正文中的链接转成显示文字，旧 Django 权限和操作历史迁入博客表。详见[栏目迁移与电子书](docs/library-and-catalog.md)。
 
-![AlexB 导航首页，水墨背景上的搜索栏、常用网站和阅读入口](docs/home.png)
+![AlexB 导航首页](docs/home.png)
+
+## AlexNote 本地笔记本
+
+下载 [Windows x64 便携包](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/download/v2.4.1/AlexNote-Windows-x64-2.4.1.zip)，完整解压到可写目录，双击 `AlexNote.exe`。便携包内置 Node.js 运行环境。自托管用户在「同步与配对」里填写自己的博客地址。
+
+- 普通本地笔记保存在 SQLite 和 Markdown 文件中。第一次上传时可指定类型、分类、标签和发布时间。同步草稿会跟随编辑更新，已发布或定时文章的本机修改需确认后再提交。
+- 在博客后台「本地笔记本」管理设备、下载配对文件或撤销配对。遇到版本冲突，可比较两端内容、手动合并或另存为草稿。
+- 如需同步独立待办，请在首页「工具 → 待办」和客户端「我的待办」分别开启同步。个人待办与 Markdown 任务列表分开保存。
+- 新版支持检查签名更新。升级旧客户端前请先退出程序并备份整个 `data` 文件夹。公网部署建议使用 HTTPS。
+
+[客户端源码与构建](UpNote本地笔记本/README.md) · [使用说明](UpNote本地笔记本/使用说明.md) · [发布与回滚](docs/alexnote-updates.md) · [同步协议](docs/notebook-sync-contract.md)
 
 ## 日常使用
 
@@ -15,18 +26,22 @@ AlexB 是一个可自托管的浏览器起始页和 Markdown 博客。首页把�
 | 搜网页或查博客 | 在首页按 `/` 聚焦搜索框，选择搜索引擎或点「站内搜索」。按 `Ctrl / Cmd + K` 快速跳转。 |
 | 整理个人导航 | 点「自定义」，添加链接、分组并拖动排序。登录后可在其他设备读取个人导航。 |
 | 继续阅读 | 打开「我的阅读」查看收藏、稍后读和最近记录。文章页可调整字号、纸色与阅读宽度。 |
-| 整理知识 | 从知识库按分类检索，通过专栏、知识图谱和反向引用串联文章。 |
+| 整理文章 | 按分类和标签检索，通过专栏、文章互链和反向引用串联内容。 |
+| 上传电子书 | 在后台「图书馆书目」选文件并保存，读者可在图书馆打开并续读。[格式与升级说明](docs/library-and-catalog.md) |
 | 写作和发布 | 在 `/admin/` 编辑 Markdown，查看预览、恢复草稿、比较历史版本，设置定时发布或置顶。 |
 | 展示与分享 | 从后台维护项目、友链和网盘分享。订阅入口为 `/feed.xml` 和 `/feed.json`。 |
 
 访客导航、便签、待办和界面偏好保存在当前浏览器。登录后，收藏与阅读进度可以跨设备同步。[导航与阅读说明](docs/navigation.md)
 
 <details>
-<summary>查看写作后台、文章列表与手机侧栏</summary>
+<summary>查看写作后台、文章列表、图书馆与手机阅读器</summary>
 
 ![写作工作台](docs/studio.png)
 ![文章列表与筛选](docs/studio-posts.png)
 <img src="docs/studio-mobile.png" alt="手机后台侧栏" width="270">
+
+![图书馆书架与格式筛选](docs/library-shelf.png)
+<img src="docs/ebook-mobile.png" alt="手机电子书阅读器" width="270">
 
 </details>
 
@@ -36,8 +51,8 @@ AlexB 是一个可自托管的浏览器起始页和 Markdown 博客。首页把�
 
 ### 选择安装方式
 
-- **Windows**　下载并解压 [Windows x64 整包](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/download/v2.0.0/AlexB-Navigation-Windows-x64-v2.0.0.zip)，进入含 `start.cmd` 的目录，在 `config/blog.env` 填写数据库配置。整包已包含前端及其生产依赖。[Windows 安装手册](docs/windows10-deployment.md)
-- **分开部署**　下载同一版本的 `alexb-blog.jar` 和 `alexb-frontend-v2.0.0.zip`。将前端解压到 `frontend/`，把[配置模板](deploy/windows/blog.env.example)复制为私有的 `config/blog.env`。前端使用 Node.js 提供静态文件和同源代理，后端调用 Node.js 转换正文中的数学公式。
+- **Windows**　下载并解压 [Windows x64 整包](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/download/v2.4.1/AlexB-Navigation-Windows-x64-v2.4.1.zip)，进入含 `start.cmd` 的目录，在 `config/blog.env` 填写数据库配置。整包已包含前端及其生产依赖。[Windows 安装手册](docs/windows10-deployment.md)
+- **分开部署**　下载同一版本的 `alexb-blog.jar` 和 `alexb-frontend-v2.4.1.zip`。将前端解压到 `frontend/`，把[配置模板](deploy/windows/blog.env.example)复制为私有的 `config/blog.env`。前端使用 Node.js 提供静态文件和同源代理，后端调用 Node.js 转换正文中的数学公式。
 - **从源码构建**　按[开发与测试](#开发与测试)生成 `target/alexb-blog.jar` 和 `frontend/dist/`。
 
 ### 配置并创建空站
@@ -61,7 +76,7 @@ if ($LASTEXITCODE) { throw '数据库检查失败' }
 .\start.cmd --local
 ```
 
-打开 [首页](http://127.0.0.1:8198/) 和 [后台](http://127.0.0.1:8198/admin/)。新站默认没有文章。需要导入内置 Java 知识库时，停服后在同一终端执行 `java -jar $jar --blog.command=import_knowledge`。
+打开 [首页](http://127.0.0.1:8198/) 和 [后台](http://127.0.0.1:8198/admin/)。新站默认没有文章，也不预置外部快捷网址。旧站请先看[栏目迁移与电子书](docs/library-and-catalog.md)。
 
 分开部署时将上面的 `$jar` 改为实际路径。建库和创建管理员后，在两个终端分别运行 `java --enable-native-access=ALL-UNNAMED -jar alexb-blog.jar` 和 `npm --prefix frontend start`。后续启动只需恢复配置并启动两个服务。
 
@@ -70,7 +85,7 @@ if ($LASTEXITCODE) { throw '数据库检查失败' }
 源码默认使用 JDK 25，发行包按 Java 21 兼容目标构建。需要 Maven 3.9.x、Node.js 22.12+ 和 PostgreSQL 工具。将 `initdb` 和 `pg_ctl` 加入 PATH，或设置 `PG_BIN` 指向 PostgreSQL 的 bin 目录。运行集成测试的系统账号需要能创建临时数据库集群。
 
 ```sh
-git clone --branch v2.0.0 https://github.com/xblazhao/AlexB_Navigation_and_Boke.git
+git clone --branch v2.4.1 https://github.com/xblazhao/AlexB_Navigation_and_Boke.git
 cd AlexB_Navigation_and_Boke
 npm --prefix frontend ci
 npm --prefix frontend run build
@@ -93,14 +108,14 @@ mvn "-Djava.version=21" clean verify
 分别构建前后端镜像。下面的示例假设 PostgreSQL 和上传目录已准备好，配置文件位于 `/srv/alexb/config/blog.env`。数据库主机须能从容器内访问。
 
 ```sh
-docker build --target backend -t alexb-api:2.0.0 .
-docker build --target frontend -t alexb-web:2.0.0 .
+docker build --target backend -t alexb-api:2.4.1 .
+docker build --target frontend -t alexb-web:2.4.1 .
 docker network create alexb
-docker run -d --name backend --network alexb -v /srv/alexb/config:/app/config:ro -v /srv/alexb/data:/app/data alexb-api:2.0.0
-docker run -d --name frontend --network alexb -p 127.0.0.1:8198:8198 alexb-web:2.0.0
+docker run -d --name backend --network alexb -v /srv/alexb/config:/app/config:ro -v /srv/alexb/data:/app/data alexb-api:2.4.1
+docker run -d --name frontend --network alexb -p 127.0.0.1:8198:8198 alexb-web:2.4.1
 ```
 
-新空库在启动常驻容器前先运行 `docker run --rm --network alexb -v /srv/alexb/config:/app/config:ro -v /srv/alexb/data:/app/data alexb-api:2.0.0 --blog.command=init_db`。创建管理员时使用相同挂载，加上 `-it -e BLOG_ADMIN_USERNAME=站长用户名`，并把命令换成 `--blog.command=bootstrap_admin`。
+新空库在启动常驻容器前先运行 `docker run --rm --network alexb -v /srv/alexb/config:/app/config:ro -v /srv/alexb/data:/app/data alexb-api:2.4.1 --blog.command=init_db`。创建管理员时使用相同挂载，加上 `-it -e BLOG_ADMIN_USERNAME=站长用户名`，并把命令换成 `--blog.command=bootstrap_admin`。
 
 ## 配置与公网访问
 

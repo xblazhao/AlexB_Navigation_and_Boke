@@ -1,6 +1,7 @@
 import {BlockList} from 'node:net';
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
+import {readFileSync, realpathSync, existsSync} from 'node:fs';
+import {checkRelease} from './check-alexnote.js';
 import {fileURLToPath} from 'node:url';
 import sirv from 'sirv';
 import {gateway} from './gateway.js';
@@ -9,10 +10,18 @@ import {gateway} from './gateway.js';
 export function serve({host, port, api, inspect, prefix}) {
     const root = fileURLToPath(new URL('../dist/', import.meta.url));
     const files = sirv(root, {etag:true, setHeaders(res, file) {
+        if (file.startsWith('/static/alexnote/')) {
+            res.setHeader('Cache-Control', file.endsWith('.zip') ? 'public,max-age=31536000,immutable' : 'no-store');
+            res.setHeader('X-Content-Type-Options','nosniff');
+            if(file.endsWith('.zip'))res.setHeader('Content-Disposition','attachment');
+            return;
+        }
         res.setHeader('Cache-Control', file.startsWith('assets/') ? 'public,max-age=31536000,immutable' : 'no-cache');
     }});
     const index = readFileSync(root + 'index.html', 'utf8');
-    const proxy = gateway(() => index, api, inspect);
+    const channel=root+'static/alexnote/windows-x64';
+    const release=existsSync(channel) ? checkRelease(channel) : null;
+    const proxy = gateway(() => index, api, inspect, release?.version);
     const allowed = new BlockList();
     if (prefix) allowed.addSubnet(host, prefix);
     const server = createServer((req,res) => {
@@ -26,6 +35,12 @@ export function serve({host, port, api, inspect, prefix}) {
     return server;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+let invokedDirectly = false;
+try {
+    // systemd / 桌面启动器可能经 current 符号链接启动，统一解析真实路径再比较。
+    invokedDirectly = Boolean(process.argv[1])
+        && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+} catch { invokedDirectly = false; }
+if (invokedDirectly) {
     serve({host:process.env.BLOG_HOST || '127.0.0.1', port:Number(process.env.BLOG_PORT || 8198)});
 }

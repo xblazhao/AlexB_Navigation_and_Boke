@@ -1,5 +1,6 @@
 /** 按本机存储键隔离便签、待办、计时和文本工具。 */
 import { stored, persist } from './progress';
+import { exchangeTasks, mergeTasks, normalizeTasks, sameTasks } from './task-list';
 /** 预览常用 Markdown 标题、列表、引用、强调和行内代码。 */
 function previewNote(source) {
     return source.split(/\r?\n/).map(line => {
@@ -29,13 +30,66 @@ function localId() {
     return globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 }
 /** 提供保存在浏览器中的工具状态与操作。 */
-export function utilities(Vue, key) {
+export function utilities(Vue, key, model = {}) {
     const { ref, computed, onMounted, onUnmounted, watch } = Vue;
     const storageWarning = ref('');
     const note = ref('');
     const notePreview = ref(false);
     const noteLines = computed(() => notePreview.value ? previewNote(note.value) : []);
     const tasks = ref([]);
+    const taskCloud = ref(false);
+    const taskMessage = ref('');
+    const taskSyncing = ref(false);
+    const owner = model.navigationAccount?.owner;
+    let taskTimer, poll, stopped = false;
+    let taskBase = [];
+    function later() {
+        clearTimeout(taskTimer);
+        if (taskCloud.value && !stopped) taskTimer = setTimeout(syncPersonalTasks, 500);
+    }
+    async function taskRequest(body) {
+        if (!taskCloud.value || stopped) throw Error('待办同步已暂停。');
+        const response = await fetch('/account/tasks/', {
+            method:body ? 'POST' : 'GET', credentials:'same-origin', redirect:'error', cache:'no-store',
+            headers:body ? {'Content-Type':'application/json','X-CSRFToken':String(model.csrf)} : {},
+            body:body ? JSON.stringify(body) : undefined, signal:AbortSignal.timeout(12000)
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result) throw Object.assign(new Error(result?.message || '请确认登录状态和博客版本。'), {status:response.status});
+        return result;
+    }
+    async function syncPersonalTasks() {
+        if (!owner || !taskCloud.value || stopped || taskSyncing.value) return;
+        taskSyncing.value = true;
+        try {
+            const start = normalizeTasks(tasks.value);
+            const remote = await exchangeTasks(owner, taskBase, start, taskRequest);
+            if (!taskCloud.value || stopped) return;
+            const merged = mergeTasks(start, tasks.value, remote.items);
+            if (!sameTasks(merged,tasks.value)) {
+                tasks.value = merged;
+                // Never advance the merge base past the persisted task list.
+                if (!persist(key+'tasks',merged)) throw Error('浏览器无法保存待办，请保留当前页面。');
+            }
+            taskBase = remote.base;
+            if (!persist(key+'taskBase',taskBase)) throw Error('浏览器无法记录待办同步进度。');
+            taskMessage.value = sameTasks(merged,taskBase) ? '已同步到账号' : '有修改待同步';
+            if (!sameTasks(merged,taskBase)) later();
+        } catch (error) {
+            if (taskCloud.value) taskMessage.value = error instanceof TypeError ? '连接失败，待办已留在本机。' : error.message;
+        } finally { taskSyncing.value = false; }
+    }
+    function toggleTaskCloud() {
+        if (!owner) return;
+        if (!taskCloud.value && !confirm('将本浏览器中当前账号的待办与博客合并？开启后，任务内容、日期、优先级和完成状态会同步到同一账号。')) return;
+        taskCloud.value = !taskCloud.value;
+        persist(key+'taskCloud', taskCloud.value);
+        taskMessage.value = '';
+        if (taskCloud.value) void syncPersonalTasks();
+    }
+    function refreshTasks() {
+        if (!document.hidden) void syncPersonalTasks();
+    }
     const task = ref('');
     const due = ref('');
     const priority = ref('normal');
@@ -89,6 +143,7 @@ export function utilities(Vue, key) {
     function addTask() {
         if (!task.value.trim())
             return;
+        if (tasks.value.length >= 2000) { taskMessage.value = '清单最多保存 2000 项，请先清理已完成任务。'; return; }
         tasks.value.push({ id: localId(), text: task.value.trim(), due: due.value, done: false, priority: priority.value });
         task.value = '';
         due.value = '';
@@ -232,6 +287,12 @@ export function utilities(Vue, key) {
     }
     /** 跟随同账号的其他首页标签页，忽略不同账号的存储变更。 */
     function syncStorage(event) {
+        if (event.key === key+'taskCloud') taskCloud.value = Boolean(owner && stored(key+'taskCloud',false));
+        if (event.key === key+'tasks' && event.newValue !== null) {
+            const next = stored(event.key,[]);
+            if (Array.isArray(next) && !sameTasks(tasks.value,next)) tasks.value = next;
+        }
+        if (event.key === key+'taskBase') taskBase = stored(event.key,[]);
         if (event.key?.startsWith(sessionPrefix))
             loadSessions();
         if (event.key === key + 'timer' && event.newValue) {
@@ -242,9 +303,10 @@ export function utilities(Vue, key) {
     }
     onMounted(() => {
         note.value = stored(key + 'note', '');
-        const existing = stored(key + 'tasks', []);
-        tasks.value = existing.filter(item => typeof item?.text === 'string').map((item, index) => ({
-            id: item.id || 'legacy-' + index,
+        const rawTasks = stored(key + 'tasks', null);
+        const existing = Array.isArray(rawTasks) ? rawTasks : [];
+        tasks.value = existing.filter(item => typeof item?.text === 'string').map(item => ({
+            id: item.id || localId(),
             text: item.text,
             due: item.due || '',
             done: Boolean(item.done),
@@ -264,7 +326,21 @@ export function utilities(Vue, key) {
         if (existing.some(item => !item?.id || !item?.priority))
             write('tasks', tasks.value);
         watch(note, value => write('note', value));
-        watch(tasks, value => write('tasks', value), { deep: true });
+        taskCloud.value = Boolean(owner && stored(key+'taskCloud',false));
+        taskBase = Array.isArray(rawTasks) ? stored(key+'taskBase',[]) : [];
+        watch(tasks, value => {
+            write('tasks', value);
+            if (taskCloud.value && !sameTasks(value,taskBase)) {
+                taskMessage.value = '有修改待同步';
+                later();
+            }
+        }, { deep: true });
+        if (owner) {
+            refreshTasks();
+            poll = window.setInterval(refreshTasks, 30000);
+            window.addEventListener('focus',refreshTasks);
+            document.addEventListener('visibilitychange',refreshTasks);
+        }
         watch(timer, value => {
             if (JSON.stringify(stored(key + 'timer', null)) !== JSON.stringify(value))
                 write('timer', value);
@@ -278,6 +354,11 @@ export function utilities(Vue, key) {
         document.addEventListener('visibilitychange', tick);
     });
     onUnmounted(() => {
+        stopped = true;
+        clearTimeout(taskTimer);
+        window.clearInterval(poll);
+        window.removeEventListener('focus',refreshTasks);
+        document.removeEventListener('visibilitychange',refreshTasks);
         window.clearInterval(interval);
         window.removeEventListener('storage', syncStorage);
         document.removeEventListener('visibilitychange', tick);
@@ -327,6 +408,7 @@ export function utilities(Vue, key) {
         }
     }
     return {
+        taskCloud, taskMessage, taskSyncing, toggleTaskCloud, syncPersonalTasks,
         storageWarning, note, notePreview, noteLines, exportNote, tasks, task, due, today, addTask, priority, priorities,
         timer, clockText, notice, resetTimer, toggleTimer, remind, sound, desktop, reminders,
         focusTask, currentTask, focusStats, focusedTasks, source, result, convert, color, rgb,

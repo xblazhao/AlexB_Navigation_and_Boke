@@ -386,9 +386,6 @@ public class ReaderPages {
      */
     private boolean neighbor(Map<String, Object> p, Map<String, Object> q) {
         return switch (string(p.get("kind"))) {
-            case "reference" ->
-                    "reference".equals(q.get("kind"))
-                            && sameId(p.get("category_id"), q.get("category_id"));
             case "library" ->
                     "library".equals(q.get("kind"))
                             && (p.get("library_book_id") == null
@@ -814,7 +811,6 @@ public class ReaderPages {
                         "/",
                         "/articles/",
                         "/notes/",
-                        "/knowledge/",
                         "/library/",
                         "/projects/",
                         "/archive/",

@@ -1,0 +1,6 @@
+{
+  "serverUrl": "http://wv3m3q.ccwu.cc:23232",
+  "autoSync": true,
+  "pollIntervalMs": 5000,
+  "pushDebounceMs": 800
+}

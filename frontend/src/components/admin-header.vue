@@ -38,6 +38,7 @@
     </nav>
     <span v-else class="studio-location">工作台</span>
     <div class="studio-utilities">
+      <notebook-sync-button v-if="has_permission"></notebook-sync-button>
       <a href="/" aria-label="查看前台" title="查看前台"><nav-icon name="House"/><span>查看前台</span></a>
       <button type="button" class="theme-tool" data-theme-button aria-label="切换主题"><nav-icon name="Sun"/><nav-icon name="Moon"/></button>
       <details v-if="has_permission" class="studio-account" data-menu>

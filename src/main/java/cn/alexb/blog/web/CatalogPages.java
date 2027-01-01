@@ -197,8 +197,6 @@ public class CatalogPages {
                         profile.modules().contains("projects") ? take(friendLinks(), 2) : List.of(),
                         "system_links",
                         links,
-                        "links_configured",
-                        homeTools.hasConfiguredLinks(),
                         "web_search_engines",
                         shortcuts.mode().engines.stream()
                                 .map(value -> HomeTools.option(value.key(), value.label))
@@ -275,7 +273,7 @@ public class CatalogPages {
             @RequestParam(defaultValue = "") String format) {
         String query = limit(text.strip(), 100);
         String kind =
-                KINDS.containsKey(type) || Set.of("page", "project").contains(type) ? type : "";
+                KINDS.containsKey(type) || Set.of("page", "project", "book").contains(type) ? type : "";
         String category = limit(requestedCategory.strip(), 100);
         String tag = limit(requestedTag.strip(), 100);
         String sort = Set.of("latest", "title").contains(requestedSort) ? requestedSort : "";
@@ -373,20 +371,30 @@ public class CatalogPages {
                                 List.of("", "全部内容"),
                                 List.of("article", "文章"),
                                 List.of("note", "笔记"),
-                                List.of("reference", "知识库"),
                                 List.of("library", "馆藏文章"),
+                                List.of("book", "图书馆书目"),
                                 List.of("page", "独立页面"),
                                 List.of("project", "项目"))));
     }
 
     /**
-     * 将独立页与项目投影为文章搜索使用的统一字段。
+     * 将独立页、书目和项目投影为文章搜索使用的统一字段。书籍只检索元数据。
      *
      * @param posts 已公开的文章和笔记
      * @return 可匹配和排序的公开内容
      */
     private List<Map<String, Object>> searchDocuments(List<Map<String, Object>> posts) {
         var rows = new ArrayList<>(posts);
+        for (var book : db.rows("EbookMapper.bookSearch")) {
+            boolean readable = book.get("format") != null;
+            String url = "/library/" + path(book.get("slug")) + "/";
+            rows.add(map(
+                    "id", book.get("id"), "title", book.get("title"), "slug", book.get("slug"),
+                    "excerpt", (string(book.get("author")) + " " + string(book.get("recommendation"))).strip(),
+                    "body", string(book.get("format")), "publish_at", book.get("uploaded"),
+                    "kind", "book", "get_kind_display", readable ? "电子书" : "书目",
+                    "tags", Map.of("all", List.of()), "get_absolute_url", readable ? url + "read/" : url));
+        }
         for (var source :
                 db.rows("CatalogPagesMapper.searchDocumentsSelectPage")) {
             rows.add(
@@ -538,76 +546,6 @@ public class CatalogPages {
     ResponseEntity<String> privacy(HttpServletRequest req) {
         return views.page(req, "blog-privacy", map("title", "隐私与浏览器存储",
                 "analytics_enabled", !"0".equals(settings.get("BLOG_ANALYTICS", "1"))));
-    }
-
-    /**
-     * 按分类和关键词生成 Java 知识库索引。
-     *
-     * @param req 本次页面或接口请求
-     * @param text 知识库检索词
-     * @param rawTopic 技术分类的原始筛选值
-     * @return 包含技术分类、关键词和条目列表的知识库页
-     */
-    @GetMapping("/knowledge/")
-    ResponseEntity<String> knowledge(
-            HttpServletRequest req,
-            @RequestParam(name = "q", defaultValue = "") String text,
-            @RequestParam(name = "topic", defaultValue = "") String rawTopic) {
-        String query = limit(text.strip(), 100), topic = limit(rawTopic, 70);
-        var terms = terms(query);
-        var posts = select(content.publicPosts(), p -> "reference".equals(p.get("kind")));
-        var categories =
-                posts.stream()
-                        .filter(p -> p.get("category") != null)
-                        .map(p -> (Map<?, ?>) p.get("category"))
-                        .distinct()
-                        .sorted(Comparator.comparing(c -> string(c.get("slug"))))
-                        .toList();
-        var results =
-                posts.stream()
-                        .filter(
-                                p ->
-                                        (topic.isEmpty()
-                                                        || "general".equals(topic)
-                                                                && p.get("category") == null
-                                                        || topic.equals(category(p, "slug")))
-                                                && score(p, terms) >= 0)
-                        .sorted(
-                                Comparator.<Map<String, Object>, String>comparing(
-                                                p -> category(p, "slug"))
-                                        .thenComparingInt(p -> -score(p, terms))
-                                        .thenComparingLong(p -> number(p.get("id"))))
-                        .toList();
-        summaries(results);
-        var groups = new LinkedHashMap<Object, List<Map<String, Object>>>();
-        results.forEach(
-                p -> groups.computeIfAbsent(p.get("category"), key -> new ArrayList<>()).add(p));
-        return views.page(
-                req,
-                "blog-knowledge",
-                map(
-                        "title",
-                        "Java 全栈知识库",
-                        "description",
-                        "按技术栈检索 Java 全栈教程、速查示例和官方文档。",
-                        "groups",
-                        groups.entrySet().stream()
-                                .map(e -> Arrays.asList(e.getKey(), e.getValue()))
-                                .toList(),
-                        "topics",
-                        categories,
-                        "entry_count",
-                        results.size(),
-                        "total_entries",
-                        posts.size(),
-                        "topic",
-                        topic,
-                        "query",
-                        query,
-                        "noindex",
-                        !query.isEmpty() || !topic.isEmpty(),
-                        "has_general",
-                        posts.stream().anyMatch(p -> p.get("category") == null)));
     }
 
     /**

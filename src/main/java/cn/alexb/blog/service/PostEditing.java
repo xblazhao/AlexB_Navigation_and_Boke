@@ -61,7 +61,6 @@ public class PostEditing {
             List.of(
                     List.of("article", "文章"),
                     List.of("note", "笔记"),
-                    List.of("reference", "知识库"),
                     List.of("library", "馆藏文章"));
 
     /** 文章编辑表单支持的发布状态。 */

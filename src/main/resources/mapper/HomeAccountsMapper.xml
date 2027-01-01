@@ -37,4 +37,21 @@
     <update id="saveUpdateUserNavigation">
         update blog_user_navigation set preferences=#{args[0]},revision=revision+1 where owner_id=#{args[1]} and revision=#{args[2]}
     </update>
+    <update id="initializePersonalTasks">
+        create table if not exists blog_personal_tasks (
+            owner_id bigint primary key references auth_user(id) on delete cascade,
+            revision bigint not null,
+            items text not null)
+    </update>
+    <select id="personalTasks" resultType="java.util.LinkedHashMap">
+        select revision,items from blog_personal_tasks where owner_id=#{args[0]}
+    </select>
+    <insert id="insertPersonalTasks">
+        insert into blog_personal_tasks(owner_id,revision,items) values(#{args[0]},1,#{args[1]})
+        on conflict(owner_id) do nothing
+    </insert>
+    <update id="updatePersonalTasks">
+        update blog_personal_tasks set items=#{args[0]},revision=revision+1
+        where owner_id=#{args[1]} and revision=#{args[2]}
+    </update>
 </mapper>

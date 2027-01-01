@@ -2,8 +2,6 @@ package cn.alexb.blog.dao;
 
 import static cn.alexb.blog.dao.Database.*;
 
-import cn.alexb.blog.service.PostDeletion;
-
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
@@ -31,6 +29,25 @@ public final class DatabaseSetup {
     private static final String LIBRARY_MODEL = "librarybook";
 
     /**
+     * 新站与一次性旧菜单迁移共用的站内入口。
+     *
+     * @return 站长可以在后台编辑和清空的初始导航
+     */
+    public static List<Map<String, Object>> defaultNavigation() {
+        return List.of(
+                map("label", "首页", "url", "/"),
+                map("label", "文章", "url", "/articles/"),
+                map("label", "笔记", "url", "/notes/"),
+                map("label", "图书馆", "url", "/library/"),
+                map("label", "项目", "url", "/projects/"),
+                map("label", "关于", "url", "/about/"),
+                map("label", "友链", "url", "/links/"),
+                map("label", "摸鱼", "url", "/moyu/"),
+                map("label", "看剧", "url", "/kanju/"),
+                map("label", "我的阅读", "url", "/reading-list/"));
+    }
+
+    /**
      * 在空库创建 Java 实现所需的表和后台权限。
      *
      * @param db 待初始化的空库
@@ -56,20 +73,8 @@ public final class DatabaseSetup {
                     } catch (IOException cause) {
                         throw new IllegalStateException("无法读取数据库初始化脚本。", cause);
                     }
-                    // 让新库立即显示管理后台可维护的默认栏目，账号与知识条目经独立命令创建。
-                    var navigation =
-                            List.of(
-                                    map("label", "首页", "url", "/"),
-                                    map("label", "文章", "url", "/articles/"),
-                                    map("label", "笔记", "url", "/notes/"),
-                                    map("label", "知识库", "url", "/knowledge/"),
-                                    map("label", "图书馆", "url", "/library/"),
-                                    map("label", "项目", "url", "/projects/"),
-                                    map("label", "关于", "url", "/about/"),
-                                    map("label", "友链", "url", "/links/"),
-                                    map("label", "摸鱼", "url", "/moyu/"),
-                                    map("label", "看剧", "url", "/kanju/"),
-                                    map("label", "我的阅读", "url", "/reading-list/"));
+                    // 让新库立即显示管理后台可维护的默认栏目，管理员经独立命令创建。
+                    var navigation = defaultNavigation();
                     db.insert(
                             "blog_site",
                             map(
@@ -117,8 +122,10 @@ public final class DatabaseSetup {
     static void upgrade(Database db) {
         db.transaction(
                 () -> {
+                    retireDjangoStorage(db);
                     upgradeLibrary(db);
                     removeMedia(db);
+                    RetiredCatalog.migrate(db);
                     // 显式文章置顶时刻与正文更新时间分开保存，兼容已有 PostgreSQL 站点。
                     if (!hasColumn(db, "blog_post", "pinned_at")) {
                         db.executeDdl("DatabaseSetupMapper.upgradeAlterPost");
@@ -126,6 +133,23 @@ public final class DatabaseSetup {
                     db.execute("DatabaseSetupMapper.upgradeUpdatePost");
                     return null;
                 });
+    }
+
+    /**
+     * 将权限模型和历史记录移到应用表名。PostgreSQL 保留原主键、序列和外键关系。
+     *
+     * @param db 正在执行事务升级的数据库
+     */
+    private static void retireDjangoStorage(Database db) {
+        if (hasTable(db, "django_content_type")) {
+            db.executeDdl("DatabaseSetupMapper.renameLegacyContentType");
+        }
+        if (hasTable(db, "django_admin_log")) {
+            db.executeDdl("DatabaseSetupMapper.renameLegacyAdminHistory");
+        }
+        db.executeDdl("DatabaseSetupMapper.renameLegacyDjangoObjects");
+        db.executeDdl("DatabaseSetupMapper.dropDjangoSession");
+        db.executeDdl("DatabaseSetupMapper.dropDjangoMigrations");
     }
 
     /**
@@ -141,7 +165,7 @@ public final class DatabaseSetup {
         db.executeDdl("DatabaseSetupMapper.removeMediaDropMedia");
 
         var type =
-                db.optional("DatabaseSetupMapper.removeMediaSelectDjangoContentType");
+                db.optional("DatabaseSetupMapper.removeMediaSelectContentType");
         if (type != null) {
             Object id = type.get("id");
             for (String table : List.of("auth_group_permissions", "auth_user_user_permissions")) {
@@ -150,18 +174,18 @@ public final class DatabaseSetup {
                         id);
             }
             db.execute("DatabaseSetupMapper.removeMediaDeleteAuthPermission2", id);
-            // Django 的历史日志允许无关联的内容类型，事件正文和记录编号仍予保留。
-            db.execute("DatabaseSetupMapper.removeMediaUpdateDjangoAdminLog", id);
-            db.execute("DatabaseSetupMapper.removeMediaDeleteDjangoContentType", id);
+            // 历史日志允许无关联的内容类型，事件正文和记录编号仍予保留。
+            db.execute("DatabaseSetupMapper.removeMediaUpdateAdminHistory", id);
+            db.execute("DatabaseSetupMapper.removeMediaDeleteContentType", id);
         }
 
-        cleanMediaJson(db, "blog_version", "snapshot", List.of("id"),
+        migrateJson(db, "blog_version", "snapshot", List.of("id"),
+                row -> removeKeys(row, "cover_id") | RetiredCatalog.snapshot(row));
+        migrateJson(db, "blog_post_preview", "snapshot", List.of("id"),
+                row -> removeKeys(row, "cover_id", "cover") | RetiredCatalog.snapshot(row));
+        migrateJson(db, "blog_editor_draft", "fields", List.of("owner_id", "post_key"),
                 row -> removeKeys(row, "cover_id"));
-        cleanMediaJson(db, "blog_post_preview", "snapshot", List.of("id"),
-                row -> removeKeys(row, "cover_id", "cover"));
-        cleanMediaJson(db, "blog_editor_draft", "fields", List.of("owner_id", "post_key"),
-                row -> removeKeys(row, "cover_id"));
-        cleanMediaJson(db, "blog_home_profile", "profile", List.of("id"),
+        migrateJson(db, "blog_home_profile", "profile", List.of("id"),
                 row -> removeKeys(row, "wallpaper") | removeItemKeys(row.get("series"), "cover"));
         if (hasTable(db, "blog_home_tools")) {
             var home = db.optional("DatabaseSetupMapper.removeMediaSelectHomeTools");
@@ -224,7 +248,7 @@ public final class DatabaseSetup {
     }
 
     /**
-     * 仅重写含有已知媒体字段的对象；快照中的正文及其余属性保持原值。
+     * 只重写需要升级的历史 JSON 记录，保留其他属性。
      *
      * @param db 正在执行升级的站点数据库
      * @param table 保存历史配置或快照的表
@@ -232,7 +256,7 @@ public final class DatabaseSetup {
      * @param keys 唯一标识一行的固定字段名
      * @param clean 删除过时字段并报告是否实际修改的回调
      */
-    private static void cleanMediaJson(
+    private static void migrateJson(
             Database db,
             String table,
             String column,
@@ -313,14 +337,14 @@ public final class DatabaseSetup {
                     db.executeDdl("DatabaseSetupMapper.upgradeLibraryAlterPost");
                     db.executeDdl("DatabaseSetupMapper.upgradeLibraryCreatePostLibraryBookIdIdx");
                     permissions(db, LIBRARY_MODEL);
-                    // 保留已有导航位置和自定义链接，只在知识库后补上缺失栏目。
+                    // 保留已有导航位置和自定义链接，只在笔记后补上缺失栏目。
                     var navigation =
                             new ArrayList<Map<String, Object>>(db.jsonList(site.get("navigation")));
                     if (navigation.stream()
                             .noneMatch(item -> "/library/".equals(item.get("url")))) {
                         int position = navigation.size();
                         for (int index = 0; index < navigation.size(); index++) {
-                            if ("/knowledge/".equals(navigation.get(index).get("url"))) {
+                            if ("/notes/".equals(navigation.get(index).get("url"))) {
                                 position = index + 1;
                                 break;
                             }
@@ -342,11 +366,11 @@ public final class DatabaseSetup {
         // 既有记录优先，避免替换权限编号以及账号、群组已有的关联。
         var type =
                 db.optional(
-                        "DatabaseSetupMapper.permissionsSelectDjangoContentType",
+                        "DatabaseSetupMapper.permissionsSelectContentType",
                         model);
         long id =
                 type == null
-                        ? db.insert("django_content_type", map("app_label", "blog", "model", model))
+                        ? db.insert("blog_content_type", map("app_label", "blog", "model", model))
                         : number(type.get("id"));
         for (String action : List.of("add", "change", "delete", "view")) {
             // 助记码与已部署的授权规则共用相同键名。
@@ -367,31 +391,6 @@ public final class DatabaseSetup {
                                 "Can " + action + " " + model));
             }
         }
-    }
-
-    /**
-     * 显式升级时移除旧版内置路线文章。核对类型、分类、固定地址和两版内置标题， 避免影响同名文章、其他知识库文章或仅使用历史别名的内容。
-     *
-     * @param db 已补齐全部业务表的站点数据库
-     * @param posts 同时清理版本、评论、旧链接、阅读记录和专栏章节的文章服务
-     */
-    public static void removeRetiredContent(Database db, PostDeletion posts) {
-        db.transaction(
-                () -> {
-                    retireLearningRoute(db);
-                    var original =
-                            db.optional("DatabaseSetupMapper.removeRetiredContentSelectPost");
-                    if (original != null) {
-                        long id = number(original.get("id"));
-                        posts.deletePermanently(Map.of(id, string(original.get("updated"))), false);
-                        db.execute(
-                                "DatabaseSetupMapper.removeRetiredContentInsertAuditEvent",
-                                java.util.UUID.randomUUID().toString(),
-                                java.time.Instant.now().toString(),
-                                "移除旧版内置路线文章 · #" + id);
-                    }
-                    return null;
-                });
     }
 
     /**

@@ -28,7 +28,7 @@
     <insert id="grantCommentPermissionsInsertAuthUserUserPermissions">
         insert into auth_user_user_permissions(user_id,permission_id)
         select u.id,p.id from auth_user u cross join auth_permission p
-        join django_content_type c on c.id=p.content_type_id where u.username=#{args[0]} and c.app_label='blog'
+        join blog_content_type c on c.id=p.content_type_id where u.username=#{args[0]} and c.app_label='blog'
             and (p.codename in ('view_comment','change_comment') or (#{args[1]} and p.codename='add_comment'))
     </insert>
 

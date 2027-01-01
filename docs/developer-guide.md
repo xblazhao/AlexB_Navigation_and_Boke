@@ -53,7 +53,7 @@
 | --- | --- | --- |
 | 首页搜索、导航和布局 | CatalogPages.home、HomeTools、HomeToolsPages | blog-home.vue、portal.js、shortcuts.js。分别验证首次访问、已有浏览器偏好和后台覆盖。 |
 | 新增菜单，修改品牌或标题 | BlogContent.site、Pages、StudioModels | blog-base.vue、vue-model.js、yunqi.css。菜单内容由站点记录提供，新库默认菜单在 DatabaseSetup。 |
-| 搜索或知识库缺少条目 | CatalogPages.search、score、knowledge | blog-list.vue、blog-search_result.vue、blog-knowledge.vue。核对发布时间、分类和历史别名。 |
+| 搜索或图书馆缺少条目 | CatalogPages.search、score、library | blog-list.vue、blog-search_result.vue、blog-library.vue。核对发布时间、分类和历史别名。 |
 | 阅读、目录、代码复制 | ReaderPages.article、Markdown.render | blog-post.vue、reading.js、site.js、yunqi-reader.css。检查目录锚点和窄屏阅读设置。 |
 | 收藏与续读进度 | ReaderSync、Pages | progress.js、reading-list.js、blog-reading_list.vue。测试访客和已登录账号分别保存及跨设备同步。 |
 | 写作、预检和版本 | EditorialPages、PostEditing | admin-form.vue、editor.js、editorial.js。验证草稿预览、版本比较、恢复和导出。 |
@@ -65,7 +65,7 @@
 
 - `blog.config` 指定配置文件，未指定时先找 `.alexb-runtime/postgresql/blog.env`，再找根目录的 `.env.django`。Spring 环境优先于本地配置文件。`blog.data` 可覆盖 `ALEXB_DATA_DIR`，源码站点默认使用 `.alexb-runtime/data`。
 - PostgreSQL 为唯一关系数据库，POSTGRES_HOST 必填。
-- 新站使用 `init_db`，旧站升级前阅读[升级说明](java-deployment.md#初始化和升级)。`upgrade_db` 迁移馆藏字段并退役旧媒体结构，旧版内置学习路线由 `retire_learning_route` 单独清理。首页配置、公开网址和阅读进度由 HomeTools、PublicAddress、ReaderSync 分别维护。首次运行前先核对连接目标，不能把 `check` 当成完全无写入的离线扫描。
+- 新站使用 `init_db`，旧站升级前阅读[升级说明](java-deployment.md#初始化和升级)。`upgrade_db` 迁移馆藏字段、退役旧媒体结构，并把旧知识条目原地转为文章。首页配置、公开网址和阅读进度由 HomeTools、PublicAddress、ReaderSync 分别维护。首次运行前先核对连接目标，不能把 `check` 当成完全无写入的离线扫描。
 - 正文使用 `blog_post`，历史链接使用 `blog_postslug`，版本使用 `blog_version`。书目与文章分表保存。编辑别名后验证旧链接跳转、图谱和文章互链。新文章别名留空时按标题生成，同名时追加随机后缀。编辑时留空沿用原地址。
 - `backup_assets` 只归档可选 MongoDB 访问统计。迁移还要独立备份关系数据库和网盘目录，参见 [部署手册](java-deployment.md)。
 - 首页账号复用 `auth_user`，注册仅写入普通用户。`blog_user_navigation` 按账号保存新增项、隐藏网址和顺序。该表由 HomeAccounts 启动时补齐，备份站点时与关系库一起保存。
@@ -115,7 +115,6 @@
 | `src/test/resources/` | 仅测试类路径加载的夹具。 |
 | `src/main/resources/` | 应用运行时资源。Maven 会将此目录内的文件按相对路径复制到类路径。 |
 | `src/main/resources/database/` | 只在显式初始化空库时执行的数据库脚本，改表时要另处理已有站点的升级。 |
-| `src/main/resources/reference-catalog/` | import_knowledge 的输入。一级标题是分类，二级标题提供稳定别名和标题，其后依次为摘要及正文。 |
 | `frontend/src/views/` | Vue 页面位于 views，共享组件位于 components，由 Vite 编译。 |
 | `frontend/public/static/` | 由前端服务提供的公开文件。此处只放可公开分发的资源。 |
 | `frontend/public/static/blog/` | 业务样式和固定素材。资源按 server/document.js 指定的次序加载，后面的主题规则可覆盖基础样式。 |
@@ -195,7 +194,7 @@
 | [AccountCenter.java](../src/main/java/cn/alexb/blog/web/AccountCenter.java) | 展示资料、头像、已验证邮箱、登录设备、改密和注销功能。 |
 | [AccountRecovery.java](../src/main/java/cn/alexb/blog/web/AccountRecovery.java) | 邮箱验证、发送找回邮件及重置凭据。 |
 | [ArticleShare.java](../src/main/java/cn/alexb/blog/web/ArticleShare.java) | 为公开文章生成可用于分享的站内水墨图，私密预览不提供分享图片。 |
-| [CatalogPages.java](../src/main/java/cn/alexb/blog/web/CatalogPages.java) | 处理首页、列表、搜索、知识库、图书馆、归档及独立页。负责分页、关键词评分与结果片段。 |
+| [CatalogPages.java](../src/main/java/cn/alexb/blog/web/CatalogPages.java) | 处理首页、列表、搜索、图书馆、归档及独立页。负责分页、关键词评分与结果片段。 |
 | [CommentThreads.java](../src/main/java/cn/alexb/blog/web/CommentThreads.java) | 关联登录读者与新评论，保护评论的归属和回复结构。 |
 | [EditorialPages.java](../src/main/java/cn/alexb/blog/web/EditorialPages.java) | 文章新增、编辑、私密预览、Markdown 导入导出、版本浏览和检查接口。表单写入与版本逻辑委托 PostEditing。 |
 | [HomeAccounts.java](../src/main/java/cn/alexb/blog/web/HomeAccounts.java) | 首页注册、登录、退出与个人导航接口。新账号是普通用户。导航以当前会话确定所属账号，版本不一致时拒绝覆盖。 |
@@ -407,7 +406,7 @@
 | [site-settings.js](../frontend/src/interactions/site-settings.js) | 站点导航与社交链接的表单行编辑、排序和介绍预览。 |
 | [theme.js](../frontend/src/interactions/theme.js) | 在首屏样式加载前读取主题，处理明暗、定时和系统切换。前台和后台共用。 |
 
-## 7. 数据库、知识库与 Vue 模板
+## 7. 数据库、电子书与 Vue 模板
 
 ### 服务器专用资源
 
@@ -479,24 +478,9 @@
 
 建表加载器按英文分号切分语句。新增 SQL 注释时，勿在注释内部使用英文分号。旧库兼容测试应保留专用结构。
 
-### 内置知识文档
+### 图书馆与在线阅读
 
-`src/main/resources/reference-catalog/`  import_knowledge 的输入。一级标题是分类，二级标题提供稳定别名和标题，其后依次为摘要及正文。
-
-| 文件 | 用途与修改提示 |
-| --- | --- |
-| [00-practice.md](../src/main/resources/reference-catalog/00-practice.md) | 综合项目练习与全栈术语速查。 |
-| [01-language.md](../src/main/resources/reference-catalog/01-language.md) | Java 语言、集合、并发与运行时基础条目。 |
-| [02-engineering.md](../src/main/resources/reference-catalog/02-engineering.md) | 开发工具、构建及工程协作条目。 |
-| [03-spring.md](../src/main/resources/reference-catalog/03-spring.md) | Spring 与后端应用开发条目。 |
-| [04-data.md](../src/main/resources/reference-catalog/04-data.md) | SQL、数据库和数据持久化条目。 |
-| [05-frontend.md](../src/main/resources/reference-catalog/05-frontend.md) | 浏览器与前端开发条目。 |
-| [06-distributed.md](../src/main/resources/reference-catalog/06-distributed.md) | 分布式设计、缓存与中间件条目。 |
-| [07-testing.md](../src/main/resources/reference-catalog/07-testing.md) | 测试、质量与安全相关条目。 |
-| [08-delivery.md](../src/main/resources/reference-catalog/08-delivery.md) | 部署、运维与可观测性条目。 |
-| [09-extensions.md](../src/main/resources/reference-catalog/09-extensions.md) | 生态扩展和专题阅读资料。 |
-
-导入命令会跳过已占用的文章标识。修改 Markdown 文件不会自动改写已有文章，也不会随服务启动重复导入。
+[格式与数据升级](library-and-catalog.md) · [EbookImport.java](../src/main/java/cn/alexb/blog/document/EbookImport.java) · [EpubImport.java](../src/main/java/cn/alexb/blog/document/EpubImport.java) · [EbookShelf.java](../src/main/java/cn/alexb/blog/service/EbookShelf.java) · [EbookMapper.xml](../src/main/resources/mapper/EbookMapper.xml) · [EbookReader.java](../src/main/java/cn/alexb/blog/web/EbookReader.java) · [阅读器组件](../frontend/src/reader/EbookReader.vue)
 
 ### 前台与后台模板
 
@@ -514,7 +498,6 @@
 | [blog-search_fragments.vue](../frontend/src/components/blog-search_fragments.vue) | 按服务端的命中标记输出普通文本与高亮片段，避免拼接任意 HTML。 |
 | [blog-archive.vue](../frontend/src/views/blog-archive.vue) | 按月份跳转至相应时段的公开记录。 |
 | [blog-taxonomy.vue](../frontend/src/views/blog-taxonomy.vue) | 分类或标签索引，展示条目数量与详情链接。 |
-| [blog-knowledge.vue](../frontend/src/views/blog-knowledge.vue) | Java 知识库检索、技术分类导航和分组条目。 |
 | [blog-library.vue](../frontend/src/views/blog-library.vue) | 书架与书目详情共用模板，展示读书状态及馆藏文章。 |
 | [blog-moyu.vue](../frontend/src/views/blog-moyu.vue) | 摸鱼页的标题、搜索框、榜单、来源链接与异常提示。 |
 | [blog-kanju.vue](../frontend/src/views/blog-kanju.vue) | 看剧页的浏览分区、日历、影片列表和来源跳转。 |
@@ -650,7 +633,7 @@
 
 | 文件 | 用途与修改提示 |
 | --- | --- |
-| [actions.js](../frontend/public/static/admin/js/actions.js) | 列表批量选择、已选计数和动作提交。 |
+| [studio-list.js](../frontend/src/interactions/studio-list.js) | 列表批量选择、已选计数和动作提交。 |
 | [calendar.js](../frontend/public/static/admin/js/calendar.js) | 日历网格、翻月与日期选择，和 DateTimeShortcuts 配套。 |
 | [core.js](../frontend/public/static/admin/js/core.js) | 日期及 DOM 操作辅助函数，供日期与选择器脚本调用。 |
 | [filters.js](../frontend/public/static/admin/js/filters.js) | 管理列表的筛选面板交互与展开状态。 |

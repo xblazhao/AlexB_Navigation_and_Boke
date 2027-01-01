@@ -44,7 +44,9 @@
 .actions select { width: min(100%,245px); }
 .actions label { min-width: 0; }
 .actions span { font-size: 13px; color: var(--muted); }
-.actions span a { text-decoration: underline; }
+.actions .select-range { padding: 0; border: 0; background: none; color: var(--accent); font-size: 13px; }
+.actions .select-range:hover { text-decoration: underline; }
+.actions button:disabled { cursor: default; opacity: .48; }
 .actions button { min-height: 40px; }
 .results { min-width: 0; }
 #result_list :is(th,td) { padding: 12px 9px; text-align: start; vertical-align: middle; }
@@ -62,7 +64,6 @@
 #result_list tbody tr:focus-within { background: var(--wash); }
 #result_list tbody tr:is(.selected,:has(.action-select:checked)) { background: var(--subtle); }
 #result_list tbody tr:has(.action-select:checked) .field-title > a:first-child { color: var(--accent); }
-#result_list .post-delete-link:is(:hover,:focus-visible) { text-decoration: underline; }
 #result_list thead a:focus-visible { outline-offset: 0; }
 @media (hover: hover) and (pointer: fine) {
   #result_list tbody tr:not(.selected,:has(.action-select:checked)):hover { background-color: var(--wash); }
@@ -71,8 +72,13 @@
   #result_list tbody tr { transition: background-color var(--motion-feedback); }
   #changelist-filter > summary svg:last-child { transition: transform 180ms var(--ease-out); }
 }
-#result_list .post-delete-link {
-  color: var(--seal); font: 13px/1.65 var(--sans); display: block; width: fit-content; margin-top: 3px;
+#result_list .quick-state {
+  padding: 3px 0; border: 0; min-height: 34px; background: none; color: var(--accent);
+  font: inherit; white-space: nowrap; text-decoration-line: underline; text-decoration-style: dotted;
+  text-underline-offset: 5px; text-decoration-color: var(--line-strong);
+}
+#result_list .quick-state:is(:hover,:focus-visible), #result_list .quick-state:hover .studio-state {
+  color: var(--seal); text-decoration-style: solid; text-decoration-color: currentColor;
 }
 .studio-state { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .studio-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -121,7 +127,6 @@
   #result_list td[data-label] { font-size: 14px; color: var(--ink); line-height: 1.6; }
   #result_list td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
   #result_list .field-title { min-width: 0; }
-  #result_list .post-delete-link { min-height: 36px; line-height: 36px; }
   #result_list .action-select, #action-toggle { width: 20px; height: 20px; }
   #result_list tbody th > a:first-child { font-size: 17px; }
   #result_list thead th a { min-height: 38px; }
@@ -141,5 +146,4 @@
 @media (min-width: 551px) and (max-width: 850px) {
   #result_list tbody tr { grid-template-columns: repeat(3,minmax(0,1fr)); }
   #result_list tbody td:is(.nowrap,.field-pinned,.field-synced) { grid-column: auto; display: block; }
-  #result_list tbody th > .post-delete-link { display: inline-block; margin: 0 0 0 16px; }
 }

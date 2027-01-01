@@ -101,6 +101,9 @@ public class Database implements AutoCloseable {
             if (DatabaseSetup.hasRetiredMedia(this)) {
                 throw new IllegalStateException("已有数据库仍包含旧媒体结构，请先备份并运行 upgrade_db。");
             }
+            if (optional("DatabaseSetupMapper.checkLegacyDjangoStorage") != null) {
+                throw new IllegalStateException("检测到 Django 旧表，请先备份并执行 upgrade_db。");
+            }
             execute("DatabaseMapper.initializeCreateAuditEvent");
             execute("DatabaseMapper.createAuditTimeIndex");
             execute("DatabaseMapper.initializeCreateSitePresentation");
@@ -109,6 +112,12 @@ public class Database implements AutoCloseable {
             execute("DatabaseMapper.initializeInsertSiteCategoryBinding");
             execute("DatabaseMapper.initializeAlterSitePresentation");
             optional("DatabaseMapper.initializeSelectPost");
+            if (optional("DatabaseSetupMapper.checkCatalog") != null) {
+                throw new IllegalStateException("检测到旧知识库条目，请先备份并执行 upgrade_db 将它们并入文章。");
+            }
+            execute("EbookMapper.createEbook");
+            execute("EbookMapper.createPart");
+            execute("EbookMapper.createProgress");
         } catch (RuntimeException e) {
             pool.close();
             if (!(e instanceof DatabaseException)) {

@@ -246,7 +246,8 @@ class LegacyDatabaseTest {
         var home = org.jsoup.Jsoup.parse(browser.get("/").body());
         assertEquals(1, home.select(".site-header a[href=/kanju/]").size());
         assertEquals("看剧", home.select("#navigation a[href=/kanju/]").text());
-        assertNotNull(home.selectFirst(".quick-app a"));
+        assertNull(home.selectFirst(".quick-app a"));
+        assertNotNull(home.selectFirst(".add-quick"));
     }
 
     /**
@@ -303,6 +304,17 @@ class LegacyDatabaseTest {
             session.insert("LegacyDatabaseTestMapper.seedProject");
             session.insert("LegacyDatabaseTestMapper.seedDrive");
             session.update("LegacyDatabaseTestMapper.advanceSequences");
+            runner.run("alter table blog_content_type rename to django_content_type");
+            runner.run("alter sequence blog_content_type_id_seq rename to django_content_type_id_seq");
+            runner.run("alter table blog_admin_history rename to django_admin_log");
+            runner.run("alter table django_admin_log rename constraint "
+                    + "blog_admin_history_pkey to django_admin_log_pkey");
+            runner.run("create table django_session (session_key text primary key)");
+            runner.run("insert into django_session values ('legacy-session')");
+            runner.run("create table django_migrations (id integer primary key)");
+            runner.run("insert into django_migrations values (1)");
+            runner.run("insert into django_admin_log(action_time,object_repr,action_flag,change_message,user_id,"
+                    + "content_type_id) values(now(),'历史文章',2,'旧操作记录',1,1)");
         }
         Files.writeString(Files.createDirectories(data.resolve("drive")).resolve("old-drive-file"),
                 LEGACY_DRIVE_BODY);
@@ -314,6 +326,15 @@ class LegacyDatabaseTest {
                 );
         new Database(upgrade, new ObjectMapper()).close();
         new Database(upgrade, new ObjectMapper()).close(); // 重复执行显式升级，防止破坏已迁移的数据。
+        try (var db = postgres.connect(); var statement = db.createStatement();
+                var result = statement.executeQuery(
+                        "select (select count(*) from blog_admin_history),"
+                        + "(select count(*) from pg_class where relnamespace='public'::regnamespace"
+                        + " and relname like '%django%')")) {
+            assertTrue(result.next());
+            assertEquals(1, result.getLong(1));
+            assertEquals(0, result.getLong(2));
+        }
         application =
                 (ServletWebServerApplicationContext)
                         SpringApplication.run(BlogApplication.class, java.util.stream.Stream.concat(
@@ -773,7 +794,7 @@ class LegacyDatabaseTest {
         assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectRetiredTable"));
         assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectRetiredColumn"));
         assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectRetiredColumn2"));
-        assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectDjangoContentType"));
+        assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectContentType"));
         assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectAuthPermission"));
         assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectAuthUserUserPermissions"));
         assertNull(db.optional("LegacyDatabaseTestMapper.mediaUpgradeSelectAuthGroupPermissions"));
@@ -1191,7 +1212,7 @@ class LegacyDatabaseTest {
         String list = "/admin/blog/post/";
         String edit = list + id + "/change/";
         String deletion = list + id + "/delete/";
-        assertTrue(writer.get(list).body().contains("href=\"" + deletion));
+        assertFalse(writer.get(list).body().contains("href=\"" + deletion));
         assertTrue(writer.get(edit).body().contains("href=\"" + deletion + "\""));
         assertFalse(viewer.get(list).body().contains("href=\"" + deletion + "\""));
         assertFalse(viewer.get(edit).body().contains("href=\"" + deletion + "\""));
@@ -1355,7 +1376,7 @@ class LegacyDatabaseTest {
         List<Long> ids = new ArrayList<>();
         try {
             int position = 0;
-            for (String kind : List.of("article", "note", "reference", "library")) {
+            for (String kind : List.of("article", "note", "library")) {
                 var values =
                         Database.map(
                                 "title", "置顶顺序 " + kind + " " + token,
@@ -1391,7 +1412,7 @@ class LegacyDatabaseTest {
 
             var ordered = content.pinnedPosts(now);
             assertEquals(
-                    List.of("置顶顺序 library " + token, "置顶顺序 reference " + token,
+                    List.of("置顶顺序 library " + token,
                             "置顶顺序 note " + token, "置顶顺序 article " + token),
                     ordered.stream()
                             .filter(row -> Database.string(row.get("title")).contains(token))
@@ -1412,7 +1433,7 @@ class LegacyDatabaseTest {
                             .stream()
                             .filter(row -> row.text().contains(token))
                             .toList();
-            assertEquals(3, rows.size());
+            assertEquals(2, rows.size());
             assertTrue(rows.getFirst().text().contains("置顶顺序 library " + token));
             assertTrue(rows.stream().noneMatch(row -> row.text().contains("未置顶 " + token)));
             assertTrue(rows.stream().noneMatch(row -> row.text().contains("置顶顺序 note " + token)));
@@ -1464,6 +1485,58 @@ class LegacyDatabaseTest {
                 db.execute("LegacyDatabaseTestMapper.pinboardDeleteVisit", id);
                 db.execute("LegacyDatabaseTestMapper.pinboardDeleteComment", id);
                 db.execute("LegacyDatabaseTestMapper.pinboardDeletePost", id);
+            }
+        }
+    }
+
+    /**
+     * 直接点击状态只作用于该行，保留原筛选，重复提交旧状态不反向执行。
+     *
+     * @throws Exception 测试 HTTP 服务或解析列表失败
+     */
+    @Test
+    void quickStatusIsBoundToOneRowAndItsVersion() throws Exception {
+        var writer = new Browser();
+        writer.login("writer");
+        var viewer = new Browser();
+        viewer.login("viewer");
+        var db = application.getBean(Database.class);
+        long id = disposablePost("toggle-one");
+        long other = disposablePost("toggle-other");
+        String url = "/admin/blog/post/?kind__exact=article";
+        try {
+            var listing = org.jsoup.Jsoup.parse(writer.get(url).body());
+            String button = "tr:has(input[value=" + id + "]) td.field-state button[name=quick]";
+            var state = listing.selectFirst(button);
+            assertNotNull(state);
+            assertEquals("已发布", state.text());
+            assertEquals("quick-change", state.attr("form"));
+            assertEquals(url, listing.selectFirst("#quick-change input[name=list_return]").val());
+            assertNull(org.jsoup.Jsoup.parse(viewer.get(url).body()).selectFirst(button));
+            var values = Map.of("quick", state.val(), "select_across", "1", "action", "trash");
+            assertEquals(403, viewer.post(url, values).statusCode());
+            var result = writer.post(url, values);
+            assertEquals(302, result.statusCode());
+            assertEquals(url, result.headers().firstValue("location").orElseThrow());
+            assertEquals(302, writer.post(url, values).statusCode());
+            var guest = new Browser();
+            assertEquals(404, guest.get("/post/toggle-one/").statusCode());
+            assertEquals(200, guest.get("/post/toggle-other/").statusCode());
+            var draft = org.jsoup.Jsoup.parse(writer.get(url).body()).selectFirst(button);
+            assertEquals("草稿", draft.text());
+            assertEquals(302, writer.post(url, Map.of("quick", draft.val())).statusCode());
+            assertEquals(200, guest.get("/post/toggle-one/").statusCode());
+            db.update("blog_post", id, Database.map("status", "trash"));
+            var restore = org.jsoup.Jsoup.parse(writer.get(url).body()).selectFirst(button);
+            assertEquals("恢复为草稿", restore.attr("title"));
+            assertEquals(302, writer.post(url, Map.of("quick", restore.val())).statusCode());
+            assertEquals("draft", application.getBean(BlogContent.class).post(id).get("status"));
+        } finally {
+            for (long pk : List.of(id, other)) {
+                db.execute("LegacyDatabaseTestMapper.pinboardDeletePostslug", pk);
+                db.execute("LegacyDatabaseTestMapper.pinboardDeleteVersion", pk);
+                db.execute("LegacyDatabaseTestMapper.pinboardDeleteVisit", pk);
+                db.execute("LegacyDatabaseTestMapper.pinboardDeletePost", pk);
             }
         }
     }
@@ -1976,6 +2049,66 @@ class LegacyDatabaseTest {
     }
 
     /**
+     * 通过同源网关上传电子书并验证阅读正文、权限、替换失败回滚、旧版失效和进度隔离。
+     *
+     * @throws Exception 上传文件或读取测试站点失败
+     */
+    @Test
+    void uploadsBooksWithoutCreatingPosts() throws Exception {
+        var db = application.getBean(Database.class);
+        var writer = new Browser();
+        var viewer = new Browser();
+        var guest = new Browser();
+        writer.login("writer");
+        viewer.login("viewer");
+        String upload = "/admin/library/upload/";
+        String source = "第一章 山路\n山路弯弯。\n第二章 秋日\n溪流清浅。";
+        assertEquals(403, viewer.upload(upload, "hill.txt", source, Map.of()).statusCode());
+        assertEquals(302, writer.upload(upload, "hill.txt", source, Map.of()).statusCode());
+        var row = db.optional("CatalogPagesMapper.librarySelectLibrarybook", "hill");
+        assertNotNull(row);
+        long id = Database.number(row.get("id"));
+        var book = "/admin/blog/librarybook/" + id + "/";
+        String revision = Database.string(row.get("revision"));
+        String chapter = "/library/files/" + revision + "/chapter/2/";
+        try {
+            assertEquals("txt", row.get("format"));
+            assertEquals(2L, row.get("pages"));
+            assertTrue(guest.get("/library/").body().contains("/library/hill/read/"));
+            assertTrue(guest.get("/library/hill/").body().contains("开始阅读"));
+            assertTrue(guest.get("/search/?type=book&q=hill").body().contains("/library/hill/read/"));
+            assertFalse(guest.get("/articles/").body().contains("hill.txt"));
+            assertEquals(200, guest.get("/library/hill/read/").statusCode());
+            assertTrue(json.readTree(guest.get(chapter).body()).get("body").asText().contains("溪流清浅"));
+            assertEquals(404, guest.get("/library/files/" + revision + "/source/").statusCode());
+            assertEquals(404, guest.get("/library/files/" + revision + "/chapter/3/").statusCode());
+            assertEquals(302, guest.get(book + "original/").statusCode());
+            assertEquals(403, viewer.get(book + "original/").statusCode());
+            assertEquals(source, writer.get(book + "original/").body());
+            String progress = "/account/ebook-progress/";
+            var values = Map.of("owner", "1", "chapter", "2", "fraction", "1234", "revision", revision,
+                    "changed", String.valueOf(System.currentTimeMillis()));
+            assertEquals(403, viewer.post(progress, values).statusCode());
+            assertEquals(204, writer.post(progress, values).statusCode());
+            var state = json.readTree(writer.get("/api/library/hill/read/").body()).path("book_progress");
+            assertEquals(2, state.path("chapter").asInt());
+            assertTrue(json.readTree(guest.get("/api/library/hill/read/").body()).path("book_progress").isNull());
+            var edit = book + "change/";
+            Map<String, String> fields = Map.of("ebook_revision", revision, "title", "山中", "slug", "hill");
+            assertEquals(200, writer.upload(edit, "bad.pdf", "invalid", fields).statusCode());
+            assertEquals(source, writer.get(book + "original/").body());
+            assertEquals(302, writer.upload(edit, "new.txt", "换书成功", fields).statusCode());
+            assertEquals(404, guest.get(chapter).statusCode());
+            assertNull(db.optional("EbookMapper.progress", 1, revision));
+            assertEquals(200, writer.upload(edit, "old.txt", "过期表单", fields).statusCode());
+            assertEquals("换书成功", writer.get(book + "original/").body());
+        } finally {
+            assertEquals(302, writer.post(book + "delete/", Map.of("post", "yes")).statusCode());
+            assertNull(db.optional("EbookMapper.info", id));
+        }
+    }
+
+    /**
      * 旧配置升级可重复执行，只清理已停用的导航、模块与进度。
      */
     @Test
@@ -2013,36 +2146,57 @@ class LegacyDatabaseTest {
     }
 
     /**
-     * 旧版内置文章升级时只删除指定条目和它的关联数据，保留同分类其他内容及同名自写文章。
+     * 旧类型的内置和自写文章均迁移为普通文章，不改主键、历史关联和发布状态。
      *
      * @throws Exception 请求从旧栏目移除后的地址时发生错误
      */
     @Test
-    void upgradesOnlyTheRetiredCatalogEntry() throws Exception {
+    void convertsAllCatalogEntriesInPlace() throws Exception {
         var db = application.getBean(Database.class);
-        var posts = application.getBean(PostDeletion.class);
+        var content = application.getBean(BlogContent.class);
+        var editing = application.getBean(PostEditing.class);
         long category = db.insert("blog_category", Database.map("name", "学习路线与速查", "slug", "java-00-roadmap"));
         long old = disposablePost("java-ref-roadmap");
         long other = disposablePost("same-topic");
         try {
             for (long id : List.of(old, other)) {
                 db.update("blog_post", id, Database.map("category_id", category, "kind", "reference",
-                        "title", "Java 全栈实战路线：从零做出学习卡片"));
+                        "title", "Java 全栈实战路线：从零做出学习卡片",
+                        "body", "[原文](/post/legacy-post/) 和 [文档](https://example.org)"));
+                editing.snapshot(id);
             }
-            DatabaseSetup.removeRetiredContent(db, posts);
-            DatabaseSetup.removeRetiredContent(db, posts);
-            assertNull(db.optional("LegacyDatabaseTestMapper.catalogUpgradeSelectPost", old));
-            assertNull(db.optional("LegacyDatabaseTestMapper.catalogUpgradeSelectPostslug", old));
-            assertNull(db.optional("LegacyDatabaseTestMapper.catalogUpgradeSelectVersion", old));
-            assertNotNull(db.optional("LegacyDatabaseTestMapper.catalogUpgradeSelectPost", other));
+            db.update("blog_post", other, Database.map("status", "draft"));
+            var updated = content.post(old).get("updated");
+            DatabaseSetup.upgrade(db);
+            for (var id : List.of(old, other)) {
+                var post = content.post(id);
+                assertEquals("article", post.get("kind"));
+                assertEquals("原文 和 文档", post.get("body"));
+                assertEquals(category, post.get("category_id"));
+                assertNotNull(db.optional("LegacyDatabaseTestMapper.catalogUpgradeSelectPostslug", id));
+                var snapshot = db.jsonMap(db.optional("PostEditingMapper.snapshotSelectVersion", id).get("snapshot"));
+                assertEquals("article", snapshot.get("kind"));
+                assertEquals("原文 和 文档", snapshot.get("body"));
+            }
+            assertEquals(updated, content.post(old).get("updated"));
+            assertEquals("published", content.post(old).get("status"));
+            assertEquals("draft", content.post(other).get("status"));
+            String manual = "[以后自己添加](https://example.org)";
+            db.update("blog_post", other, Database.map("body", manual));
+            DatabaseSetup.upgrade(db);
+            assertEquals(manual, content.post(other).get("body"));
             var visitor = new Browser();
-            assertEquals(404, visitor.get("/learning/").statusCode());
-            assertFalse(visitor.get("/sitemap.xml").body().contains("/learning/"));
-            assertFalse(visitor.get("/knowledge/").body().contains("/learning/"));
+            assertEquals(404, visitor.get("/knowledge/").statusCode());
+            assertFalse(visitor.get("/sitemap.xml").body().contains("/knowledge/"));
+            assertFalse(visitor.get("/search/").body().contains("知识库"));
+            assertTrue(visitor.get("/articles/").body().contains("/post/java-ref-roadmap/"));
+            assertEquals(200, visitor.get("/post/java-ref-roadmap/").statusCode());
+            assertEquals(404, visitor.get("/post/same-topic/").statusCode());
         } finally {
             for (long id : List.of(old, other)) {
                 db.execute("LegacyDatabaseTestMapper.catalogUpgradeDeleteVersion", id);
                 db.execute("LegacyDatabaseTestMapper.catalogUpgradeDeletePostslug", id);
+                db.execute("LegacyDatabaseTestMapper.pinboardDeleteVisit", id);
                 db.execute("LegacyDatabaseTestMapper.catalogUpgradeDeletePost", id);
             }
             db.execute("LegacyDatabaseTestMapper.catalogUpgradeDeleteCategory", category);
@@ -2081,6 +2235,37 @@ class LegacyDatabaseTest {
         HttpResponse<String> get(String path) throws Exception {
             return client.send(
                     HttpRequest.newBuilder(base.resolve(path)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+
+        /**
+         * 使用浏览器表单的 multipart 格式提交文本样书。
+         *
+         * @param path 书目表单路径
+         * @param name 电子书原名
+         * @param text 测试内容
+         * @param fields 需同时发送的表单字段
+         * @return 表单的原始响应
+         * @throws Exception 测试网络或文件读取失败
+         */
+        HttpResponse<String> upload(String path, String name, String text, Map<String, String> fields)
+                throws Exception {
+            String boundary = "book-" + UUID.randomUUID();
+            var data = new StringBuilder();
+            var params = new LinkedHashMap<>(fields);
+            params.put("csrfmiddlewaretoken", cookies.getCookieStore().getCookies().stream()
+                    .filter(c -> c.getName().equals("csrftoken")).findFirst().orElseThrow().getValue());
+            params.forEach((key, value) -> data.append("--").append(boundary)
+                    .append("\r\nContent-Disposition: form-data; name=\"").append(key)
+                    .append("\"\r\n\r\n").append(value).append("\r\n"));
+            data.append("--").append(boundary)
+                    .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(name)
+                    .append("\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+                    .append(text).append("\r\n--").append(boundary).append("--\r\n");
+            return client.send(HttpRequest.newBuilder(base.resolve(path))
+                    .header("Origin", base.toString())
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .POST(HttpRequest.BodyPublishers.ofString(data.toString())).build(),
                     HttpResponse.BodyHandlers.ofString());
         }
 

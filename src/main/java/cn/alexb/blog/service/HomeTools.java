@@ -3,6 +3,7 @@ package cn.alexb.blog.service;
 import static cn.alexb.blog.dao.Database.*;
 
 import cn.alexb.blog.dao.Database;
+import cn.alexb.blog.dao.DatabaseSetup;
 import cn.alexb.blog.util.ExternalUrls;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -40,17 +41,6 @@ public class HomeTools {
 
     /** 网页搜索最多允许的 Unicode 字符数。 */
     public static final int MAX_QUERY = 200;
-
-    /** 未配置公共入口的新站首页使用的默认站点快捷链接。 */
-    private static final List<Link> DEFAULT_LINKS =
-            List.of(
-                    new Link("百度", "https://www.baidu.com/", "常用", false, ""),
-                    new Link("B站", "https://www.bilibili.com/", "常用", false, ""),
-                    new Link("知乎", "https://www.zhihu.com/", "常用", false, ""),
-                    new Link("淘宝", "https://www.taobao.com/", "常用", false, ""),
-                    new Link("京东", "https://www.jd.com/", "常用", false, ""),
-                    new Link("微博", "https://weibo.com/", "常用", false, ""),
-                    new Link("网易云", "https://music.163.com/", "常用", false, ""));
 
     /** 首页可用模块键及未保存个性配置时的默认排列顺序。 */
     public static final List<String> MODULES =
@@ -392,8 +382,38 @@ public class HomeTools {
                     if (firstRun > 0) {
                         db.execute("HomeToolsMapper.migrateOldSiteDefaultsOnceUpdateSite");
                     }
+                    if (db.execute("HomeToolsMapper.migrateOldSiteDefaultsOnceInsertAppMigration",
+                            "editable-navigation-v3") > 0) {
+                        migrateNavigation();
+                    }
                     return null;
                 });
+    }
+
+    /** 一次性保存旧版实际显示的站内菜单，移除旧版整套默认快捷网址，保留站长自定义配置。 */
+    private void migrateNavigation() {
+        var site = db.optional("DatabaseSetupMapper.retireLearningRouteSelectSite");
+        var navigation = new ArrayList<>(db.jsonList(site.get("navigation")));
+        var defaults = DatabaseSetup.defaultNavigation();
+        boolean changed = navigation.removeIf(link -> link != null
+                && string(link.get("url")).strip().matches("/knowledge/?(?:[?#].*)?"));
+        if (navigation.isEmpty() || navigation.equals(defaults.subList(0, 6))) {
+            db.update("blog_site", 1, map("navigation", db.json(defaults)));
+        } else if (changed) {
+            db.update("blog_site", 1, map("navigation", db.json(navigation)));
+        }
+        var row = db.optional("DatabaseSetupMapper.removeMediaSelectHomeTools");
+        if (row != null) {
+            var links = db.jsonList(row.get("links"));
+            var hosts = Map.of("百度", "www.baidu.com", "B站", "www.bilibili.com", "知乎", "www.zhihu.com",
+                    "淘宝", "www.taobao.com", "京东", "www.jd.com", "微博", "weibo.com", "网易云", "music.163.com");
+            if (links.size() == hosts.size() && links.stream().allMatch(link -> link != null
+                    && !flag(link.get("members")) && string(link.get("health")).isBlank()
+                    && "常用".equals(link.getOrDefault("group", "常用"))
+                    && ("https://" + hosts.get(string(link.get("label"))) + "/").equals(link.get("url")))) {
+                db.update("blog_home_tools", 1, map("links", "[]"));
+            }
+        }
     }
 
     /**
@@ -425,7 +445,7 @@ public class HomeTools {
         var row =
                 db.optional("HomeToolsMapper.readSelectHomeTools");
         if (row == null) {
-            return new Settings(DEFAULT_LINKS, Mode.ALL, Engine.BAIDU, Profile.defaults());
+            return new Settings(List.of(), Mode.ALL, Engine.BAIDU, Profile.defaults());
         }
         var links =
                 db.jsonList(row.get("links")).stream()
@@ -440,20 +460,10 @@ public class HomeTools {
                         .toList();
         boolean legacy = row.get("profile") == null;
         return new Settings(
-                links.isEmpty() ? DEFAULT_LINKS : links,
+                links,
                 Mode.from(string(row.get(legacy ? "search_mode" : "mode_key"))),
                 Engine.from(string(row.get(legacy ? "default_engine" : "engine_key"))),
                 legacy ? Profile.defaults() : parse(string(row.get("profile"))));
-    }
-
-    /**
-     * 判断站长是否配置了任何公共首页链接。
-     *
-     * @return 设置表包含非空链接列表时为真
-     */
-    public boolean hasConfiguredLinks() {
-        var row = db.optional("HomeToolsMapper.hasConfiguredLinksSelectHomeTools");
-        return row != null && !db.jsonList(row.get("links")).isEmpty();
     }
 
     /**

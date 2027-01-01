@@ -4,9 +4,9 @@
 <div class="wrap inner post-wrap">
   <p v-if="preview" class="preview-banner panel">{{ request.path.startsWith('/admin/') ? '私密预览 · 只有后台账号可以访问。' : '限时预览 · 当前显示的是作者分享时的版本。' }}</p>
   <header class="post-header">
-    <template v-if="post?.kind === 'reference'"><a class="reference-back" :href="(url('knowledge') + (truth(post?.category) ? (&quot;#&quot; + str(post?.category?.slug)) : &quot;&quot;))">← Java 全栈知识库</a></template><template v-else-if="post?.kind === 'library'">
-      <a class="reference-back" :href="url('library')">← 图书馆</a>
-      <template v-if="truth(post?.library_book)"><a class="reference-back" :href="str(post?.library_book?.get_absolute_url)">{{ post?.library_book?.title }} ↗</a></template>
+    <template v-if="post?.kind === 'library'">
+      <a class="library-back" :href="url('library')">← 图书馆</a>
+      <template v-if="truth(post?.library_book)"><a class="library-back" :href="str(post?.library_book?.get_absolute_url)">{{ post?.library_book?.title }} ↗</a></template>
     </template>
     <div class="entry-meta">
       <span>{{ post.get_kind_display }}</span>
@@ -47,6 +47,7 @@
       <button class="text-button" type="button" data-reading-later hidden aria-pressed="false"><nav-icon name="Clock3"/><span>稍后读</span></button>
       <button class="text-button" type="button" data-share-article :data-share-title="post.title"><nav-icon name="ArrowUpRight"/><span>分享文章</span></button>
       <button class="text-button" type="button" data-copy-link><nav-icon name="Link"/><span>复制链接</span></button>
+      <notebook-sync-button v-if="has_permission" :post-id="post.id || post.pk" :compact="true"></notebook-sync-button>
       <a class="text-button" :href="post.get_absolute_url + 'share-card.png'" download="文章分享卡.png"><nav-icon name="CloudDownload"/><span>下载分享图</span></a>
       <button class="text-button" type="button" :data-save-offline="post.slug" hidden><nav-icon name="BookOpen"/>保存离线</button>
       <span data-save-offline-status role="status"></span>

@@ -10,6 +10,7 @@
     </nav>
     <div class="header-tools">
       <a v-if="view!=='blog-home'" class="tool search-tool" :href="url('search')" aria-label="站内搜索"><nav-icon name="Search"/><span class="wide-label">搜索</span></a>
+      <notebook-sync-button v-if="has_permission && view!=='blog-ebook'"></notebook-sync-button>
       <button type="button" class="tool theme-tool" data-theme-button aria-label="切换主题" title="切换主题"><nav-icon name="Sun"/><nav-icon name="Moon"/></button>
       <button v-if="view==='blog-home'" class="tool" data-home-tools aria-label="首页工具和设置" title="首页工具和设置" @click="showTools"><nav-icon name="SlidersHorizontal"/></button>
       <button v-if="view==='blog-home' && (!has_permission||personal)" type="button" class="account-entry" data-home-account

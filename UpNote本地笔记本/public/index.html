@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlexNote · 本地笔记本</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <script src="/js/error-hook.js"></script>
+  <script src="/vendor/katex/katex.min.js"></script>
+</head>
+<body data-panel-wide="false" data-mobile-pane="list">
+  <div id="app" class="app-root">
+    <header id="topbar" class="topbar" aria-label="同步与设置"></header>
+    <div id="sync-alert-banner"></div>
+    <div id="app-shell" class="app-shell">
+      <aside id="sidebar" class="sidebar" aria-label="导航栏"></aside>
+      <section id="note-list-pane" class="note-list-pane" aria-label="笔记列表"></section>
+      <main id="main-area" class="main-area" aria-label="工作区">
+        <section id="editor-view" class="editor-view" aria-label="笔记编辑器"></section>
+        <section id="panel-view" class="panel-view" aria-label="管理面板" hidden></section>
+      </main>
+    </div>
+    <nav id="mobile-nav" class="mobile-nav" aria-label="窄屏视图切换">
+      <button type="button" data-action="mobile-pane" data-pane="nav">导航</button>
+      <button type="button" data-action="mobile-pane" data-pane="list">列表</button>
+      <button type="button" data-action="mobile-pane" data-pane="edit">编辑</button>
+    </nav>
+  </div>
+  <div id="modal-root" class="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="lock-screen" class="lock-screen" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

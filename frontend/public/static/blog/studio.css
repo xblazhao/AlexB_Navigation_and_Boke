@@ -677,3 +677,9 @@ thead { background: var(--subtle); color: var(--accent); font-family: var(--seri
   select, textarea { font-size: 16px; }
   .submit-row > :is(a,input,button), .studio-popover :is(a,button) { min-height: 44px; }
 }
+.book-upload { display: grid; min-width: 0; gap: .6rem; overflow-wrap: anywhere; }
+.book-upload small { color: var(--muted); }
+.book-busy { display: flex; align-items: center; gap: 10px; flex-basis: 100%; color: var(--accent); }
+.book-busy progress { width: 5rem; accent-color: var(--accent); }
+.book-busy ~ input, .book-busy ~ a { pointer-events: none; opacity: .55; }
+.book-upload input[type=file] { width: 100%; max-width: 100%; padding: .65rem; border: 1px dashed var(--line-strong); }

@@ -2,13 +2,6 @@
 import { accountRequest, AccountError } from './account';
 import { blankLink, download, move } from './home-model';
 import { stored, persist } from './progress';
-/** 空站首次提供可用入口，设置公共导航后自动改用站长配置。 */
-const defaults = [
-    ['百度', 'https://www.baidu.com/', 'PawPrint'], ['B站', 'https://www.bilibili.com/', 'TvMinimalPlay'],
-    ['知乎', 'https://www.zhihu.com/', 'MessagesSquare'], ['淘宝', 'https://www.taobao.com/', 'ShoppingBag'],
-    ['京东', 'https://www.jd.com/', 'ShoppingCart'], ['微博', 'https://weibo.com/', 'Radio'],
-    ['网易云', 'https://music.163.com/', 'Headphones']
-].map(([label, url, glyph]) => ({ ...blankLink(), label, url, glyph }));
 /** 从用户手工输入或书签恢复完整 URL，拒绝可执行协议。 */
 function address(value) {
     try {
@@ -40,7 +33,6 @@ export function shortcuts(Vue, model, key) {
     const { ref, computed, onMounted, onUnmounted } = Vue;
     const account = model.navigationAccount;
     const links = model.system_links.map(row => ({ ...row, url: address(row.url) })).filter(row => row.url);
-    const base = links.length ? links : (model.links_configured ? [] : defaults);
     const prefs = ref(cleanPreferences(account?.preferences ?? empty()));
     const revision = ref(account?.revision ?? '0');
     const syncing = ref(false);
@@ -59,7 +51,7 @@ export function shortcuts(Vue, model, key) {
     const allLinks = computed(() => {
         const merged = new Map();
         const hidden = new Set(prefs.value.hidden);
-        for (const row of [...base, ...prefs.value.extra]) {
+        for (const row of [...links, ...prefs.value.extra]) {
             if (hidden.has(row.url))
                 continue;
             const original = merged.get(row.url);
@@ -212,7 +204,7 @@ export function shortcuts(Vue, model, key) {
     function removeFrom(data, url) {
         data.extra = data.extra.filter(x => x.url !== url);
         data.order = data.order.filter(item => item !== url);
-        if (base.some(x => x.url === url) && !data.hidden.includes(url))
+        if (links.some(x => x.url === url) && !data.hidden.includes(url))
             data.hidden.push(url);
     }
     async function hide(link) {
@@ -316,7 +308,7 @@ export function shortcuts(Vue, model, key) {
             const doc = document.createElement('template');
             doc.innerHTML = await file.text();
             const hidden = new Set(prefs.value.hidden);
-            const existing = new Set([...base, ...prefs.value.extra].map(item => item.url));
+            const existing = new Set([...links, ...prefs.value.extra].map(item => item.url));
             for (const url of hidden)
                 existing.add(url);
             const restoreHidden = new Set();
@@ -373,7 +365,7 @@ export function shortcuts(Vue, model, key) {
                 throw Error();
             const rows = cleanPreferences({ extra: data.links.map(normalize), hidden: [], order: [] }).extra;
             const order = rows.map(item => item.url);
-            const extra = rows.filter(row => !base.some(item => item.url === row.url && item.label === row.label && item.group === row.group));
+            const extra = rows.filter(row => !links.some(item => item.url === row.url && item.label === row.label && item.group === row.group));
             if (data.settings[4] && !['A', 'B', 'C'].includes(data.settings[4]))
                 throw Error();
             if (data.settings[5] && !['manual', 'visit', 'daily'].includes(data.settings[5]))
@@ -384,7 +376,7 @@ export function shortcuts(Vue, model, key) {
                 throw Error();
             if (!confirm(account ? '将覆盖该账号的导航和本机外观设置，继续吗？' : '将覆盖本机导航与外观设置，继续吗？'))
                 return;
-            if (!await commit({ extra, order, hidden: base.filter(item => !order.includes(item.url)).map(item => item.url) }))
+            if (!await commit({ extra, order, hidden: links.filter(item => !order.includes(item.url)).map(item => item.url) }))
                 return;
             settings.forEach((k, i) => data.settings[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, data.settings[i]));
             if (data.clock === undefined)

@@ -8,11 +8,13 @@ export function styles(model) {
         if (authoring || ['admin-version_diff','admin-shared_preview'].includes(view)) files.push('blog/editorial');
         if (authoring) files.push('blog/authoring');
         if (view === 'admin-home_tools') files.push('blog/portal-admin');
+        files.push('blog/notebook-sync');
         return files;
     }
     const files = ['blog/palette','blog/site','blog/hero-background','blog/motion'];
+    if (model.has_permission) files.push('blog/notebook-sync');
     if (['blog-home','blog-post','blog-map'].includes(view)) files.push('blog/portal');
-    if (view === 'blog-library') files.push('blog/library');
+    if (view === 'blog-library' || view === 'blog-ebook') files.push('blog/library');
     if (view === 'blog-reading_list') files.push('blog/reading-list');
     if (view === 'blog-list' && search) files.push('blog/search');
     files.push('blog/yunqi');

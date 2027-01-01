@@ -1,33 +1,56 @@
 <template>
-<!-- 馆藏页面在书目索引与单本书关联文章之间切换，公开查询决定显示内容。
-     CatalogPages 根据当前书目切换视图，书目数据与关联文章分别组织。 -->
+<!-- 书目可独立存在。只有上传过文件的书目提供阅读入口。 -->
 <div class="wrap inner library">
   <header class="panel library-header">
-    <template v-if="truth(book)"><a class="reference-back" :href="url('library')">← 图书馆</a></template>
+    <a v-if="book" class="library-back" href="/library/">← 图书馆</a>
     <div class="page-title">
       <h1>{{ title }}</h1>
-      <template v-if="truth(book)">
-        <div class="entry-meta library-book-meta"><template v-if="truth(book?.author)"><span>{{ book?.author }}</span></template><span class="pill">{{ book?.get_reading_status_display }}</span></div>
-        <template v-if="truth(book?.recommendation)"><p>{{ book?.recommendation }}</p></template>
-      </template><template v-else>
-        <p>浏览馆藏文章，或从书目查找读书笔记。</p>
+      <template v-if="book">
+        <div class="entry-meta library-book-meta">
+          <span v-if="book.author">{{ book.author }}</span>
+          <span>{{ book.get_reading_status_display }}</span>
+          <span v-if="book.format">{{ book.format.toUpperCase() }} · {{ (book.size/1048576).toFixed(2) }} MB</span>
+          <span v-if="book.pages">{{ book.pages }} {{ book.format==='pdf'?'页':'节' }}</span>
+        </div>
+        <p v-if="book.recommendation">{{ book.recommendation }}</p>
+        <a v-if="book.format" class="button library-read" :href="book.get_absolute_url+'read/'">
+          <nav-icon name="BookOpen" :size="18"/>{{ readingLabel(book) }}
+        </a>
       </template>
+      <p v-else>馆藏 {{ books.length }} 本 · {{ books.filter(item=>item.format).length }} 本可在线阅读</p>
     </div>
   </header>
-  <template v-if="truth(books)"><section class="library-section" aria-labelledby="library-books">
-    <div class="section-title"><h2 id="library-books">书目</h2></div>
-    <div class="library-shelf">
-      <template v-if="truth(books)"><template v-for="item in (books)">
-        <article class="panel library-card">
-          <div class="entry-meta"><span class="pill">{{ item?.get_reading_status_display }}</span><span>{{ item?.article_count }} 篇文章</span></div>
-          <h3><a :href="str(item?.get_absolute_url)">{{ item?.title }}</a></h3>
-          <template v-if="truth(item?.author)"><p>{{ item?.author }}</p></template>
-          <template v-if="truth(item?.recommendation)"><p>{{ truncate(item?.recommendation, 110) }}</p></template>
-        </article>
-      </template></template>
+  <section v-if="books.length" class="library-section" aria-labelledby="library-books">
+    <div class="shelf-tools">
+      <h2 id="library-books">书架</h2>
+      <label class="shelf-search"><nav-icon name="Search" :size="17"/>
+        <input v-model="shelfQuery" type="search" aria-label="搜索书名或作者" placeholder="搜索书名或作者">
+      </label>
+      <select v-if="formats.length>1" v-model="shelfFormat" aria-label="电子书格式">
+        <option value="">全部格式</option>
+        <option v-for="key in formats" :key="key" :value="key">{{ key==='none'?'仅书目':key.toUpperCase() }}</option>
+      </select>
     </div>
-  </section></template>
-  <section class="library-section" aria-labelledby="library-articles">
+    <div class="library-shelf" v-if="shelf.length">
+      <article v-for="item in shelf" :key="item.id" class="library-card">
+        <div class="entry-meta">
+          <span class="book-format">{{ item.format?.toUpperCase() || '仅书目' }}</span>
+          <span>{{ item.get_reading_status_display }}</span>
+        </div>
+        <h3><a :href="item.get_absolute_url">{{ item.title }}</a></h3>
+        <p v-if="item.author">{{ item.author }}</p>
+        <p v-if="item.recommendation" class="book-excerpt">{{ truncate(item.recommendation, 85) }}</p>
+        <div class="shelf-actions">
+          <a v-if="item.format" :href="item.get_absolute_url+'read/'" :aria-label="readingLabel(item)+'《'+item.title+'》'">
+            <nav-icon name="BookOpen" :size="17"/>{{ readingLabel(item) }}
+          </a>
+          <a :href="item.get_absolute_url">{{ item.article_count ? item.article_count+' 篇馆藏文章' : '书目详情' }} →</a>
+        </div>
+      </article>
+    </div>
+    <p v-else class="empty" role="status">没有找到匹配的书。<button class="text-button" @click="shelfQuery='';shelfFormat=''">清除筛选</button></p>
+  </section>
+  <section v-if="page.object_list.length || (!book && !books.length) || (book && !book.format)" class="library-section" aria-labelledby="library-articles">
     <div class="section-title"><h2 id="library-articles"><template v-if="truth(book)">相关馆藏文章</template><template v-else>馆藏文章</template></h2></div>
     <template v-if="truth(page?.object_list)">
       <div class="list-items">
@@ -51,7 +74,7 @@
         <template v-if="truth(page?.has_next)"><a :href="(&quot;?page=&quot; + str(page?.next_page_number) + &quot;#library-articles&quot;)">下一页 →</a></template>
       </nav></template>
     </template><template v-else>
-      <p class="panel empty"><template v-if="truth(book)">这本书的文章发布后会显示在这里。</template><template v-else>馆藏文章发布后会显示在这里。</template></p>
+      <p class="panel empty"><template v-if="truth(book)">这本书的文章发布后会显示在这里。</template><template v-else>还没有可阅读的书或馆藏文章。</template></p>
     </template>
   </section>
 </div>

@@ -34,9 +34,9 @@ import java.util.Set;
  * @since 1.0.0
  */
 @RestController
-class CommentThreads {
+public class CommentThreads {
     /** 读者与后台回复采用相同的正文长度限制。 */
-    static final int MAX_BODY = 1500;
+    public static final int MAX_BODY = 1500;
 
     /** 评论表中的署名长度限制。 */
     private static final int MAX_NAME = 40;
@@ -76,7 +76,7 @@ class CommentThreads {
      * @param username 已登录账号的用户名
      * @return 满足评论字段长度的用户名
      */
-    static String displayName(String username) {
+    public static String displayName(String username) {
         return username.substring(
                 0,
                 username.offsetByCodePoints(
@@ -89,7 +89,7 @@ class CommentThreads {
      * @param id 已持久化评论主键
      * @param owner 登录账号主键
      */
-    void remember(long id, long owner) {
+    public void remember(long id, long owner) {
         if (owner > 0) {
             db.execute(
                     "CommentThreadsMapper.rememberInsertCommentOwner",
@@ -106,7 +106,7 @@ class CommentThreads {
      * @param lock 是否在提交事务中保护父评论行
      * @return 传入的楼层仍可回复时为 true
      */
-    boolean canUseParent(long post, long parent, boolean lock) {
+    public boolean canUseParent(long post, long parent, boolean lock) {
         return db.optional(
                         "CommentThreadsMapper.canUseParentSelectComment", lock,
                         parent,
@@ -153,7 +153,7 @@ class CommentThreads {
      * @param owner 当前登录读者主键
      * @return 当前读者确为所有者且已删除时为 true
      */
-    boolean withdraw(long post, long comment, long owner) {
+    public boolean withdraw(long post, long comment, long owner) {
         return db.transaction(
                 () -> {
                     int matching =
@@ -238,7 +238,7 @@ class CommentThreads {
      * @param status 目标审核状态
      * @return 存在目标评论且状态已更新时为真
      */
-    boolean moderate(long id, String status) {
+    public boolean moderate(long id, String status) {
         if (!Set.of("pending", "approved", "rejected").contains(status)) {
             return false;
         }
@@ -274,7 +274,7 @@ class CommentThreads {
      * @param id 正在查看的评论主键
      * @return 权限与楼层状态均满足时返回目标评论
      */
-    Map<String, Object> replyTarget(SessionGate.Account account, long id) {
+    public Map<String, Object> replyTarget(SessionGate.Account account, long id) {
         if (!account.can("add_comment") || !account.view("comment")) {
             return null;
         }
@@ -342,7 +342,7 @@ class CommentThreads {
      * @param body 已校验的回复内容
      * @return 仍可回复且成功发布时为 true
      */
-    private boolean publishReply(long post, long parent, SessionGate.Account actor, String body) {
+    public boolean publishReply(long post, long parent, SessionGate.Account actor, String body) {
         return db.transaction(
                 () -> {
                     if (!lockArticle(post) || !canUseParent(post, parent, true)) {
@@ -377,7 +377,7 @@ class CommentThreads {
      * @param post 文章主键
      * @return 文章当前允许提交评论时为 true
      */
-    boolean lockArticle(long post) {
+    public boolean lockArticle(long post) {
         return db.optional(
                         "CommentThreadsMapper.lockArticleSelectPost",
                         post,

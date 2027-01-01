@@ -210,7 +210,7 @@ public class Projects {
                                 db.execute(
                                         "ProjectsMapper.deleteDeleteAuthUserUserPermissions",
                                         id);
-                                db.execute("ProjectsMapper.deleteDeleteDjangoAdminLog", id);
+                                db.execute("ProjectsMapper.deleteDeleteAdminHistory", id);
                             }
                             case "group" -> {
                                 db.execute(

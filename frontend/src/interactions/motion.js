@@ -76,7 +76,7 @@
 
   // 首屏和正文直接可读。只在下方的列表卡片第一次接近视口时补一段短过渡。
   if (!('IntersectionObserver' in window)) return;
-  const cards = [...document.querySelectorAll('.entry, .index-card, .project-card, .library-card, .reference-entry')];
+  const cards = [...document.querySelectorAll('.entry, .index-card, .project-card, .library-card')];
   const belowFold = cards.filter(card => card.getBoundingClientRect().top >= innerHeight);
   if (!belowFold.length) return;
   const observer = new IntersectionObserver(entries => {

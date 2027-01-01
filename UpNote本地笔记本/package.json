@@ -1,0 +1,25 @@
+{
+  "name": "upnote-local-notebook",
+  "version": "2.4.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "desktop": "pwsh.exe -NoProfile -File desktop/build.ps1",
+    "release": "pwsh.exe -NoProfile -File desktop/build.ps1 -Zip",
+    "publish:desktop": "pwsh.exe -NoProfile -File desktop/publish.ps1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "lucide-static": "1.97.0",
+    "node-win-x64": "24.24.0"
+  },
+  "dependencies": {
+    "cfb": "1.2.2",
+    "word-extractor": "1.0.4"
+  }
+}

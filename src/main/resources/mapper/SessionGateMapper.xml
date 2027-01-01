@@ -6,7 +6,7 @@
     </select>
 
     <select id="userSelectAuthPermission" resultType="java.util.LinkedHashMap">
-        select p.codename,ct.app_label from auth_permission p join django_content_type ct on ct.id=p.content_type_id
+        select p.codename,ct.app_label from auth_permission p join blog_content_type ct on ct.id=p.content_type_id
         where p.id in (select permission_id from auth_user_user_permissions where user_id=#{args[0]}
           union select gp.permission_id from auth_user_groups ug join auth_group_permissions gp on gp.group_id=ug.group_id where ug.user_id=#{args[1]})
     </select>

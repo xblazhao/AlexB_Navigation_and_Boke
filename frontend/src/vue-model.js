@@ -8,6 +8,10 @@ import { readingMode, graph } from './reading';
 import { driveShare } from './interactions/drive-share';
 import { siteSettings } from './interactions/site-settings';
 import { studioNavigation } from './interactions/studio-navigation';
+import { studioList } from './interactions/studio-list';
+import { bookUpload } from './interactions/book-upload';
+import { libraryShelf } from './reader/shelf';
+import { notebookSync, notebookSyncAdmin } from './interactions/notebook-sync';
 import { createBlogRouter } from './router/index.js';
 
 // Vite 在构建时编译本地组件，接口数据只能选择这里登记的文件。
@@ -19,7 +23,7 @@ export function createBlogApp(Vue, model, history) {
     const routes = {
         'home': '/', 'archive': '/archive/', 'categories': '/categories/', 'tags': '/tags/',
         'category': '/categories/{0}/', 'tag': '/tags/{0}/', 'feed': '/feed.xml',
-        'knowledge': '/knowledge/', 'library': '/library/',
+        'library': '/library/',
         'notes': '/notes/', 'projects': '/projects/', 'reading_list': '/reading-list/',
         'links': '/links/', 'search': '/search/', 'month': '/archive/{0}/{1}/',
         'admin:index': '/admin/', 'admin:logout': '/admin/logout/', 'admin:password_change': '/admin/password_change/',
@@ -67,11 +71,11 @@ export function createBlogApp(Vue, model, history) {
             return options[format] || local;
         }
     };
-    // 页面数据只在导航时由 Java 重算，避免 Vue 深度代理大篇幅文章和知识库列表。
+    // 页面数据只在导航时由 Java 重算，避免 Vue 深度代理大篇幅文章与目录。
     const state = Vue.markRaw(Object.assign({
         public_notice: '', exports: [], feed_query: '', operations: null, reply_disabled_reason: '', list_return: '',
         title: '', description: '', previous: null, next: null, post: null, preview: false,
-        intro: '', query: '', topic: '', book: null, groups: [], has_general: false,
+        intro: '', query: '', book: null,
         show_search: false, about: false, error: '', upload_form: null, comparison: null,
         has_permission: false, moderation: null, post_counts: null, app_list: [], popular: [],
         analytics_state: '', crumb_model: '', crumb_item: '', crumb_url: '', messages: [], parent_title: '', display_title: true
@@ -87,12 +91,22 @@ export function createBlogApp(Vue, model, history) {
                 Object.assign(data, portal(Vue, model));
             if (name === 'admin-header')
                 data.sections = studioNavigation(model);
+            if (name === 'admin-list')
+                Object.assign(data, studioList(Vue, model));
             if (name === 'admin-home_tools')
                 Object.assign(data, adminTools(Vue, model));
+            if (name === 'notebook-sync-button')
+                Object.assign(data, notebookSync(Vue, model));
+            if (name === 'admin-notebook_sync')
+                Object.assign(data, notebookSyncAdmin(Vue, model));
             if (name === 'admin-form' && model.form_id === 'site_form')
                 Object.assign(data, siteSettings(Vue, model));
+            if (name === 'admin-form' && model.form_id === 'librarybook_form')
+                Object.assign(data, bookUpload(Vue, model));
             if (name === 'blog-post')
                 Object.assign(data, readingMode(Vue));
+            if (name === 'blog-library' || name === 'blog-reading_list')
+                Object.assign(data, libraryShelf(Vue, model));
             if (name === 'blog-moyu')
                 Object.assign(data, moyu(Vue, model));
             if (name === 'blog-kanju')
@@ -102,7 +116,7 @@ export function createBlogApp(Vue, model, history) {
             if (name === 'blog-base') {
                 data.showTools = () => window.dispatchEvent(new Event('portal-tools'));
                 data.showAccount = () => window.dispatchEvent(new Event('portal-account'));
-                const sections = { article: '/articles/', note: '/notes/', reference: '/knowledge/', library: '/library/' };
+                const sections = { article: '/articles/', note: '/notes/', library: '/library/' };
                 data.postSection = sections[model.post?.kind || ''] || null;
             }
             for (const key of props)
@@ -115,6 +129,9 @@ export function createBlogApp(Vue, model, history) {
     app.use(router);
     app.component('nav-icon', navigationIcon(Vue));
     app.component('site-wordmark', view('site-wordmark', ['studio']));
+    app.component('notebook-sync-button', view('notebook-sync-button', ['postId', 'compact']));
+    if (model.view === 'blog-ebook')
+        app.component('ebook-reader', Vue.defineAsyncComponent(() => import('./reader/EbookReader.vue')));
     if (model.shell === 'admin-shell')
         app.component('studio-header', view('admin-header'));
     if (model.view === 'blog-list') {

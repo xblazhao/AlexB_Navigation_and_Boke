@@ -44,7 +44,7 @@ import java.util.UUID;
  * @since 1.0.0
  */
 @RestController
-class SharedPostPreview {
+public class SharedPostPreview {
     /** 预览凭证使用独立的随机来源。 */
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -189,15 +189,83 @@ class SharedPostPreview {
             long now,
             long duration,
             Map<String, Object> post) {
+        return string(createRecord(postId, owner, now, duration, post).get("url"));
+    }
+
+    /**
+     * 供同步接口在已核对权限后查询文章仍有效的限时预览，不返回摘要或原始凭证。
+     *
+     * @param postId 文章主键
+     * @return 有效预览编号与到期时间列表
+     */
+    public List<Map<String, Object>> listShares(long postId) {
+        long now = Instant.now().getEpochSecond();
+        return db.rows("SharedPostPreviewMapper.manageSelectPostPreview", postId, now).stream()
+                .map(
+                        row -> {
+                            long expires = number(row.get("expires"));
+                            return map(
+                                    "id",
+                                    row.get("id"),
+                                    "expires",
+                                    expires,
+                                    "expiresAt",
+                                    Instant.ofEpochSecond(expires).toString());
+                        })
+                .toList();
+    }
+
+    /**
+     * 供同步接口在已核对权限后创建限时预览，原始凭证只在本次返回值中出现。
+     *
+     * @param req 当前请求，用于确定公开根地址
+     * @param postId 文章主键
+     * @param owner 创建账号主键
+     * @param duration 有效秒数，仅允许 900、3600 或 86400
+     * @return 预览编号、完整分享地址与到期时间
+     */
+    public Map<String, Object> createShare(
+            HttpServletRequest req, long postId, long owner, long duration) {
+        if (!DURATIONS.contains(duration)) {
+            throw new IllegalArgumentException("预览有效期仅支持 15 分钟、1 小时或 24 小时。");
+        }
+        var post = content.post(postId);
+        if (post == null || "trash".equals(post.get("status"))) {
+            throw new IllegalArgumentException("文章不存在或位于回收站，无法创建预览。");
+        }
+        long now = Instant.now().getEpochSecond();
+        var record = createRecord(postId, owner, now, duration, post);
+        return map(
+                "id",
+                record.get("id"),
+                "url",
+                address.origin(req) + "/preview/post/#" + record.get("token"),
+                "expiresAt",
+                Instant.ofEpochSecond(now + duration).toString());
+    }
+
+    /**
+     * 写入一次限时预览快照并保留原始随机凭证供拼装片段链接。
+     *
+     * @param postId 文章主键
+     * @param owner 创建账号主键
+     * @param now 当前 Unix 秒
+     * @param duration 有效秒数
+     * @param post 文章快照
+     * @return 预览编号、预览记录标识与原始凭证
+     */
+    private Map<String, Object> createRecord(
+            long postId, long owner, long now, long duration, Map<String, Object> post) {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String id = UUID.randomUUID().toString();
         db.transaction(
                 () -> {
                     db.execute("SharedPostPreviewMapper.createDeletePostPreview", now);
                     db.execute(
                             "SharedPostPreviewMapper.createInsertPostPreview",
-                            UUID.randomUUID().toString(),
+                            id,
                             AccountDevices.digest(token),
                             postId,
                             owner,
@@ -205,7 +273,17 @@ class SharedPostPreview {
                             db.json(post));
                     return null;
                 });
-        return address.origin(req) + "/preview/post/#" + token;
+        return map("id", id, "token", token);
+    }
+
+    /**
+     * 供同步接口撤销指定文章的限时预览。
+     *
+     * @param postId 文章主键
+     * @param id 预览记录编号
+     */
+    public void revokeShare(long postId, String id) {
+        db.execute("SharedPostPreviewMapper.manageDeletePostPreview", postId, id);
     }
 
     /**

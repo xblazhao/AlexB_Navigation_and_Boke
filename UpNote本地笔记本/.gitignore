@@ -1,0 +1,12 @@
+/data/
+/导出/
+/.test-tmp/
+/发行包/*.zip
+*.log
+*.sqlite*
+/node_modules/
+/desktop/cache/
+/runtime/
+/*.exe
+/*.dll
+/发行包/*/

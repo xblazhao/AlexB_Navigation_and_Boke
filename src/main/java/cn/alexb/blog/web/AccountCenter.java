@@ -434,6 +434,8 @@ class AccountCenter {
                                     List.of(
                                             "blog_account_profile",
                                             "blog_reader_progress",
+                                            "blog_ebook_progress",
+                                            "blog_personal_tasks",
                                             "blog_user_navigation")) {
                                 db.execute("AccountCenterMapper.deleteByOwnerId", table, id);
                             }

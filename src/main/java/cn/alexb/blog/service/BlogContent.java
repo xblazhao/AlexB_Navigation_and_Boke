@@ -24,7 +24,17 @@ import java.util.stream.Collectors;
 public class BlogContent {
     /** 文章类型键及用于页面的中文名称。 */
     public static final Map<String, String> KINDS =
-            Map.of("article", "文章", "note", "笔记", "reference", "知识库", "library", "馆藏文章");
+            Map.of("article", "文章", "note", "笔记", "library", "馆藏文章");
+
+    /**
+     * 兼容从旧版 Markdown 备份和笔记客户端导入的条目。
+     *
+     * @param value 导入的文章类型
+     * @return 现行类型键，未知值仍由正文校验拒绝
+     */
+    public static String importKind(Object value) {
+        return value == null || "reference".equals(value) ? "article" : string(value);
+    }
 
     /** 发布状态键及用于页面的中文名称。 */
     public static final Map<String, String> STATUS =
@@ -61,25 +71,7 @@ public class BlogContent {
      */
     public Map<String, Object> site() {
         var site = db.optional("BlogContentMapper.siteSelectSite");
-        var navigation = db.jsonList(site.get("navigation"));
-        var oldDefaults =
-                List.of(
-                        map("label", "首页", "url", "/"),
-                        map("label", "文章", "url", "/articles/"),
-                        map("label", "笔记", "url", "/notes/"),
-                        map("label", "知识库", "url", "/knowledge/"),
-                        map("label", "图书馆", "url", "/library/"),
-                        map("label", "项目", "url", "/projects/"),
-                        map("label", "关于", "url", "/about/"));
-        if (navigation.isEmpty() || navigation.equals(oldDefaults)) {
-            var updated = new ArrayList<>(navigation.isEmpty() ? oldDefaults : navigation);
-            updated.add(map("label", "友链", "url", "/links/"));
-            updated.add(map("label", "摸鱼", "url", "/moyu/"));
-            updated.add(map("label", "看剧", "url", "/kanju/"));
-            updated.add(map("label", "我的阅读", "url", "/reading-list/"));
-            navigation = updated;
-        }
-        site.put("navigation", navigation);
+        site.put("navigation", db.jsonList(site.get("navigation")));
         site.put("social", db.jsonList(site.get("social")));
         var author = string(site.get("author")).strip();
         site.put(
@@ -104,7 +96,7 @@ public class BlogContent {
      * 按最近一次置顶时间返回所有已公开的置顶内容，正文编辑不会影响排序。
      *
      * @param now 当前发布时间校验时刻
-     * @return 包含文章、笔记、知识条目及馆藏内容的置顶摘要
+     * @return 包含文章、笔记及馆藏内容的置顶摘要
      */
     public List<Map<String, Object>> pinnedPosts(Instant now) {
         var entries =

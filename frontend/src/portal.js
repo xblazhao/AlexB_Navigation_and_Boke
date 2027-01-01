@@ -1,5 +1,6 @@
 /** 首页状态入口，协调布局、搜索、场景切换和个人工具。 */
 import { stored, persist, readingKey } from './progress';
+import { recentBooks } from './reader/shelf';
 import { accountForm } from './account';
 import { shortcuts } from './shortcuts';
 import { utilities } from './portal-tools';
@@ -13,7 +14,7 @@ export function portal(Vue, model) {
     const key = 'alexb.portal.' + (model.navigationAccount?.owner || 'guest') + '.';
     const auth = accountForm(Vue, model);
     const dock = shortcuts(Vue, model, key);
-    const tools = utilities(Vue, key);
+    const tools = utilities(Vue, key, model);
     const layout = ref(String(model.layout));
     const focus = ref(false);
     const panel = ref('');
@@ -41,7 +42,6 @@ export function portal(Vue, model) {
         { kind: '', label: '全部' },
         { kind: 'article', label: '文章' },
         { kind: 'note', label: '笔记' },
-        { kind: 'reference', label: '知识条目' },
         { kind: 'library', label: '馆藏文章' }
     ];
     const posts = computed(() => model.pinned_posts
@@ -311,6 +311,7 @@ export function portal(Vue, model) {
     function loadReader() {
         const suffix = window.alexProgress?.suffix || '';
         read.value = stored(readingKey + suffix, []).filter(item => item.readAt && /^\/post\/[^/?#\\]+\/$/.test(item.path))
+            .concat(recentBooks(model))
             .sort((a, b) => Number(b.readAt) - Number(a.readAt));
     }
     onMounted(() => {

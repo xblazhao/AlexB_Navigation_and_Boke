@@ -1,0 +1,44 @@
+/* The WPF shell owns the sidebar, the note index, navigation and all editor controls. */
+html[data-desktop-panel] .app-root { padding:0 }
+#note-detail { display:flex; flex:1; flex-direction:column; min-width:0; min-height:0 }
+#note-detail .preview-pane { padding-top:24px }
+#note-detail h1.note-heading {
+  font-size:1.65em;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  margin:0 0 16px;
+  padding-inline:max(var(--gutter),calc((100% - 72ch * 0.606) / 2));
+}
+#note-detail .info-drawer { position:static; flex:1; width:auto; border:0; border-radius:0; box-shadow:none }
+#note-detail .drawer-tabs { padding:4px 16px; gap:8px }
+#note-detail .drawer-tab { font-size:14px; padding:10px 14px }
+#note-detail .drawer-body { padding:20px max(24px,calc((100% - 780px)/2)) 48px }
+#note-detail .drawer-body .field-label { margin:14px 0; font-size:13px }
+#note-detail .drawer-body .prop-block { padding-top:16px; margin-top:16px }
+#note-detail .drawer-body .prop-block-title { font-size:14px; color:var(--text) }
+#note-detail .drawer-body .history-viewer pre { white-space:pre-wrap; overflow-wrap:anywhere }
+#note-detail .drawer-body .history-item { padding-block:14px }
+#panel-view .organize-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px }
+#panel-view .organize-title h3 { margin:0 }
+#panel-view .organize-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr)); gap:16px; align-items:start }
+#panel-view .organize-groups .tree-node-wrap { margin-block:4px }
+#panel-view .organize-groups .icon-btn { opacity:1; min-width:32px; min-height:32px }
+#panel-view .organize-groups .inline-menu { border:1px solid var(--border); box-shadow:none }
+#panel-view .sync-settings-grid { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:16px }
+.sync-settings-grid[data-paired=no] .pairing-options { order:-1 }
+.sync-settings-grid .pairing-options summary { font-size:14px }
+@media(min-width:810px) {
+  #panel-view .sync-settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .sync-settings-grid[data-paired=yes] .sync-overview { grid-row:1/span 2 }
+  .sync-settings-grid[data-paired=yes] .sync-coverage { grid-column:2; grid-row:1 }
+  .sync-settings-grid[data-paired=yes] .sync-preferences { grid-column:2; grid-row:2 }
+  .sync-settings-grid[data-paired=yes] .pairing-options { grid-column:1/-1 }
+  .sync-settings-grid[data-paired=no] .pairing-options { grid-row:1/span 3 }
+}
+.toast-root { bottom:16px }
+@media(max-width:640px) {
+  #note-detail .drawer-tabs { padding:4px; gap:0 }
+  #note-detail .drawer-tab { padding:10px }
+  #note-detail .drawer-body { padding:16px }
+  #panel-view { padding:16px }
+}

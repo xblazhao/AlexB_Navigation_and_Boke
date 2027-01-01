@@ -20,7 +20,7 @@
       </select>
       <nav-icon v-if="!inkScene" name="Search" :size="20"/>
       <input id="web-search-query" type="search" name="q" autocomplete="off" v-model="query" :maxlength="engine==='site'?100:web_search_max"
-        :placeholder="engine==='site'?'搜索文章、笔记和知识库':'搜索网页'" aria-label="搜索关键词" required pattern=".*\S.*"
+        :placeholder="engine==='site'?'搜索文章、笔记和馆藏':'搜索网页'" aria-label="搜索关键词" required pattern=".*\S.*"
         role="combobox" aria-autocomplete="list" :aria-expanded="hintsOpen&&hints.length>0" aria-controls="search-hints"
         :aria-activedescendant="hintsOpen&&activeHint>=0?'search-hint-'+activeHint:null"
         @focus="openHints" @input="openHints" @keydown="searchKey" @blur="leaveHints">
@@ -121,7 +121,7 @@
       <p v-if="!posts.length">暂无置顶内容。</p>
     </template>
     <template v-else-if="key==='resume'">
-      <a v-if="resume || featured" class="resume-card" :href="resume?resume.path+(resume.position?'#continue-reading':''):featured.get_absolute_url">
+      <a v-if="resume || featured" class="resume-card" :href="resume?resume.path+(resume.position && !resume.book?'#continue-reading':''):featured.get_absolute_url">
         <div>
           <small><nav-icon name="BookOpen" :size="16"/>{{ resume?'最近阅读':'推荐阅读' }}</small>
           <h3>{{ resume?.title || featured?.title }}</h3>
@@ -131,7 +131,7 @@
           <span v-else class="resume-progress">{{ resume?'重新打开':'开始阅读' }} <nav-icon name="ArrowRight" :size="16"/></span>
         </div>
       </a>
-      <a v-else class="resume-card" href="/library/"><span>去图书馆选一篇文章 ↗</span></a>
+      <a v-else class="resume-card" href="/library/"><span>去图书馆选一本书 ↗</span></a>
       <div v-if="modules.includes('explore')" class="resume-links">
         <a href="/map/"><nav-icon name="Waypoints"/>知识图谱</a>
         <a href="/series/"><nav-icon name="LibraryBig"/>文章专栏</a>
@@ -283,6 +283,12 @@
       <button type="button" @click="tasks.splice(i,1)" :aria-label="'删除任务 ' + t.text">删除</button>
     </div>
     <p v-if="!tasks.length">暂时没有待办。</p>
+    <div v-if="navigationAccount" class="manage-row">
+      <button type="button" :aria-pressed="taskCloud" @click="toggleTaskCloud">{{ taskCloud?'关闭待办同步':'与笔记本同步' }}</button>
+      <small role="status">{{ taskSyncing?'正在同步…':taskMessage || (taskCloud?'同步当前账号的待办':'仅保存在此浏览器') }}</small>
+      <button v-if="taskCloud" type="button" :disabled="taskSyncing" @click="syncPersonalTasks">立即同步</button>
+    </div>
+    <small v-else>仅保存在此浏览器。登录后可开启账号待办同步。</small>
   </template>
   <template v-else-if="panel==='番茄钟'">
     <div class="timer-text">{{ timer.resting?'休息':'专注' }} {{ clockText }}</div>

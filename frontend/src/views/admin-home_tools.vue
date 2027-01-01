@@ -34,7 +34,7 @@
       </div>
     </div>
     <button type="button" v-if="editable" data-add-link :disabled="links.length>=max_links" @click="links.push(blankLink())">添加按钮</button>
-    <p>最多 {{ max_links }} 个站点。留空时展示内置的常用站点。</p>
+    <p>最多 {{ max_links }} 个站点。留空时首页只显示用户自己添加的网站。</p>
   </fieldset>
   <fieldset class="module aligned" :disabled="!editable">
     <h2>首页模块</h2>

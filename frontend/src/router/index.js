@@ -13,7 +13,6 @@ export function createBlogRouter(view, model, history = createWebHistory()) {
             { name: 'search', path: '/search/', component: page('blog-list') },
             { name: 'articles', path: '/articles/', component: page('blog-list') },
             { name: 'notes', path: '/notes/', component: page('blog-list') },
-            { name: 'knowledge', path: '/knowledge/', component: page('blog-knowledge') },
             { name: 'post', path: '/post/:slug/', component: current },
             { name: 'account', path: '/account/:path(.*)*', component: current },
             { name: 'admin', path: '/admin/:path(.*)*', component: current },
@@ -22,7 +21,7 @@ export function createBlogRouter(view, model, history = createWebHistory()) {
     });
     let pending;
     router.beforeResolve(async (to, from) => {
-        if (!from.matched.length || to.path !== from.path || !['blog-list', 'blog-knowledge'].includes(model.view)) return;
+        if (!from.matched.length || to.path !== from.path || model.view !== 'blog-list') return;
         if (to.fullPath.split('#')[0] === from.fullPath.split('#')[0]) return;
         pending?.abort();
         const controller = new AbortController();
@@ -47,15 +46,15 @@ export function createBlogRouter(view, model, history = createWebHistory()) {
 
 /** 只接管当前列表的 GET 条件和分页，保留在新窗口打开链接的行为。 */
 export function bindListNavigation(router, model) {
-    if (!['blog-list', 'blog-knowledge'].includes(model.view)) return;
+    if (model.view !== 'blog-list') return;
     document.addEventListener('submit', event => {
         const form = event.target;
-        if (!form.matches('.site-search, .reference-search') || event.defaultPrevented) return;
+        if (!form.matches('.site-search') || event.defaultPrevented) return;
         event.preventDefault();
         router.push(location.pathname + '?' + new URLSearchParams(new FormData(form)));
     });
     document.addEventListener('click', event => {
-        const link = event.target.closest('.pagination a, .search-topics a, .search-empty a, .reference .entry-link');
+        const link = event.target.closest('.pagination a, .search-topics a, .search-empty a');
         if (!link || event.defaultPrevented || event.button || event.altKey || event.ctrlKey ||
             event.metaKey || event.shiftKey || link.target || link.origin !== location.origin ||
             link.pathname !== location.pathname) return;

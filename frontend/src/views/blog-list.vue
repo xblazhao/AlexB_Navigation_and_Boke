@@ -7,7 +7,7 @@
   <form class="site-search" :action="url('search')" role="search">
     <div class="search-form search-query-row">
       <label class="sr" for="search-query">搜索站内内容</label>
-      <input id="search-query" name="q" maxlength="100" placeholder="搜索文章、页面、项目或主题" :value="str(query)" type="search">
+      <input id="search-query" name="q" maxlength="100" placeholder="搜索文章、书名、作者、页面或项目" :value="str(query)" type="search">
       <button class="button primary" type="submit">搜索</button>
     </div>
     <div class="search-filters">

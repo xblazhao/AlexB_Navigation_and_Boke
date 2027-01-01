@@ -1,0 +1,234 @@
+/* 本地笔记本同步按钮、弹出面板与后台配对页样式（nb-sync- 前缀隔离）。 */
+
+.nb-sync {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.nb-sync-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--ink, inherit);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nb-sync-trigger:hover,
+.nb-sync-trigger[aria-expanded="true"] {
+  background: var(--subtle);
+  border-color: var(--fine);
+}
+.site-header .nb-sync-trigger {
+  min-height: 42px;
+  color: inherit;
+  font-size: 14px;
+}
+.studio-utilities .nb-sync-trigger {
+  min-height: 42px;
+  font-family: var(--serif);
+  font-weight: 620;
+  font-size: 14px;
+}
+.reader-actions .nb-sync-trigger {
+  min-height: 32px;
+  padding: 2px 8px;
+  border-color: var(--fine);
+  color: var(--accent);
+}
+
+.nb-sync-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #8a938e;
+  vertical-align: middle;
+}
+.nb-sync-dot.is-online { background: #2f8f5b; box-shadow: 0 0 0 3px rgb(47 143 91 / 16%); }
+.nb-sync-dot.is-offline { background: #8a938e; }
+.nb-sync-dot.is-syncing { background: #2f6fd0; animation: nb-sync-pulse 1.2s ease-in-out infinite; }
+.nb-sync-dot.is-conflict { background: #d9822b; }
+
+@keyframes nb-sync-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.nb-sync-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1200;
+  width: min(340px, calc(100vw - 32px));
+  padding: 16px 18px;
+  background: var(--surface, #fff);
+  color: var(--ink, inherit);
+  border: 1px solid var(--line-strong, var(--fine));
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgb(18 35 31 / 18%);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.55;
+}
+/* 左侧固定侧栏布局（layout-C）下，弹层向左展开避免溢出屏幕右缘。 */
+.layout-C .site-header .nb-sync-popover { left: 0; right: auto; }
+
+.nb-sync-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.nb-sync-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.nb-sync-live-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0 10px;
+  color: var(--muted);
+}
+.nb-sync-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+}
+.nb-sync-meta dt { color: var(--muted); }
+.nb-sync-meta dd { margin: 0; text-align: right; word-break: break-all; }
+.nb-sync-message { margin: 6px 0; color: var(--muted); word-break: break-word; }
+.nb-sync-feedback { margin: 8px 0; color: var(--ink); }
+.nb-sync-feedback.is-ok { color: #2f7a4f; }
+.nb-sync-feedback.is-warn { color: #b5651d; }
+.nb-sync-feedback.is-error { color: var(--seal, #a34032); }
+.nb-sync-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.nb-sync-action, .nb-sync-secondary {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--btn, #274b45);
+  font-size: 13px;
+  cursor: pointer;
+}
+.nb-sync-action { background: var(--btn, #274b45); color: var(--btn-text, #fff); }
+.nb-sync-secondary { background: transparent; color: var(--ink); border-color: var(--fine); }
+.nb-sync-action:disabled { opacity: 0.65; cursor: default; }
+.nb-sync-manage { margin: 10px 0 0; }
+
+/* 后台配对管理页 */
+.nb-sync-admin { display: grid; gap: 22px; max-width: 1120px; }
+.nb-sync-section p { margin: 6px 0 10px; }
+.nb-sync-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 12px 0 18px;
+}
+.nb-sync-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--fine);
+  background: var(--bg);
+  border-radius: 4px;
+}
+.nb-sync-card-label { color: var(--muted); font-size: 13px; }
+.nb-sync-card strong { font-size: 20px; font-weight: 650; }
+.nb-sync-card-sub { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.nb-sync-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 10px 0 16px; }
+.nb-sync-http-warning {
+  padding: 9px 12px;
+  border-left: 3px solid #d9822b;
+  background: rgb(217 130 43 / 10%);
+  color: var(--ink);
+}
+
+.nb-sync-table-wrap { overflow-x: auto; margin: 8px 0 6px; }
+.nb-sync-table { min-width: 760px; }
+.nb-sync-table th, .nb-sync-table td { vertical-align: top; padding: 9px 10px; }
+.nb-sync-code { font-size: 12px; word-break: break-all; }
+.nb-sync-hint { color: var(--muted); font-size: 12px; }
+.nb-sync-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.nb-sync-badge.is-online { background: rgb(47 143 91 / 14%); color: #237045; }
+.nb-sync-badge.is-offline { background: var(--subtle); color: var(--muted); }
+.nb-sync-revoke {
+  padding: 4px 10px;
+  border: 1px solid var(--seal);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--seal);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nb-sync-revoke:disabled { opacity: 0.6; cursor: default; }
+
+.nb-sync-pair-form { display: grid; gap: 12px; max-width: 560px; margin-top: 12px; }
+.nb-sync-pair-form label { display: grid; gap: 6px; font-weight: 600; }
+.nb-sync-pair-form input {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong, var(--fine));
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 400;
+}
+.nb-sync-token-result {
+  margin: 18px 0;
+  padding: 16px 18px;
+  border: 2px solid var(--accent, #274b45);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.nb-sync-token-warning { color: var(--seal, #a34032); font-size: 15px; }
+.nb-sync-token-field { display: grid; gap: 6px; font-weight: 600; margin-top: 10px; }
+.nb-sync-token-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  font: 13px/1.5 var(--mono, monospace);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong, var(--fine));
+  border-radius: 4px;
+  resize: vertical;
+}
+.nb-sync-pairing-file { color: var(--muted); font-size: 13px; }
+.nb-sync-steps { padding-left: 22px; line-height: 1.8; }
+.nb-sync-steps code, .nb-sync-section > p code {
+  padding: 1px 5px;
+  background: var(--subtle);
+  border-radius: 3px;
+  font-size: 0.92em;
+}
+
+@media (max-width: 640px) {
+  .nb-sync-label { font-size: 12px; }
+  .nb-sync-trigger { padding-inline: 6px; gap: 5px; }
+  .nb-sync-popover { right: -40px; }
+}
