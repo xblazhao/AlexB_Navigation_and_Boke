@@ -2,7 +2,7 @@
 
 AlexB 是可自托管的浏览器起始页和 Markdown 博客。你可以在网页管理文章、笔记、电子书和项目，也可以在 Windows 上使用 AlexNote 离线写作、向博客投稿，或在两端同步个人待办。
 
-[下载 v2.4.1](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/tag/v2.4.1) · [发行说明](RELEASE.md) · [首次部署](#首次部署) · [旧站升级](#旧站升级) · [开发指南](docs/developer-guide.md)
+[下载 v2.4.1](https://github.com/xblazhao/AlexB_Navigation_and_Boke/releases/tag/v2.4.1) · [发行说明](RELEASE.md) · [首次部署](#首次部署) · [旧站升级](#旧站升级) · [二次开发入门](docs/项目解读与二次开发手册.md) · [开发指南](docs/developer-guide.md)
 
 > **已有站点升级前请先备份。** 从 v2.0.0 升级需在数据库副本上运行 `upgrade_db`。旧知识条目转为文章，正文中的链接转成显示文字，旧 Django 权限和操作历史迁入博客表。详见[栏目迁移与电子书](docs/library-and-catalog.md)。
 
@@ -82,10 +82,22 @@ if ($LASTEXITCODE) { throw '数据库检查失败' }
 
 ## 开发与测试
 
-源码默认使用 JDK 25，发行包按 Java 21 兼容目标构建。需要 Maven 3.9.x、Node.js 22.12+ 和 PostgreSQL 工具。将 `initdb` 和 `pg_ctl` 加入 PATH，或设置 `PG_BIN` 指向 PostgreSQL 的 bin 目录。运行集成测试的系统账号需要能创建临时数据库集群。
+**第一次读这个项目，建议从[项目解读与二次开发手册](docs/项目解读与二次开发手册.md)开始。** 手册从文章列表上的一句说明讲起，带你找到 Vue 模板、Java 方法和数据库查询。源码中的中文注释解释了发布状态、草稿冲突、电子书续读和多设备同步等处理细节。
+
+| 想做的事 | 从这里开始 |
+| --- | --- |
+| 在 Windows 上使用模拟数据练习 | [启动一份临时博客](docs/项目解读与二次开发手册.md#启动一份练习站) · [三个上手练习](docs/项目解读与二次开发手册.md#三个上手练习) |
+| 从页面追到后端 | [跟着一篇文章读代码](docs/项目解读与二次开发手册.md#跟着一篇文章读代码) · [后台写作和发布](docs/项目解读与二次开发手册.md#后台写作和发布) |
+| 查找要改的文件和数据表 | [博客开发指南](docs/developer-guide.md) · [笔记本开发索引](docs/alexnote-development.md) · [数据库表清单](docs/database-tables.md) |
+
+### 从源码构建
+
+以下命令获取带有最新注释和手册的 `main` 分支。若要复现 v2.4.1 发行时的源码，请把第一行的 `--branch main` 换成 `--branch v2.4.1`。已有本地仓库可跳过克隆步骤。
+
+源码默认使用 JDK 25，发行包按 Java 21 兼容目标构建。需要 Maven 3.9 或更高版本、Node.js 22.12+ 和 PostgreSQL 工具。将 `initdb` 和 `pg_ctl` 加入 PATH，或设置 `PG_BIN` 指向 PostgreSQL 的 bin 目录。运行集成测试的系统账号需要能创建临时数据库集群。
 
 ```sh
-git clone --branch v2.4.1 https://github.com/xblazhao/AlexB_Navigation_and_Boke.git
+git clone --branch main https://github.com/xblazhao/AlexB_Navigation_and_Boke.git
 cd AlexB_Navigation_and_Boke
 npm --prefix frontend ci
 npm --prefix frontend run build
@@ -102,6 +114,8 @@ mvn "-Djava.version=21" clean verify
 | [src/main/java/cn/alexb/blog](src/main/java/cn/alexb/blog/) | Spring Boot 控制器、业务服务、权限、事务和维护命令 |
 | [src/main/resources/mapper](src/main/resources/mapper/) | MyBatis 业务查询、更新与结构升级 |
 | [src/test](src/test/) | PostgreSQL 隔离测试、页面和 Java 规约检查 |
+| [UpNote本地笔记本](UpNote本地笔记本/) | Windows 桌面窗口、本地服务、离线笔记和同步 |
+| [scripts](scripts/) | 文件索引检查和隔离联调工具，参见[提交前检查](docs/项目解读与二次开发手册.md#提交前检查) |
 
 ## Docker
 

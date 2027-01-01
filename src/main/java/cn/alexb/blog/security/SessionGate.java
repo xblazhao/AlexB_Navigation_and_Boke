@@ -534,6 +534,7 @@ public class SessionGate extends OncePerRequestFilter {
             return;
         }
         String authorization = request.getHeader("Authorization");
+        // 网页表单用 CSRF 令牌确认提交来源。同步客户端使用独立的 Bearer 身份，下面还要检查账号和工作人员权限。
         boolean bearerCsrf = syncPath
                 && authorization != null
                 && authorization.startsWith("Bearer ");
@@ -556,6 +557,7 @@ public class SessionGate extends OncePerRequestFilter {
                     actor.id() == 0 ? "同步身份无效或已过期，请重新配对。" : "笔记本同步仅对工作人员开放。");
             return;
         }
+        // 这里只判断能否进入后台。查看、修改或删除具体记录，还要在对应控制器检查模型权限。
         if (admin && !path.equals("/admin/login/") && !user(request).staff()) {
             var destination =
                     (path.equals("/admin") ? "/admin/" : path)

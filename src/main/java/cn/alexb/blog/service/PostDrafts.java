@@ -87,6 +87,7 @@ public class PostDrafts {
         String snapshot = db.json(fields);
         return db.transaction(
                 () -> {
+                    // 先比对正式文章的修改时间，再比对自动保存副本的版本。两次检查分别防止覆盖已发表内容和另一窗口的新输入。
                     requireCurrent(postId, baseUpdated);
                     int updated =
                             currentRevision.isEmpty()
@@ -107,6 +108,7 @@ public class PostDrafts {
                                             owner,
                                             postId,
                                             currentRevision);
+                    // 更新影响零行时，客户端手里的旧版本已不能用于保存。空字符串表示没有取得新版本。
                     return updated == 1 ? revision : "";
                 });
     }

@@ -13,6 +13,7 @@
         select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])}
     </select>
 
+    <!-- 表名由后台模型指定并经过标识符校验。FOR UPDATE 让同一条记录的并发修改依次执行。 -->
     <select id="lockListRow" resultType="java.util.LinkedHashMap">
         select * from ${@cn.alexb.blog.dao.Database@identifier(args[0])} where id=#{args[1]} for update
     </select>
@@ -21,10 +22,12 @@
         select id,name from blog_category order by name
     </select>
 
+    <!-- 发布时同时设置公开时间和修改时间。条件中保留草稿检查，批量提交中已发布的文章不会重新计时。 -->
     <update id="actionUpdatePost">
         update blog_post set status='published',publish_at=#{args[0]},updated=#{args[1]} where id=#{args[2]} and status='draft'
     </update>
 
+    <!-- 撤回和取消定时都回到草稿。保留原发布时间，公开查询还会检查状态。 -->
     <update id="actionUpdatePost2">
         update blog_post set status='draft',updated=#{args[0]} where id=#{args[1]} and status in ('published','scheduled')
     </update>

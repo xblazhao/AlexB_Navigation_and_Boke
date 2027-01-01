@@ -7,6 +7,7 @@ export function gateway(index, backend = process.env.BLOG_API || 'http://127.0.0
     if (upstream.protocol !== 'http:') throw new Error('BLOG_API 需要指向内部 HTTP 地址');
     return (req, res, next) => {
         const path = req.url.split('?')[0];
+        // 以文章列表为例，/articles/ 用来打开页面，/api/articles/ 用来读取同一页的数据。转发给 Java 时只保留 /articles/。
         const api = path.startsWith('/api/');
         if (!api && /^\/(?:static\/|assets\/|src\/|@|node_modules\/|server\/document\.js|index\.html)/.test(path)) {
             return next();
@@ -34,6 +35,7 @@ export function gateway(index, backend = process.env.BLOG_API || 'http://127.0.0
             delete response.connection;
             delete response['transfer-encoding'];
             reply.on('error', fail);
+            // 只有普通页面请求才会走下面的 HTML 组装流程。下载、跳转和 JSON 必须保留各自的响应格式。
             if (api || !response['x-blog-view'] || req.method === 'HEAD') {
                 res.writeHead(reply.statusCode, response);
                 reply.pipe(res);
@@ -44,6 +46,7 @@ export function gateway(index, backend = process.env.BLOG_API || 'http://127.0.0
                 let data = '';
                 for await (const part of reply) data += part;
                 const model = JSON.parse(data);
+                // 把首次显示所需的数据放进 HTML 的 view-data。浏览器端在 src/main.js 读取，省去第二次请求。
                 let html = documentFor(await index(req.url), model);
                 if (inspect) html = await inspect(html, model, req.url);
                 delete response['content-length'];

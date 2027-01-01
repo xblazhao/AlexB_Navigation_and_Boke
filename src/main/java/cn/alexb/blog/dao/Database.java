@@ -271,6 +271,7 @@ public class Database implements AutoCloseable {
         configuration.setJdbcTypeForNull(JdbcType.NULL);
         var resolver = new PathMatchingResourcePatternResolver();
         try {
+            // 新增查询时先在资源目录的 Mapper XML 定义语句，Java 通过“命名空间.语句名”调用，例如 BlogContentMapper.listPublished。
             for (var resource : resolver.getResources("classpath*:mapper/*Mapper.xml")) {
                 try (var stream = resource.getInputStream()) {
                     new XMLMapperBuilder(stream, configuration, resource.getDescription(),
@@ -344,6 +345,7 @@ public class Database implements AutoCloseable {
      * @return 每次执行独立的参数集合
      */
     private Map<String, Object> parameters(Object[] values) {
+        // 语句名不算参数。例如 getPublished 之后依次传入时间和文章编号，XML 中分别取 args[0] 和 args[1]。
         return map("args", Arrays.stream(values).map(Database::parameter).toArray());
     }
 

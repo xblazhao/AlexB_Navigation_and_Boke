@@ -28,6 +28,7 @@ export async function loadRecords(ctx, { keepDraft = false } = {}) {
   state.rec.error = '';
   ctx.renderPanel({ preserve: false });
   try {
+    // 本地服务一次只返回一页记录。用已经收到的条数作为下一页起点，避免列表超过一页时漏掉后面的项。
     const records = [];
     for (;;) {
       const res = await api('/records', { query: { type, limit: 500, offset: records.length } });

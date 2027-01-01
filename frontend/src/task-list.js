@@ -28,13 +28,16 @@ export function sameTasks(a,b) {
 /** 按任务标识逐字段合并。删除与修改并发时保留修改，远端顺序之后追加本机新任务。 */
 export function mergeTasks(base, local, remote) {
     const index = list => new Map(list.map(t => [t.id,t]));
+    // was 是上次双方一致的内容，here 是当前设备，there 是服务器。用任务编号比较，拖动排序不会改变任务身份。
     const was = index(base), here = index(local), there = index(remote);
     const result = [];
     for (const id of new Set([...there.keys(), ...here.keys()])) {
         const old = was.get(id), left = here.get(id), right = there.get(id);
+        // 如果这边没改，就照另一边的结果处理。另一边已删除时，不把旧任务重新加回列表。
         if (equal(old,left)) { if (right) result.push(right); continue; }
         if (equal(old,right)) { if (left) result.push(left); continue; }
         if (!left || !right) { result.push(left || right); continue; }
+        // 例如电脑改了日期，手机勾了完成，两项都要留下。双方改了同一字段时，当前设备的值优先。
         const row = {id};
         for (const k of fields) row[k] = left[k] !== old?.[k] ? left[k] : right[k];
         result.push(row);
@@ -57,6 +60,7 @@ export async function exchangeTasks(owner, base, local, request, writable = true
                 throw Error('待办提交未确认，已保留本机数据。');
             return {items:merged,base:merged};
         } catch (error) {
+            // 只有版本冲突才重新读取并合并，最多尝试三轮。断网、未登录等错误交给界面提示。
             if (error.status !== 409) throw error;
         }
     }

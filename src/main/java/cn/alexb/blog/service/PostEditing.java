@@ -459,11 +459,13 @@ public class PostEditing {
                             throw new IllegalArgumentException("此链接已被另一篇文章使用。");
                         }
                     }
+                    // slug 是文章地址中可读的那一段，id 才是跨改名保持不变的编号。旧地址还要指向同一篇文章。
                     String slug = resolveSlug(id, post);
                     if (id != 0) {
                         snapshot(id);
                     }
                     var columns = map();
+                    // 需要参与历史版本比较和恢复的字段在这里集中收集。新加编辑项时还应核对表单校验和恢复逻辑。
                     for (var key : VERSION_FIELDS) {
                         columns.put(key, post.get(key));
                     }
@@ -504,6 +506,7 @@ public class PostEditing {
                     if (!sameId(owner.get("post_id"), pk)) {
                         throw new IllegalArgumentException("此链接已被另一篇文章使用。");
                     }
+                    // 标签关系单独存在 blog_post_tags。先同步关联再拍快照，历史版本才能看到本次选中的标签。
                     setTags(pk, post.get("tag_ids"));
                     snapshot(pk);
                     return pk;

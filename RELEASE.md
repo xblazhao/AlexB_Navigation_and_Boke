@@ -1,6 +1,14 @@
 # AlexB 与 AlexNote v2.4.1
 
-## 本次更新
+## 二次开发资料
+
+发行后，`main` 分支补充了中文源码注释和[项目解读与二次开发手册](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/main/docs/项目解读与二次开发手册.md)。你可以在 Windows 上启动带模拟数据的临时博客，跟着三个练习调整样式、核对接口数据和修改栏目说明。手册也列出了后台发布、在线阅读和笔记本同步的源码入口。
+
+[查看带注释的源码](https://github.com/xblazhao/AlexB_Navigation_and_Boke/tree/main) · [博客开发指南](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/main/docs/developer-guide.md) · [笔记本开发索引](https://github.com/xblazhao/AlexB_Navigation_and_Boke/blob/main/docs/alexnote-development.md)
+
+本次文档补充无需升级程序或迁移数据库。下方安装包和校验文件保持不变，GitHub 自动生成的 Source code 压缩包仍对应 `v2.4.1` 标签。
+
+## v2.4.1 功能更新
 
 - **Windows 笔记本**支持离线 Markdown 写作、分类投稿、定时发布和冲突处理。后台可以管理配对设备、请求同步并查看回执。
 - **个人待办**可在首页和 AlexNote 之间双向同步，支持截止日期、优先级和完成状态。两端分别开启后生效。修复注销账号时服务端遗留个人待办的问题。

@@ -9,6 +9,7 @@ type Entry = {ordinal: number, title: string}
 type Book = {revision: string, format: string, pages: number, title: string, author: string, get_absolute_url: string}
 
 const props = defineProps<{book: Book, chapters: Entry[], owner: string, initial: Position | null, csrf: string}>();
+// 阅读页地址使用书目的 slug，实际请求文件使用 revision。更换文件后即使书名不变，章节地址也会变化。
 const base = '/library/files/' + encodeURIComponent(props.book.revision) + '/';
 const isPdf = props.book.format === 'pdf';
 const isKindle = ['mobi','azw3'].includes(props.book.format);
@@ -16,6 +17,7 @@ const unit = isPdf ? '页' : '节';
 // 同一书目更换文件后 revision 会变化，旧进度只属于原文件和原读者。
 const key = progressKey(props.owner, props.book.revision);
 const local = typeof window === 'undefined' ? {} : stored(key, {});
+// 按最后阅读时间选起点。读者可能翻回了前面的章节，所以不能直接取最大的章号。
 const start: Position = local.changed > (props.initial?.changed || 0) ? local : props.initial || {chapter: 1, fraction: 0, changed: 0};
 const directory = shallowRef(props.chapters);
 const count = computed(() => isPdf ? props.book.pages : directory.value.length);
@@ -67,6 +69,7 @@ async function sync() {
             body: new URLSearchParams({owner: props.owner, revision: props.book.revision,
                 chapter: String(data.chapter), fraction: String(data.fraction), changed: String(data.changed)})
         });
+        // 本次保存还在路上时，读者可能又翻了页。旧请求的确认不能标记新位置已同步。
         if (latest !== data) return;
         if (!res.ok) throw Error();
         lastSaved = data.changed;
@@ -160,6 +163,7 @@ async function init() {
     error.value = '';
     loading.value = true;
     try {
+        // PDF 和 Kindle 首次打开时才加载对应解析器。已由服务器拆章的书会直接进入 load，按章节取正文。
         if (isPdf && !pdf) {
             const {openPdf} = await import('./pdf.js');
             pdf = await openPdf(base + 'source/');

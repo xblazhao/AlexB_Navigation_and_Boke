@@ -46,10 +46,12 @@
     <select id="personalTasks" resultType="java.util.LinkedHashMap">
         select revision,items from blog_personal_tasks where owner_id=#{args[0]}
     </select>
+    <!-- 清单首次写入时从版本 1 开始。若另一个设备抢先创建，保留它的记录，由 Java 通知当前设备重新合并。 -->
     <insert id="insertPersonalTasks">
         insert into blog_personal_tasks(owner_id,revision,items) values(#{args[0]},1,#{args[1]})
         on conflict(owner_id) do nothing
     </insert>
+    <!-- 检查旧版本和增加版本号必须在同一条语句中完成，避免两次保存都通过检查后互相覆盖。 -->
     <update id="updatePersonalTasks">
         update blog_personal_tasks set items=#{args[0]},revision=revision+1
         where owner_id=#{args[1]} and revision=#{args[2]}

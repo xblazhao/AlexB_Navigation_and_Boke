@@ -2,6 +2,8 @@
 
 适用于采用 Spring Boot、MyBatis 和 Vue 3 的 AlexB 博客。
 
+第一次修改项目时，建议先读[项目解读与二次开发手册](项目解读与二次开发手册.md)，跟着练习站找到页面、接口和数据库字段，再用下方索引查文件。
+
 [目录索引](#3-目录索引) · [根目录与部署](#4-根目录部署和文档) · [Java 后端](#5-java-源码和测试) · [前端](#6-前端源码) · [业务 SQL](#业务-sql-映射) · [页面模板](#前台与后台模板) · [静态资源](#8-样式图片字体和第三方资源) · [本机文件](#9-本机目录数据和生成文件)
 
 从首页改动开始，依次读 [CatalogPages.java](../src/main/java/cn/alexb/blog/web/CatalogPages.java)、[blog-home.vue](../frontend/src/views/blog-home.vue)、[portal.js](../frontend/src/portal.js) 和 [yunqi-home.css](../frontend/public/static/blog/yunqi-home.css)。遇到页面缺少数据，回到 [Pages.java](../src/main/java/cn/alexb/blog/view/Pages.java) 核对发给 Vue 的页面模型。

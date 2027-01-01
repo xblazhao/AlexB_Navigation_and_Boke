@@ -1,7 +1,9 @@
 /** 所有管理列表共用选择逻辑。单行按钮有独立表单，勾选范围只用于批量操作。 */
 export function studioList(Vue, model) {
     const {ref, shallowRef, computed, watch, onMounted} = Vue;
+    // selected 存放本页勾选的记录编号。shallowRef 只追踪整体替换，勾选时要生成一个新集合再赋值。
     const selected = shallowRef(new Set());
+    // 勾选本页所有行和选中全部筛选结果范围不同。只有显式跨页选择才把 across 设为 true。
     const across = ref(false);
     const action = ref('');
     const all = computed(() => selected.value.size === model.rows.length);
@@ -40,11 +42,13 @@ export function studioList(Vue, model) {
             return true;
         }));
     });
+    // 改选记录后，之前选的动作可能已经不适用。例如只剩已发布文章时，应清空“发布所选草稿”。
     watch(availableActions, options => {
         if (!options.some(([key]) => key === action.value)) action.value = '';
     });
     let submitting = false;
     function quickSubmit(event) {
+        // 首次点击让浏览器提交独立表单，第二次点击才拦截。真正判断旧状态能否修改的是 StudioLists.quickChange。
         if (submitting) return event.preventDefault();
         submitting = true;
         try {
@@ -59,6 +63,7 @@ export function studioList(Vue, model) {
             const key = 'alexb.quick-return';
             const state = JSON.parse(sessionStorage.getItem(key));
             sessionStorage.removeItem(key);
+            // 仅在刚才的筛选页面恢复滚动位置。过期记录或另一张列表不能影响本次浏览。
             if (state?.url === model.list_return && Date.now() - state.time < 30000)
                 requestAnimationFrame(() => window.scrollTo(0, state.y));
         } catch { /* 禁用本地存储时沿用浏览器默认位置。 */ }

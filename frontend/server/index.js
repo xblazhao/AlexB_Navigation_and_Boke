@@ -18,6 +18,7 @@ export function serve({host, port, api, inspect, prefix}) {
         }
         res.setHeader('Cache-Control', file.startsWith('assets/') ? 'public,max-age=31536000,immutable' : 'no-cache');
     }});
+    // 生产服务启动时读取入口文件。仅修改 src 下的源码不会更新这里，需要先构建 dist，再重启前端服务。
     const index = readFileSync(root + 'index.html', 'utf8');
     const channel=root+'static/alexnote/windows-x64';
     const release=existsSync(channel) ? checkRelease(channel) : null;

@@ -62,6 +62,7 @@ export function utilities(Vue, key, model = {}) {
         if (!owner || !taskCloud.value || stopped || taskSyncing.value) return;
         taskSyncing.value = true;
         try {
+            // 保存发请求前的清单。等待服务器应答时用户仍能打勾或改日期，回来后还要把这段时间的改动合进去。
             const start = normalizeTasks(tasks.value);
             const remote = await exchangeTasks(owner, taskBase, start, taskRequest);
             if (!taskCloud.value || stopped) return;
@@ -71,6 +72,7 @@ export function utilities(Vue, key, model = {}) {
                 // Never advance the merge base past the persisted task list.
                 if (!persist(key+'tasks',merged)) throw Error('浏览器无法保存待办，请保留当前页面。');
             }
+            // 下次比较以服务器确认的内容为准。merged 还可能包含刚才在浏览器里新增、尚未发出的待办。
             taskBase = remote.base;
             if (!persist(key+'taskBase',taskBase)) throw Error('浏览器无法记录待办同步进度。');
             taskMessage.value = sameTasks(merged,taskBase) ? '已同步到账号' : '有修改待同步';

@@ -31,6 +31,7 @@ function escapeText(value) {
 }
 
 function json(value) {
+    // 页面数据会嵌入 script 标签。把小于号写成 JSON 转义，避免正文里的结束标签提前截断整段数据。
     return JSON.stringify(value).replaceAll('<','\\u003c');
 }
 

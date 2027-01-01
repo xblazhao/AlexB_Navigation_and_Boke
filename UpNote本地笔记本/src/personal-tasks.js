@@ -26,6 +26,7 @@ export function changeTasks(repo,change,sync) {
   const {op,id}=change;
   const items=state.items.slice();
   const previous=items.find(item=>item.id===id);
+  // 本机界面也可能同时编辑。版本落后时，只有目标字段仍和打开时相同，才允许继续修改该字段。
   if(change.rev!==state.rev && op!=='add'){
     const fields=Object.keys(change.fields || {});
     if(op!=='edit' || !previous || !change.expected || fields.some(key=>previous[key]!==change.expected[key]))
@@ -62,6 +63,7 @@ export async function syncTasks(engine,session,pullOnly=false) {
   const {repo,db}=engine;
   const snapshot=readTasks(db);
   if(!snapshot.enabled)return;
+  // 待办绑定配对时的账号。换账号后先暂停同步，不能把旧清单发给新账号。
   const owner=String(session.user.id);
   if(snapshot.owner!==owner) {
     store(repo,{...snapshot,enabled:false,error:'待办账号不一致，已暂停同步。'});
@@ -75,6 +77,7 @@ export async function syncTasks(engine,session,pullOnly=false) {
     },!pullOnly);
     const current=readTasks(db);
     if(!current.enabled || current.owner!==owner)return;
+    // snapshot 是联网前的清单，current 是此刻的本地清单。两者之间的差异就是等待网络时又做的修改。
     const items=mergeTasks(snapshot.items,current.items,result.items);
     if (!current.error && sameTasks(items,current.items) && sameTasks(result.base,current.base) &&
         Date.now()-Date.parse(current.lastSync)<60000) return;

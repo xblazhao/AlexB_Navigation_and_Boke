@@ -100,6 +100,7 @@ internal sealed partial class Desk : Window {
         Loaded+=async delegate {
             busy=true; shell.IsEnabled=false;status.Text="正在打开本地笔记…";
             try {
+                // 窗口依赖本机 Node 服务读取笔记。先启动服务并检查应用锁，再加载笔记列表，离线使用也经过这里。
                 await service.Start();
                 var l=await service.Call("lock/status");
                 if (l.Yes("enabled") && !l.Yes("unlocked") && !await UnlockWorkspace()) return;
@@ -206,6 +207,7 @@ internal sealed partial class Desk : Window {
     }
     async Task Flush() {
         autosave.Stop();
+        // dirty 表示还有输入没写完，save 表示上次写入仍在运行。切换笔记前要等两者都结束。
         while(dirty || save!=null) {
             if (save!=null) { await save; await Task.Yield(); continue; }
             var writing=Write();
@@ -219,6 +221,7 @@ internal sealed partial class Desk : Window {
         var version=generation;
         var text=editor.Text.Replace("\r\n","\n");
         status.Text="正在保存…";
+        // 直接打开的文件写回原路径。笔记本里的笔记则发给本地服务，并附上打开时的本机版本。
         if(file!=null) file.Save(text);
         else if(current!=null) {
             var n=await service.Call("notes/"+current.Str("id"),new {title=title.Text,body=text,expectedLocalRev=current["localRev"],holdForReview=true},"PUT");
@@ -227,6 +230,7 @@ internal sealed partial class Desk : Window {
         if (current!=null && version==generation && (current.Str("title")!="" || title.Text!="")) {
             Title=title.Text==""?"AlexNote":title.Text+"  ·  AlexNote";
         }
+        // 写入期间可能又敲了几个字。只有编辑次数没变时才能清除未保存标记，否则 Flush 还要再写一遍。
         if(version==generation) {
             dirty=false;blocked=false;
             UpdateDetails();

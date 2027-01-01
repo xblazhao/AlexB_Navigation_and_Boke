@@ -34,6 +34,7 @@ export function libraryShelf(Vue, model) {
         window.removeEventListener('storage', refresh);
     });
     const formats = [...new Set(books.map(book => book.format || 'none'))].sort();
+    // 书架在浏览器里筛选已经加载的书目，匹配书名、作者和推荐语。这里不会请求整本书或检索正文。
     const shelf = Vue.computed(() => {
         const text = query.value.trim().toLocaleLowerCase();
         return books.filter(book => (!format.value || (book.format || 'none') === format.value)

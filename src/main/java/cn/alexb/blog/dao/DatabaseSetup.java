@@ -61,6 +61,7 @@ public final class DatabaseSetup {
                     if (!existing.isEmpty()) {
                         throw new IllegalStateException("初始化要求空数据库。已有站点请使用升级命令。");
                     }
+                    // 这个文件只负责创建空站的基础表。给已有站点增加字段时，也要检查升级流程，避免只在新站能运行。
                     var resource = new ClassPathResource("database/postgresql.sql");
                     try (var input = resource.getInputStream()) {
                         for (String statement :
@@ -74,6 +75,7 @@ public final class DatabaseSetup {
                         throw new IllegalStateException("无法读取数据库初始化脚本。", cause);
                     }
                     // 让新库立即显示管理后台可维护的默认栏目，管理员经独立命令创建。
+                    // 这些链接只在首次初始化时写入 blog_site。修改正在使用的网站菜单，应在站点设置中编辑。
                     var navigation = defaultNavigation();
                     db.insert(
                             "blog_site",

@@ -339,6 +339,7 @@ public class NotebookSyncService {
                     "hasMore", false,
                     "resetRequired", true);
         }
+        // 同一篇文章可能保存了多次，先按实体分组。额外多取一组只用来判断是否还有下一页。
         var groups = db.rows(M + "changeGroups", sinceXid, lastType, lastId, pageSize + 1);
         int count = Math.min(pageSize, groups.size());
         Map<Long, Map<String, Object>> representatives = new HashMap<>();
@@ -366,6 +367,7 @@ public class NotebookSyncService {
                 // 无效历史键跳过，游标仍按组边界推进。
             }
         }
+        // 有些记录会因权限等原因被跳过。是否翻页看扫描到的分组数，不能只看返回给客户端的条数。
         boolean hasMore = groups.size() > pageSize;
         String nextCursor;
         if (hasMore && count > 0) {
@@ -378,6 +380,7 @@ public class NotebookSyncService {
                                     "lastType", string(tail.get("entity_type")),
                                     "lastId", string(tail.get("entity_id"))));
         } else {
+            // 末页不再需要记住上一条记录的类型和编号，只保留下一轮从哪个事务号开始查。
             nextCursor = Long.toString(toXid);
         }
         return map(

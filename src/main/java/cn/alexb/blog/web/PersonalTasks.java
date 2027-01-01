@@ -60,6 +60,7 @@ final class PersonalTasks {
         if (owner <= 0) {
             return error(401, "请先登录。");
         }
+        // 每个账号保存一整份清单。首次读取还没有数据库记录，返回空数组和版本 0，让两端使用相同的起点。
         var row = db.optional("HomeAccountsMapper.personalTasks", owner);
         return ResponseEntity.ok(map(
                 "owner", Long.toString(owner),
@@ -80,6 +81,7 @@ final class PersonalTasks {
         if (owner <= 0) {
             return error(401, "请先登录。");
         }
+        // 实际写入哪个账号由登录身份决定。请求里的 owner 只用于发现页面打开后发生的账号切换。
         if (!Long.toString(owner).equals(payload.get("owner"))) {
             return error(409, "登录账号已切换，请重新登录。");
         }
@@ -107,10 +109,12 @@ final class PersonalTasks {
             }
             cleaned.add(map("id", id, "text", text, "due", due, "done", done, "priority", priority));
         }
+        // 只保存上面校验过的字段。若新增任务属性，网页、笔记本的 task-list.js 和这里要一起更新。
         String value = db.json(cleaned);
         int written = revision == 0
                 ? db.execute("HomeAccountsMapper.insertPersonalTasks", owner, value)
                 : db.execute("HomeAccountsMapper.updatePersonalTasks", value, owner, revision);
+        // 两台设备可能同时读到版本 3。第一台提交后变成 4，另一台再用 3 更新会影响零行，需要重新拉取再合并。
         if (written != 1) {
             return error(409, "其他设备已修改清单，请刷新重试。");
         }

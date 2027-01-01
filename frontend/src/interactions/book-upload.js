@@ -1,5 +1,6 @@
 /** 使用原生 multipart 表单提交书目。选文件时即时检查大小，避免先上传再等待错误页。 */
 export function bookUpload(Vue, model) {
+    // 文件字段来自 StudioModels，上传上限来自 EbookImport.LIMITS。这里只做即时提醒，提交后 Java 还会检查文件内容。
     const field = model.fieldsets.flatMap(group => group.fields).find(f => f.name === 'file');
     const bookIssue = Vue.ref('');
     const bookBusy = Vue.ref(false);
@@ -17,6 +18,7 @@ export function bookUpload(Vue, model) {
         else bookSelected.value = file.name + ' · ' + (file.size < 1048576
             ? Math.max(1, Math.ceil(file.size / 1024)) + ' KB' : (file.size / 1048576).toFixed(2) + ' MB');
     }
+    // 通过检查时让浏览器按表单原有方式上传文件。重复提交或选错文件时才阻止请求。
     function sendBook(event) {
         if (bookIssue.value || bookBusy.value) {
             event.preventDefault();

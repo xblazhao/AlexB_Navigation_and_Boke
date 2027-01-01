@@ -41,6 +41,7 @@ public class BlogApplication {
         Map<String, Object> settings = new LinkedHashMap<>();
         settings.put("blog.multiple-listeners", "false");
         app.setDefaultProperties(settings);
+        // 从这里区分两种启动方式。带 blog.command 时只运行维护任务，完成后退出，浏览器不会有可访问的端口。
         boolean command =
                 java.util.Arrays.stream(args)
                         .anyMatch(

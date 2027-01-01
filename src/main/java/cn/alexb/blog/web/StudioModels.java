@@ -354,6 +354,7 @@ class StudioModels {
                         if (removeBook) {
                             throw new IllegalArgumentException("更换文件和移除文件请选择一项。");
                         }
+                        // 这里只解析和验证上传文件。书目字段也全部通过后，才会在下面的事务里写入数据库。
                         upload = EbookImport.read(file);
                     }
                     shelf.fill(changes, id, upload, existing, errors);
@@ -361,6 +362,7 @@ class StudioModels {
                 values.putAll(changes);
                 if (errors.isEmpty()) {
                     var book = upload;
+                    // 只改书名时保留原件和进度。换书或移除原件时，把书目和文件放进同一事务，任一步失败都回滚。
                     long saved = book == null && !removeBook ? save(req, type, id, changes, blob, existing)
                             : db.transaction(() -> {
                                 long pk = save(req, type, id, changes, blob, existing);

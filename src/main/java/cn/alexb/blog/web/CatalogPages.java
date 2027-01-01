@@ -152,6 +152,7 @@ public class CatalogPages {
         var latest = summaries(content.posts("BlogContentMapper.listLatest", now));
         // 首页展示栏只读取带有显式置顶时间的公开作品，覆盖全部文章类型。
         var pinned = content.pinnedPosts(now);
+        // 首页主卡片优先展示第一篇置顶内容。没有置顶就取最新文章或笔记，空站允许 featured 为 null。
         var featured = (pinned.isEmpty() ? latest : pinned).stream().findFirst().orElse(null);
         var more = pinned.stream().skip(1).limit(2).toList();
         var shortcuts = homeTools.read();
@@ -160,6 +161,7 @@ public class CatalogPages {
         var user = access.user(req);
         boolean guestView = access.guestView(req);
         boolean personal = user.staff() && !guestView;
+        // 先按访问身份过滤，再把链接发给浏览器。工作人员切换访客预览后，也只能收到访客可见的链接。
         var links = shortcuts.links().stream().filter(link -> personal || !link.members()).toList();
         var notes = select(latest, p -> "note".equals(p.get("kind")));
         var day = java.time.LocalDate.now(settings.zone()).toEpochDay();
@@ -216,6 +218,7 @@ public class CatalogPages {
     @GetMapping({"/articles/", "/notes/", "/reading/"})
     ResponseEntity<String> list(HttpServletRequest req) {
         var posts = content.publicPosts();
+        // 先用公开范围筛出可见内容，再按本次地址分栏目。阅读栏目还要匹配后台绑定的分类。
         var readingBinding =
                 db.optional("CatalogPagesMapper.listSelectSiteCategoryBinding");
         return switch (req.getRequestURI()) {
@@ -840,6 +843,7 @@ public class CatalogPages {
             String intro,
             List<Map<String, Object>> posts,
             Map<String, Object> extra) {
+        // 这里的 9 是普通列表和站内搜索共用的每页数量。只想改某个栏目时，需让调用方传入不同的大小。
         var page = page(posts, req.getParameter("page"), 9);
         var parameters = new StringJoiner("&");
         req.getParameterMap()
@@ -854,6 +858,7 @@ public class CatalogPages {
         var context =
                 map("title", title, "intro", intro, "page", page, "params", parameters.toString());
         context.putAll(extra);
+        // blog-list.vue 有两种卡片。搜索读取 search_results，普通文章卡片读取 page.object_list。
         if (flag(extra.get("show_search"))) {
             context.put("search_results", previews(pageRows(page), string(extra.get("query"))));
             // 搜索结果只传展示字段与命中片段，避免在首屏嵌入每篇文章的完整正文。
@@ -879,6 +884,7 @@ public class CatalogPages {
         } catch (NumberFormatException e) {
             page = 1;
         }
+        // 沿用旧链接的规则，无法解析页码时看首页，能解析但超出范围时看末页。空列表也有第 1 页。
         if (page < 1 || page > total) {
             page = total;
         }

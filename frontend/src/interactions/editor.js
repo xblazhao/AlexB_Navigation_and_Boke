@@ -24,6 +24,7 @@ import {bindArticleLinks} from './article-links';
   remoteStatus.className = 'editor-status';
   remoteStatus.setAttribute('role', 'status');
   status.after(remoteStatus);
+  // 自动保存只记录下面这些输入框。增加可恢复字段时要同时核对 PostDrafts 的字段限制和服务端恢复逻辑。
   const controls = ['title', 'slug', 'body', 'excerpt'].map(name => form.elements[name]);
   // 从当前输入提取可恢复的草稿字段。
   const draft = () => Object.fromEntries(controls.map(control => [control.name, control.value]));
@@ -34,6 +35,7 @@ import {bindArticleLinks} from './article-links';
   let request = 0;
   let submitting = false;
   const draftApi = '/admin/editor/draft/?post=' + encodeURIComponent(form.elements.draft_post.value);
+  // base_updated 是打开正式文章时的修改时间，draft_revision 是本次工作副本的版本。两者不能混用。
   const baseUpdated = form.elements.base_updated.value;
   let revision = form.elements.draft_revision.value;
   let loaded = false;
@@ -110,6 +112,7 @@ import {bindArticleLinks} from './article-links';
         form.elements.draft_revision.value = revision;
         cached = serialized;
         remoteStatus.textContent = '服务器草稿已保存，可在其他设备恢复。';
+        // 保存请求发出后作者仍能输入。如果当前文本已变化，刚才的确认只适用于旧文本，还要再保存一次。
         if (serialized !== JSON.stringify(draft())) {
           clearTimeout(autosaveTimer);
           autosaveTimer = setTimeout(saveRemote, 1000);

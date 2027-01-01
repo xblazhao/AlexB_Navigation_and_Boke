@@ -117,6 +117,7 @@ public class ReaderPages {
             path = "/post/{slug}/",
             method = {RequestMethod.GET, RequestMethod.HEAD, RequestMethod.POST})
     ResponseEntity<String> post(HttpServletRequest req, @PathVariable String slug) {
+        // 网址中的 slug 可能是旧别名。先找到它对应的文章编号，再用带发布时间限制的查询读取正文。
         var alias = db.optional("ReaderPagesMapper.postSelectPostslug", slug);
         var post =
                 alias == null
@@ -130,6 +131,7 @@ public class ReaderPages {
             return views.missing(req);
         }
         boolean sending = req.getMethod().equals("POST");
+        // 旧书签可以跳转到新地址。向旧地址提交评论时不自动重发，以免用户在错误的页面写入。
         if (!slug.equals(post.get("slug"))) {
             if (sending) {
                 return ResponseEntity.status(405).header("Allow", "GET, HEAD").build();
@@ -260,6 +262,7 @@ public class ReaderPages {
         var body = string(post.get("body"));
         var rendered = markdown.render(body);
         var article = new LinkedHashMap<>(post);
+        // 响应里 post 只保留文章信息。正文和目录由同一次 Markdown 转换生成，模板分别读取 html 与 headings。
         article.remove("body");
         var data =
                 map(

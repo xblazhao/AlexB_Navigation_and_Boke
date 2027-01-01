@@ -1,6 +1,6 @@
 # AlexNote 2.4
 
-[博客随版本发布与回滚说明](../docs/alexnote-updates.md)
+[笔记本和同步入门](../docs/项目解读与二次开发手册.md#笔记本和同步) · [桌面端与本地服务源码索引](../docs/alexnote-development.md) · [随博客发布与回滚说明](../docs/alexnote-updates.md)
 
 正式入口为 **AlexNote.exe**。见[使用说明](使用说明.md)。Windows 主窗口用 WPF 和 AvalonEdit 管理导航、笔记列表、Markdown 编辑、分类投稿和文件阅读。图谱、同步、属性、模板和后台管理通过 WebView2 在同一个主窗口显示对应工具，桌面入口是 `public/desktop.html`。Markdown 文件保存在 data/Markdown，SQLite 负责内容恢复、标签、历史、索引和博客同步。现有配对与笔记无需重建。
 

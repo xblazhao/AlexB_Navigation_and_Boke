@@ -43,6 +43,7 @@
         insert into blog_ebook_part(revision,kind,ordinal,title,mime,content)
         values(#{args[0]},#{args[1]},#{args[2]},#{args[3]},#{args[4]},#{args[5]})
     </insert>
+    <!-- 阅读器先取标题和顺序号，点进某一章后才用 part 取对应正文。 -->
     <select id="directory" resultType="java.util.LinkedHashMap">
         select ordinal,title from blog_ebook_part where revision=#{args[0]} and kind='chapter' order by ordinal
     </select>
@@ -52,6 +53,7 @@
     <select id="binaryInfo" resultType="java.util.LinkedHashMap">
         select size,format from blog_ebook where revision=#{args[0]} and format in ('pdf','mobi','azw3')
     </select>
+    <!-- HTTP 的首字节位置为 0，数据库的 substring 从 1 开始。EbookReader 在传参前已把起点加 1。 -->
     <select id="sourceRange" resultType="java.util.LinkedHashMap">
         select substring(source from #{args[1]} for #{args[2]}) as content from blog_ebook where revision=#{args[0]}
     </select>
@@ -63,6 +65,7 @@
         from blog_ebook e join blog_librarybook b on b.id=e.book_id
         left join blog_ebook_progress p on p.revision=e.revision and p.owner_id=#{args[0]}
     </select>
+    <!-- 同一账号对同一版书只保留一条进度，最后的时间条件避免网络延迟让旧记录覆盖新记录。 -->
     <insert id="saveProgress">
         insert into blog_ebook_progress(owner_id,revision,chapter,fraction,changed)
         select #{args[0]},revision,#{args[2]},#{args[3]},#{args[4]} from blog_ebook where revision=#{args[1]}

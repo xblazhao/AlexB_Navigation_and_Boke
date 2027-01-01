@@ -36,6 +36,7 @@ export function prepareProgress(model) {
         return;
     const account = model.request.user.pk;
     const suffix = ':user:' + account;
+    // 网络不通时，当前账号尚未发出的阅读记录放在这个键下。换账号后不能继续使用上一位读者的队列。
     const queueKey = 'alexb.pending' + suffix;
     const cloud = new Map(model.reader_state.map(row => [row.item, row]));
     const pending = () => stored(queueKey, {});
@@ -48,6 +49,7 @@ export function prepareProgress(model) {
                 }) });
             if (res.status === 204 || res.status === 400) {
                 const queue = pending();
+                // 同一篇文章可能在请求期间又滚动了一屏。只清理本次请求对应的旧位置，留下较新的位置等待下次发送。
                 if (queue[row.item]?.changed === row.changed) {
                     delete queue[row.item];
                     persist(queueKey, queue);

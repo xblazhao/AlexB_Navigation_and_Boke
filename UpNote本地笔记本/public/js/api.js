@@ -14,6 +14,7 @@ let lockHandler = null;
 export function setAppLockHandler(fn) { lockHandler = fn; }
 
 function buildUrl(path, query) {
+  // 这是笔记本本机服务的地址。排查读写先查 src/server.js 的对应路由，涉及博客同步时再追到远端。
   const full = path.startsWith('/local-api') ? path : `/local-api${path.startsWith('/') ? '' : '/'}${path}`;
   if (!query) return full;
   const qs = new URLSearchParams();
@@ -29,6 +30,7 @@ export async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   headers['X-Requested-With'] = 'XMLHttpRequest';
   let body;
+  // 上传附件时要保留原始文件字节。普通表单数据才进入下面的 JSON 编码分支。
   if (options.rawBody !== undefined) {
     body = options.rawBody;
     if (!headers['Content-Type'] && options.contentType) headers['Content-Type'] = options.contentType;

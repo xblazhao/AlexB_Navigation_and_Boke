@@ -6,6 +6,7 @@
     </select>
 
     <!-- 首页摘要只使用展示字段，避免为每次首页访问传输整站正文。 -->
+    <!-- 首页卡片只读这些列。新增首页展示字段时要同时检查这里和 BlogContent 对结果的加工。 -->
     <sql id="summaryColumns">
         id,title,slug,excerpt,kind,status,pinned,pinned_at,allow_comments,
         publish_at,updated,category_id,library_book_id
@@ -35,6 +36,7 @@
         select * from blog_post where 1=1 order by publish_at desc, id desc
     </select>
 
+    <!-- 公开列表只接受已发布和已到时间的定时内容。XML 中的 &lt;= 对应 SQL 中的小于等于。 -->
     <select id="listPublished" resultType="java.util.LinkedHashMap">
         select * from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} order by publish_at desc, id desc
     </select>
@@ -47,10 +49,12 @@
         select * from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and kind='library' order by publish_at desc, id desc
     </select>
 
+    <!-- 文章详情的两个参数来自 ReaderPages.post，依次是本次检查的时间和别名对应的文章编号。 -->
     <select id="getPublished" resultType="java.util.LinkedHashMap">
         select * from blog_post where status in ('published','scheduled') and publish_at &lt;= #{args[0]} and id=#{args[1]} order by publish_at desc, id desc
     </select>
 
+    <!-- 按主键读取时不限制发布状态。草稿编辑需要此查询，访客阅读全文请用上面的 getPublished。 -->
     <select id="getById" resultType="java.util.LinkedHashMap">
         select * from blog_post where id=#{args[0]} order by publish_at desc, id desc
     </select>

@@ -13,6 +13,7 @@ import {styles} from '../server/document.js';
 
 /** 直接从静态入口加载时，经同源 API 请求当前路径。 */
 async function start() {
+    // 从前端网关打开时，页面通常已带数据。看不到额外的 API 请求时，可在浏览器的元素面板搜索 view-data。
     const payload = document.getElementById('view-data');
     const model = payload ? JSON.parse(payload.textContent) : await loadPage(location.pathname + location.search);
     if (!payload) {
@@ -39,9 +40,11 @@ async function start() {
     const root = document.querySelector('#vue-root');
     if (!root)
         return;
+    // 先按当前登录身份合并阅读记录，再创建组件，避免首屏先出现其他身份的收藏或进度。
     prepareProgress(model);
     const {app, router} = createBlogApp(Vue, model);
     await router.isReady();
+    // 这一步才把 Vue 页面放进 #vue-root。需要查找页面按钮、绑定事件的旧脚本应排在挂载之后。
     app.mount(root);
     document.dispatchEvent(new Event('blog-mounted'));
     if (model.view === 'blog-kanju') await import('./watch-player.js');

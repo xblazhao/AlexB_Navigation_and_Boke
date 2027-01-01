@@ -115,6 +115,7 @@ public class BlogContent {
      * @return 去除原始正文后的同一列表
      */
     public static List<Map<String, Object>> summaries(List<Map<String, Object>> posts) {
+        // 直接修改每一条记录。搜索高亮等依赖完整正文的处理必须在调用此方法之前完成。
         posts.forEach(post -> post.remove("body"));
         return posts;
     }
@@ -164,12 +165,14 @@ public class BlogContent {
                         .stream()
                         .collect(Collectors.groupingBy(row -> number(row.get("post_id"))));
         for (var post : entries) {
+            // 从这里开始补齐 Vue 所用的字段。pk 是数据库 id 的别名，get_absolute_url 是拼好的访问地址。
             post.put("pk", post.get("id"));
             post.put("get_absolute_url", "/post/" + path(post.get("slug")) + "/");
             post.put("get_kind_display", KINDS.get(post.get("kind")));
             post.put("get_status_display", STATUS.get(post.get("status")));
             post.put("category", categories.get(post.get("category_id")));
             post.put("library_book", book(books.get(post.get("library_book_id"))));
+            // 列表组件按 post.tags.all 遍历。没有标签时给空列表，保持相同的数据结构。
             post.put("tags", map("all", tags.getOrDefault(number(post.get("id")), List.of())));
             post.put("pinned", flag(post.get("pinned")));
             post.put("allow_comments", flag(post.get("allow_comments")));

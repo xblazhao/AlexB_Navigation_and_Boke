@@ -65,11 +65,13 @@ class EbookReader {
                 return ReaderPages.redirect("/library/" + BlogContent.path(target.split("/")[2]) + "/read/");
             }
         }
+        // 只有书目也能出现在图书馆。进入阅读页则必须有上传文件，revision 用来标识这一版文件。
         if (book == null || book.get("revision") == null) {
             return pages.missing(request);
         }
         var revision = book.get("revision");
         long owner = access.guestView(request) ? 0 : access.user(request).id();
+        // 首次打开只传书籍信息、目录和当前读者的位置。翻页请求由前端 EbookReader.vue 根据文件类型发起。
         return pages.page(request, "blog-ebook", map(
                 "title", book.get("title"), "book", book, "route_name", "library_book",
                 "chapters", db.rows("EbookMapper.directory", revision),
@@ -92,10 +94,12 @@ class EbookReader {
     @PostMapping("/account/ebook-progress/")
     ResponseEntity<Void> progress(HttpServletRequest request, @RequestParam long owner, @RequestParam String revision,
             @RequestParam int chapter, @RequestParam int fraction, @RequestParam long changed) {
+        // 读者可能在另一个标签页切换了账号。保存前比对本页原来的读者，避免把进度写到新账号下。
         if (owner <= 0 || access.user(request).id() != owner || access.guestView(request)) {
             return ResponseEntity.status(403).build();
         }
         long now = System.currentTimeMillis();
+        // chapter 从 1 开始，PDF 对应页码，文本对应章节号。fraction 为节内滚动位置，5000 代表一半。
         if (chapter < 1 || chapter > 1_000_000 || fraction < 0 || fraction > 10_000
                 || changed < 1 || changed > now + 300_000 || revision.length() != 36) {
             return ResponseEntity.badRequest().build();

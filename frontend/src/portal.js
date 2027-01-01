@@ -11,6 +11,7 @@ const layoutScenes = { A: 'alps', B: 'yunqi', C: 'rotterdam-blue' };
 /** 挂载后读取本机的显示偏好和时间。 */
 export function portal(Vue, model) {
     const { computed, ref, onMounted, watch, nextTick } = Vue;
+    // 同一浏览器可切换多个账号。这个前缀把当前用户的首页偏好和访客使用的那一份分开。
     const key = 'alexb.portal.' + (model.navigationAccount?.owner || 'guest') + '.';
     const auth = accountForm(Vue, model);
     const dock = shortcuts(Vue, model, key);
@@ -61,6 +62,7 @@ export function portal(Vue, model) {
     const iconCount = computed(() => layout.value === 'C' ? 6 : 7);
     const visible = computed(() => dock.filtered.value.slice(0, iconCount.value));
     /** 内容模块按后台顺序展示，空模块回退到功能入口。 */
+    // 后台决定模块的顺序和可用范围。这里再按内容过滤，例如没有最近阅读或最近链接时隐藏最近记录。
     const modules = computed(() => model.modules.filter(k => {
         if (k === 'systems')
             return model.system_links.length > 0;
@@ -122,6 +124,7 @@ export function portal(Vue, model) {
                     return;
                 }
                 const data = await response.json();
+                // 输入框已换关键词或切换搜索引擎时，旧的联想词即使先前请求成功也不能再显示。
                 if (turn !== hintTurn || requested !== current)
                     return;
                 live.value = (Array.isArray(data.items) ? data.items : []).filter((item) => typeof item === 'string' && item.trim()).slice(0, 8);

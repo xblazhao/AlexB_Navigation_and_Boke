@@ -161,6 +161,7 @@ public class Markdown {
                 Jsoup.parseBodyFragment(renderer.render(parser.parse(transformed.toString())));
         document.outputSettings().prettyPrint(false);
         List<List<String>> outline = new ArrayList<>();
+        // 目录链接和正文标题共用同一个锚点。按出现顺序编号，两个同名小节也能分别跳转。
         for (Element heading : document.select("h1,h2,h3,h4,h5,h6")) {
             var anchor = "section-" + (outline.size() + 1);
             heading.attr("id", anchor);
@@ -174,6 +175,7 @@ public class Markdown {
                             headingText.replaceAll("[\u0060*_~]", ""),
                             heading.normalName()));
         }
+        // 为表格单独提供横向滚动区域。手机上即使表格很宽，也不需要让整篇正文一起横向滚动。
         for (Element table : document.select("table")) {
             table.wrap("<div class=\"table-scroll\" tabindex=\"0\"></div>");
         }

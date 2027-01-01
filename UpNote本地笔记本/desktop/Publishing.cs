@@ -109,6 +109,7 @@ internal sealed partial class Desk {
         if(!form.Configured) {await OpenTools("syncSettings");return;}
         if(form.Conflict) {await OpenTools("conflicts");return;}
         if(form.Stale) {ClosePublication(false);await OpenPublication();return;}
+        // 表单记录的是打开时选中的笔记。下面保存编辑内容后还会核对编号，避免切换笔记后误传另一篇。
         string topic="notes/"+Uri.EscapeDataString(form.Id);
         string response="";
         bool failed=false,confirmed=false;
@@ -119,6 +120,7 @@ internal sealed partial class Desk {
             if(form!=publication || form.Id!=current.Str("id"))throw new InvalidOperationException("当前笔记已改变，请重新选择。");
             var data=form.Request(current);
             form.Feedback("正在提交这一篇…");status.Text="正在提交到博客…";
+            // 这里先调用本机服务。仓库和同步引擎负责与博客通信，桌面窗口根据回执更新投稿状态。
             var result=await service.Call(topic+"/upload?wait=1",data);
             confirmed=!result.Yes("pending") && !result.Yes("dirty") && result.Str("remoteId")!="";
             if(confirmed) {

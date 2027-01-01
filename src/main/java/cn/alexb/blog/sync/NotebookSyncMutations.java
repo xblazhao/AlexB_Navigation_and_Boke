@@ -250,6 +250,7 @@ public class NotebookSyncMutations {
     private Map<String, Object> applyOneSafe(
             Account account, Map<String, Object> raw, String origin) {
         String mutationId = string(raw.get("mutationId")).strip();
+        // mutationId 标记一次提交，文章编号标记一篇文章。网络超时后重发同一次提交，应沿用原提交编号。
         if (mutationId.isEmpty()) {
             mutationId = UUID.randomUUID().toString();
         }
@@ -262,6 +263,7 @@ public class NotebookSyncMutations {
                 final String mid = mutationId;
                 var result = db.transaction(
                         () -> applyInTransaction(account, mid, clientKey, type, id, raw, origin, cleanupHolder));
+                // 磁盘文件不能随数据库事务一起回滚，等数据库确认删除成功后再尝试清理文件。
                 if (cleanupHolder[0] != null) {
                     try {
                         assets.deleteDrive(cleanupHolder[0]);
@@ -378,6 +380,7 @@ public class NotebookSyncMutations {
             }
         } else if (lock.entityId() != null) {
             db.execute(M + "ensureState", type, lock.entityId());
+            // 客户端编辑期间，网页端可能也保存过。锁定后再读当前版本，才能判断客户端基于哪一版做的修改。
             long currentVersion = store.stateVersion(type, lock.entityId(), 1L);
             if (currentVersion != baseVersion) {
                 throw new VersionConflictException(lock.entityId(), currentVersion);

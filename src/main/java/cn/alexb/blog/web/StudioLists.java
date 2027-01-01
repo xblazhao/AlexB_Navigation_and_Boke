@@ -138,6 +138,7 @@ class StudioLists {
         if (!account.view(name)) {
             return forbidden();
         }
+        // admin-list.vue 中点击状态会提交 quick。先处理这一行并直接返回，下面的筛选和批量动作不参与本次请求。
         if ("POST".equals(req.getMethod()) && req.getParameter("quick") != null) {
             return quickChange(req, model, account);
         }
@@ -707,6 +708,7 @@ class StudioLists {
         String version = row.get("id") + ":" + state + ":" + string(row.get("updated"));
         switch (name) {
             case "post" -> {
+                // state 是这一行现在的状态，action 是点击后要做的事。回收站的文章先恢复为草稿，不能一步公开。
                 String action = switch (state) {
                     case "draft" -> "publish";
                     case "trash" -> "recover";
@@ -718,6 +720,7 @@ class StudioLists {
                     default -> "scheduled".equals(state) && !isLive(row, Instant.now())
                             ? "取消定时发布并撤回为草稿" : "撤回为草稿";
                 };
+                // 这里的键要和列表列名一致。Vue 用列名找按钮，显示当前状态，悬停提示才显示下一步动作。
                 result.put("state", quickOption(version, action, label));
                 if (!"trash".equals(state)) {
                     boolean pinned = flag(row.get("pinned"));
@@ -780,10 +783,12 @@ class StudioLists {
             return ResponseEntity.badRequest().build();
         }
         return db.transaction(() -> {
+            // 先锁定记录，再按数据库里的当前状态重新生成可选操作。若其他窗口刚改过，原按钮携带的值就会失效。
             var row = db.optional("StudioListsMapper.lockListRow", model.table(), id);
             if (row != null) {
                 for (var option : quickOptions(model.key(), row).values()) {
                     if (value.equals(option.get("value"))) {
+                        // 单行操作也走批量修改的业务规则，只把已经核对过的这一条记录交给它。
                         change(req, model, List.of(row), option.get("action"));
                         return redirect(listReturn(req, model));
                     }

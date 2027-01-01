@@ -121,6 +121,7 @@ public final class EbookImport {
         try {
             var source = file.getBytes();
             var title = fallback(name.substring(0, dot), "未命名书目");
+            // EPUB 在服务端拆分成章节和插图。PDF 和 Kindle 保留原文件结构，前端阅读器再按格式处理。
             if (format.equals("epub")) {
                 return EpubImport.read(name, source, title);
             }
@@ -128,6 +129,7 @@ public final class EbookImport {
                 return pdf(name, source, title);
             }
             if (Set.of("mobi", "azw3").contains(format)) {
+                // 此处只验证容器。目录由浏览器里的 kindle-worker.js 解析，因此这里返回的章节列表为空。
                 validateKindle(source);
                 return new Book(name, format, source, title, "", 0, List.of(), List.of());
             }

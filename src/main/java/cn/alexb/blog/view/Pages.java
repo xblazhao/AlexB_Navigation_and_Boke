@@ -116,6 +116,7 @@ public class Pages {
             Map<String, Object> context,
             int status,
             Map<String, String> headers) {
+        // 例如 blog-list 对应 views/blog-list.vue。名称以 admin- 开头的页面共用后台外壳和缓存规则。
         boolean admin = view.startsWith("admin-");
         var site = content.site();
         var display = admin ? Map.<String, Object>of() : presentation.read();
@@ -179,6 +180,7 @@ public class Pages {
         if (admin || view.equals("blog-home")) {
             ctx.put("perms", user.templatePermissions());
         }
+        // 控制器传来的字段合并到页面顶层。列表模板直接读取 page，新增字段前应检查是否覆盖了上面的公共字段。
         ctx.putAll(context);
         if (!admin && !flag(ctx.get("preview"))) {
             ctx.put("public_notice", display.get("notice"));
@@ -220,6 +222,7 @@ public class Pages {
         var builder =
                 ResponseEntity.status(status)
                         .contentType(MediaType.APPLICATION_JSON);
+        // 前端网关用此响应头识别页面模型。普通 JSON 接口和文件下载不带它，浏览器会直接收到原始响应。
         builder.header("X-Blog-View", view)
                 .header("X-Content-Type-Options", "nosniff")
                 .header("X-Frame-Options", "DENY")

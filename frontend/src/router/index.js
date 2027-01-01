@@ -23,12 +23,14 @@ export function createBlogRouter(view, model, history = createWebHistory()) {
     router.beforeResolve(async (to, from) => {
         if (!from.matched.length || to.path !== from.path || model.view !== 'blog-list') return;
         if (to.fullPath.split('#')[0] === from.fullPath.split('#')[0]) return;
+        // 连续换页时，较早的请求可能更晚返回。取消旧请求，并在收到结果后再检查是否已取消。
         pending?.abort();
         const controller = new AbortController();
         pending = controller;
         try {
             const next = await loadPage(to.fullPath, controller.signal);
             if (controller.signal.aborted) return false;
+            // 切换了页面类型或登录账号时，重新加载整个页面，让导航、权限和阅读记录使用同一份身份信息。
             if (next.view !== model.view || next.request.user.pk !== model.request.user.pk) {
                 location.assign(to.fullPath);
                 return false;

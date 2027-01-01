@@ -254,10 +254,12 @@ public class EditorialPages {
             HttpServletRequest req, long owner, long postId, long draftKey, Map<String, Object> post) {
         return db.transaction(
                 () -> {
+                    // 编辑页带回打开文章时的修改时间。另一位作者先保存后，这个旧表单必须先处理冲突。
                     if (req.getParameter("base_updated") != null) {
                         drafts.requireCurrent(postId, param(req, "base_updated"));
                     }
                     long id = editing.save(postId, post);
+                    // 只有正文、标签和版本写入成功才走到这里。传入的是本次提交的草稿版本，其他窗口的新草稿应当保留。
                     drafts.finish(owner, draftKey, param(req, "draft_revision"));
                     return id;
                 });

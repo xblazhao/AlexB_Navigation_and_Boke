@@ -15,6 +15,7 @@ import { notebookSync, notebookSyncAdmin } from './interactions/notebook-sync';
 import { createBlogRouter } from './router/index.js';
 
 // Vite 在构建时编译本地组件，接口数据只能选择这里登记的文件。
+// Vite 在构建时收集这两个目录的组件。Java 返回 blog-list 时，下方的 view 会按同名文件查找页面。
 const components = import.meta.glob(['./views/*.vue', './components/*.vue'], { eager: true, import: 'default' });
 
 /** 为每次页面访问建立独立的组件状态和路由。 */
@@ -85,6 +86,7 @@ export function createBlogApp(Vue, model, history) {
         ...(components['./views/' + name + '.vue'] || components['./components/' + name + '.vue']),
         props,
         setup: (parameters) => {
+            // 模板中的 title、page 等来自页面数据，str、url 等来自 helpers。查找一个名字时可从这两处入手。
             const data = { ...state, ...helpers };
             // 将交互状态限制在对应页面，共享外壳只注册本次请求需要的交互。
             if (name === 'blog-home')
@@ -124,6 +126,7 @@ export function createBlogApp(Vue, model, history) {
             return data;
         }
     });
+    // shell 决定共用的导航和页面框架，view 决定中间显示哪个页面。例如文章列表用 blog-base 包住 blog-list。
     const app = Vue.createApp(view(model.shell));
     const router = createBlogRouter(view, state, history);
     app.use(router);
@@ -135,6 +138,7 @@ export function createBlogApp(Vue, model, history) {
     if (model.shell === 'admin-shell')
         app.component('studio-header', view('admin-header'));
     if (model.view === 'blog-list') {
+        // blog-list 的循环每次取出一篇文章，通过 :post 传给 blog-entry。这里的参数名必须和模板一致。
         app.component('blog-entry', view('blog-entry', ['post']));
         app.component('search-result', view('blog-search_result', ['result']));
         app.component('search-fragments', view('blog-search_fragments', ['parts']));
