@@ -13,6 +13,7 @@ export function driveShare(Vue) {
             /** 局域网 HTTP 页面可能不支持剪贴板 API，此时保留手动复制途径。 */
             async function copyLink() {
                 try {
+                    // 剪贴板操作是异步的，只有等待写入成功后才显示已复制。浏览器不允许写入时会进入异常处理。
                     await navigator.clipboard.writeText(props.value);
                     copied.value = true;
                     window.clearTimeout(reset);

@@ -16,6 +16,7 @@ async function start() {
     // 从前端网关打开时，页面通常已带数据。看不到额外的 API 请求时，可在浏览器的元素面板搜索 view-data。
     const payload = document.getElementById('view-data');
     const model = payload ? JSON.parse(payload.textContent) : await loadPage(location.pathname + location.search);
+    // 直接打开静态入口时没有网关生成的页面头，需在浏览器补上标题、正文样式类和本页 CSS。
     if (!payload) {
         document.title = model.metadata.title;
         document.body.className = (model.body_class || '') + (model.popup ? ' popup' : '');
@@ -43,10 +44,12 @@ async function start() {
     // 先按当前登录身份合并阅读记录，再创建组件，避免首屏先出现其他身份的收藏或进度。
     prepareProgress(model);
     const {app, router} = createBlogApp(Vue, model);
+    // 路由要先根据当前网址选好组件。等它就绪再挂载，首次渲染时外壳里的 router-view 才有对应页面。
     await router.isReady();
     // 这一步才把 Vue 页面放进 #vue-root。需要查找页面按钮、绑定事件的旧脚本应排在挂载之后。
     app.mount(root);
     document.dispatchEvent(new Event('blog-mounted'));
+    // 动态 import 只在进入看剧页时加载视频模块，访问普通文章不必下载播放器代码。
     if (model.view === 'blog-kanju') await import('./watch-player.js');
     bindListNavigation(router, model);
     bindHeader();

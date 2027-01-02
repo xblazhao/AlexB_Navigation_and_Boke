@@ -6,6 +6,7 @@ export function bookUpload(Vue, model) {
     const bookBusy = Vue.ref(false);
     const bookSelected = Vue.ref('');
     function selectBook(event) {
+        // files 是用户选中的文件集合，取第一项即可。用户取消选择时可能没有文件，下面先清空旧提示再返回。
         const file = event.target.files?.[0];
         bookIssue.value = '';
         bookSelected.value = '';
@@ -33,6 +34,7 @@ export function bookUpload(Vue, model) {
         if (bookSelected.value) bookBusy.value = true;
     }
     Vue.onMounted(() => {
+        // 浏览器后退时可能直接恢复之前的表单和按钮状态。pageshow 会在这种恢复时触发，让用户可以重新上传。
         window.addEventListener('pageshow', () => { bookBusy.value = false; });
     });
     return {bookBusy, bookIssue, bookSelected, selectBook, sendBook};

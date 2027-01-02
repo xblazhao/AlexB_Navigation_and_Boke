@@ -7,6 +7,7 @@
 }
 
 /* 跨页与主题切换均使用渐隐渐显，减少正文和标题叠加移动。 */
+/* no-preference 表示用户没有要求减弱动画。把过渡放进这个条件，关闭动画时仍保留内容本身。 */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   .site-header { view-transition-name: site-header; }
@@ -105,6 +106,7 @@
 
 .section-title a { display: inline-flex; gap: 4px; align-items: center; }
 .section-title a span[aria-hidden], .entry-link span[aria-hidden] { display: inline-block; }
+/* 限制到能悬停、能精确指向的设备，避免手机轻触一次后链接一直停在鼠标悬停的外观。 */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .section-title a span[aria-hidden], .entry-link span[aria-hidden] { transition: transform var(--motion-feedback) var(--ease-out); }
   .section-title a:hover span[aria-hidden], .entry-link:hover span[aria-hidden] { transform: translate(2px, -2px); }

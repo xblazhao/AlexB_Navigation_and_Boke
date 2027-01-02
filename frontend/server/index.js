@@ -9,6 +9,7 @@ import {gateway} from './gateway.js';
 /** 生产入口只提供 Vite 构建目录，同源转发原有表单、下载和 JSON 接口。 */
 export function serve({host, port, api, inspect, prefix}) {
     const root = fileURLToPath(new URL('../dist/', import.meta.url));
+    // sirv 负责从构建目录读取文件。浏览器能否复用上次下载的内容，取决于下面按路径设置的缓存响应头。
     const files = sirv(root, {etag:true, setHeaders(res, file) {
         if (file.startsWith('/static/alexnote/')) {
             res.setHeader('Cache-Control', file.endsWith('.zip') ? 'public,max-age=31536000,immutable' : 'no-store');
@@ -30,6 +31,7 @@ export function serve({host, port, api, inspect, prefix}) {
             res.writeHead(403).end();
             return;
         }
+        // 请求先经过网关。静态资源分支调用 next 时，才执行这里传入的回调去找文件。
         proxy(req,res,() => files(req,res));
     });
     server.listen(port, host, () => console.log('Blog frontend http://' + host + ':' + server.address().port));

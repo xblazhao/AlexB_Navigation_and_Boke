@@ -9,6 +9,7 @@ export function createBlogRouter(view, model, history = createWebHistory()) {
     const router = createRouter({
         history,
         routes: [
+            // path 匹配地址，component 决定在外壳中显示什么。搜索、文章、笔记三条路径共用列表模板，内容由模型区分。
             { name: 'home', path: '/', component: page('blog-home') },
             { name: 'search', path: '/search/', component: page('blog-list') },
             { name: 'articles', path: '/articles/', component: page('blog-list') },
@@ -20,6 +21,7 @@ export function createBlogRouter(view, model, history = createWebHistory()) {
         ]
     });
     let pending;
+    // beforeResolve 在确认跳转前运行。例如页码从 1 变成 2 时，path 没变，带查询参数的 fullPath 变了。
     router.beforeResolve(async (to, from) => {
         if (!from.matched.length || to.path !== from.path || model.view !== 'blog-list') return;
         if (to.fullPath.split('#')[0] === from.fullPath.split('#')[0]) return;
@@ -52,10 +54,12 @@ export function bindListNavigation(router, model) {
     document.addEventListener('submit', event => {
         const form = event.target;
         if (!form.matches('.site-search') || event.defaultPrevented) return;
+        // 阻止表单按默认方式刷新整页。FormData 按控件的 name 收集值，再由 URLSearchParams 编成查询字符串。
         event.preventDefault();
         router.push(location.pathname + '?' + new URLSearchParams(new FormData(form)));
     });
     document.addEventListener('click', event => {
+        // 事件会从子元素冒泡到 document。即使点中链接里的图标，closest 也能沿父节点找到对应的链接。
         const link = event.target.closest('.pagination a, .search-topics a, .search-empty a');
         if (!link || event.defaultPrevented || event.button || event.altKey || event.ctrlKey ||
             event.metaKey || event.shiftKey || link.target || link.origin !== location.origin ||

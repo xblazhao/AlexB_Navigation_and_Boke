@@ -9,6 +9,7 @@ function withMetadata(bytes, first, buffer) {
     copy.set([69, 88, 84, 72, 0, 0, 0, 12, 0, 0, 0, 0], end);
     copy.set(bytes.subarray(end), end + 12);
     const view = new DataView(copy.buffer);
+    // 在文件前部插入元数据会把后续内容向后推。记录表里的偏移量也要跟着变，否则解析器会从错误位置读取。
     const count = buffer.getUint16(76);
     for (let i = 1; i < count; i++) {
         const offset = 78 + i * 8;
@@ -41,6 +42,7 @@ async function openKindle(bytes) {
     spine = book.getSpine();
     if (!spine.length) throw Error('没有找到 Kindle 正文。');
     const toc = new Map();
+    // 目录可以有多层，递归遍历把子目录也收集进来。章节的实际阅读顺序仍由 spine 决定。
     function collect(entries) {
         for (const item of entries || []) {
             try {
@@ -64,6 +66,7 @@ self.onmessage = async ({data}) => {
         if (data.bytes) {
             self.postMessage({id: data.id, value: await openKindle(data.bytes)});
         } else {
+            // 界面章号从 1 开始，数组下标从 0 开始。取到对应章节后，回复中带上原请求的 id，方便主线程匹配。
             const value = book.loadChapter(spine[data.number-1].id)?.html;
             if (typeof value !== 'string') throw Error();
             self.postMessage({id: data.id, value});

@@ -10,6 +10,7 @@ const inkSources = '/static/blog/yunqi/lake-960.webp 960w, /static/blog/yunqi/la
 const layoutScenes = { A: 'alps', B: 'yunqi', C: 'rotterdam-blue' };
 /** 挂载后读取本机的显示偏好和时间。 */
 export function portal(Vue, model) {
+    // 对照 blog-home.vue 阅读：ref 保存可变的页面状态，computed 从状态算出展示内容，onMounted 在页面节点就绪后运行。
     const { computed, ref, onMounted, watch, nextTick } = Vue;
     // 同一浏览器可切换多个账号。这个前缀把当前用户的首页偏好和访客使用的那一份分开。
     const key = 'alexb.portal.' + (model.navigationAccount?.owner || 'guest') + '.';
@@ -82,6 +83,7 @@ export function portal(Vue, model) {
     }
     function clearHistory() { history.value = []; persist(key + 'history', []); }
     /** 百度联想在前，其余位置留给匹配当前输入的本机搜索历史。 */
+    // 联想词先占位置，再从历史里补上匹配且不重复的词。history 标记让模板能给两种来源画不同图标。
     const hints = computed(() => {
         const typed = query.value.trim().toLowerCase();
         const fresh = engine.value === 'baidu' ? live.value : [];
@@ -92,6 +94,7 @@ export function portal(Vue, model) {
     });
     /** 停止输入片刻后向站点请求联想词；输入已经变化时丢弃迟到的响应。 */
     function requestHints() {
+        // 连续键入时先撤销还没执行的定时任务。若上一次请求已发出，还需要下面的 turn 判断响应是否过时。
         window.clearTimeout(hintTimer);
         const text = query.value.trim();
         const current = engine.value + '|' + text;
@@ -152,6 +155,7 @@ export function portal(Vue, model) {
         input?.form?.requestSubmit();
     }
     /** 方向键在候选间移动，Esc 先收起候选栏，回车选中高亮的候选。 */
+    // 键盘操作和鼠标点击共用同一份候选列表。activeHint 是当前选中的下标，负数表示尚未选中。
     function searchKey(e) {
         if (e.isComposing)
             return;
@@ -317,6 +321,7 @@ export function portal(Vue, model) {
             .concat(recentBooks(model))
             .sort((a, b) => Number(b.readAt) - Number(a.readAt));
     }
+    // 浏览器相关的初始化放在挂载后。测试在 Node 中渲染组件时没有真实窗口，也不需要启动这些监听器。
     onMounted(() => {
         tick();
         setInterval(tick, 1000);
@@ -342,6 +347,7 @@ export function portal(Vue, model) {
         }
         catch { }
         chooseBackground();
+        // 这里观察的是用户选择。把它写进本地存储后，刷新页面才能恢复；仅修改 ref 只会更新当前界面。
         watch(engine, value => localStorage.setItem(key + 'engine', value));
         watch(rotation, value => { localStorage.setItem(key + 'rotation', value); chooseBackground(); });
         watch(showLunar, value => persist(key + 'lunar', value));

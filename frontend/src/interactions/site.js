@@ -18,6 +18,7 @@
       label.textContent = '已复制';
       if (button.classList.contains('code-copy')) button.classList.add('is-done');
       clearTimeout(copyFeedback.get(button));
+      // 复制后的文字反馈只维持一小段时间。按按钮分别记录定时器，操作一个代码块不会重置另一处的按钮。
       copyFeedback.set(button, setTimeout(() => {
         label.textContent = original;
         button.classList.remove('is-done');
@@ -83,6 +84,7 @@
       banner.querySelector('span').textContent = id ? `回复 ${name}` : '';
     };
     for (const reply of document.querySelectorAll('[data-reply]')) {
+      // data-reply 保存目标评论编号，点击才调用 select。所有回复入口都可以复用同一张评论表单。
       reply.addEventListener('click', () => { select(reply.dataset.reply, reply.dataset.name); form.elements.body.focus(); });
       if (reply.dataset.reply === parent.value) select(parent.value, reply.dataset.name);
     }
@@ -126,6 +128,7 @@
     }
   };
   /** 输入变化时取消过期查询，保留已可跳转的功能项。 */
+  // 快速跳转面板从输入框取词，请求返回后交给 render 画候选项。和跳到完整搜索结果页的表单提交分开看。
   const search = () => {
     const query = input.value.trim();
     const matches = [...staticLinks.values()].filter(item => (item.title + item.url).toLowerCase().includes(query.toLowerCase()));

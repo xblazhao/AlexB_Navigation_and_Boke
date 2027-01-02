@@ -36,6 +36,7 @@
 @keyframes scene-arrival { from { opacity: .64; } to { opacity: 1; } }
 
 /* Photograph palettes */
+/* 方括号匹配根元素的 data-scene 值。脚本只需切换场景名，前面用 var() 引用色相的规则就会一起更新。 */
 :root[data-scene="industrial-amber"] { --scene-hue: 31; --scene-colorfulness: 50%; }
 :root[data-scene="teal-tide"] { --scene-hue: 171; --scene-colorfulness: 51%; }
 :root[data-scene="lavender-dunes"] { --scene-hue: 257; --scene-colorfulness: 32%; }

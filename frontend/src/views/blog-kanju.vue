@@ -6,6 +6,7 @@
     <div class="watch-head">
       <h1>看剧<span class="watch-seal" aria-hidden="true"><nav-icon name="Clapperboard" :size="16"/></span></h1>
     </div>
+    <!-- .prevent 让搜索留在当前页。筛选结果取自 kanju.js 的计算属性，页面只遍历最后得到的 items。 -->
     <form class="watch-search" role="search" @submit.prevent="search">
       <nav-icon name="Search" :size="20"/>
       <input type="search" maxlength="80" v-model="query" @input="search" aria-label="搜索片名、类型或年份"
@@ -95,6 +96,7 @@
         GitHub 短片目录暂不可用。<button @click="loadShorts">重新加载</button>
       </p>
       <div class="film-shelf" v-if="items.length">
+        <!-- show 是本轮的影片，:key 用网址标识它。列表重新排序时，同一部影片不必依赖旧的数组下标。 -->
         <article v-for="show in items" class="film" :key="show.url">
           <a :href="show.url" :title="show.title+(show.playback?' · 播放':' · 打开原站观看')" target="_blank" rel="noopener noreferrer" @click="openItem(show,$event)">
             <div class="film-image">
@@ -126,6 +128,7 @@
     <p class="watch-source">本周追剧与热播片目来自 <a href="https://kanju1.com/" target="_blank" rel="noopener noreferrer">看剧AI</a> 公开日历，按北京时间展示。备用短片来自 <a href="https://github.com/andreasbotsikas/DemoVideos" target="_blank" rel="noopener noreferrer">GitHub 的 DemoVideos</a> 和 <a href="https://github.com/stupwark995/public-hls-m3u8-test-streams" target="_blank" rel="noopener noreferrer">公开 HLS 清单</a>。</p>
   </div>
   <div v-if="notice" role="status" class="watch-notice">{{ notice }}</div>
+  <!-- ref 让脚本能调用原生对话框的 showModal。具体播放逻辑从 kanju.js 对 videoNode 的监听进入 watch-player.js。 -->
   <dialog class="watch-player" ref="player" aria-labelledby="watch-player-title" @close="clearPlayer">
     <div v-if="playing">
       <header>

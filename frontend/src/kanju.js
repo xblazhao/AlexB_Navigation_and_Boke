@@ -75,6 +75,7 @@ export function kanju(Vue, model) {
     const playerError = ref(false);
     const photos = ref({});
     const notice = ref('');
+    // 从搜索框的原始输入派生出搜索条件。computed 会跟踪读取到的响应式值，依赖变化后再计算结果。
     const term = computed(() => query.value.trim());
     const searching = computed(() => !!term.value);
     const activeKey = computed(() => day.value?.date + '/' + expanded.value);
@@ -102,6 +103,7 @@ export function kanju(Vue, model) {
             return tokens.every(token => text.includes(token));
         });
     });
+    // 先筛选再截取要展示的条目。要区分“没有匹配的影片”和“有匹配但本次只显示一部分”，可对比 filtered 与 items。
     const limit = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)));
     const items = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize));
     const loading = computed(() => view.value === '发现' ? (calendarLoading.value || (calendarError.value || searching.value) && shortsLoading.value) :
@@ -211,6 +213,7 @@ export function kanju(Vue, model) {
         visits.value = [{ ...item, opened: Date.now() }, ...visits.value.filter(row => row.url !== item.url)].slice(0, maxStored);
         if (!persist(prefix + 'history', visits.value))
             notify('此浏览器暂时无法保存观看记录。');
+        // 普通点击且支持站内播放时才阻止链接跳转。按住 Ctrl 等组合键时，仍允许浏览器自己打开链接。
         if (item.playback === item.url && event && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
             playerError.value = false;
@@ -223,6 +226,7 @@ export function kanju(Vue, model) {
         playing.value = undefined;
         playerError.value = false;
     }
+    // 这里监听的是实际的 video 节点。末尾的 flush: 'post' 表示等 Vue 更新完页面再绑定播放器。
     watch(videoNode, (element, _previous, onCleanup) => {
         const show = playing.value;
         if (!element || !show?.playback)
@@ -237,6 +241,7 @@ export function kanju(Vue, model) {
         }
         catch { /* 旧片单没有 HLS 地址时直接使用影片链接。 */ }
         if (manifest && window.playWatchStream) {
+            // 播放函数返回清理函数，交给 onCleanup。换片或移除节点时，旧视频的监听器和下载任务也会一起释放。
             onCleanup(window.playWatchStream(element, manifest, show.playback, () => { playerError.value = true; }));
         }
         else {

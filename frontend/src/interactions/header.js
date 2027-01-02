@@ -27,6 +27,7 @@ export function bindHeader() {
             }
         };
         document.addEventListener('click', dismiss);
+        // focusin 会冒泡到文档，因此用户用 Tab 键把焦点移出菜单时，即便没有鼠标点击也能收起菜单。
         document.addEventListener('focusin', dismiss);
     }
     const navigation = document.querySelector('#navigation');
@@ -36,6 +37,7 @@ export function bindHeader() {
         const isOpen = () => navigation.classList.contains('open');
         // 在退场开始时移除链接的键盘焦点，桌面宽度则始终可以访问导航。
         const show = (open) => {
+            // 第二个参数明确指定是否保留 open 类，和不带参数的反转操作不同。连续要求关闭两次也不会意外重新展开。
             navigation.classList.toggle('open', open);
             navigation.inert = mobile.matches && !open;
             menu.setAttribute('aria-expanded', String(open));

@@ -34,10 +34,12 @@ export function accountForm(Vue, model) {
         revealed.value = false;
     }
     async function submitAccount(action, event) {
+        // 用户快速连点时，第一次提交还没结束就直接返回，避免同一份表单发出两次请求。
         if (pending.value)
             return;
         const fields = new URLSearchParams();
         if (event) {
+            // currentTarget 是绑定提交事件的表单。FormData 以控件的 name 为键，下面只挑出当前接口需要的字段。
             const form = new FormData(event.currentTarget);
             for (const field of ['username', 'password', 'confirmation', 'invite', 'code']) {
                 if (form.has(field))
@@ -57,6 +59,7 @@ export function accountForm(Vue, model) {
             }
             catch { /* 本地存储关闭时仍可登录。 */ }
             // 重新请求首页，按登录后的身份计算可见网站和工具，避免继承上一位用户的状态。
+            // replace 会替换当前历史记录，并让首页按新的登录身份重新获取数据。
             location.replace('/');
         }
         catch (error) {

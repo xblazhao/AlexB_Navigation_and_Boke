@@ -3,6 +3,7 @@ export const readingKey = 'alexb:reading-list:v1';
 /** localStorage 不可用时保证首页、访客阅读操作可继续。 */
 export function stored(key, fallback) {
     try {
+        // localStorage 只存字符串。先用 JSON.parse 还原对象，读不到值或旧数据无法解析时使用调用方提供的默认值。
         return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback;
     }
     catch {
@@ -38,6 +39,7 @@ export function prepareProgress(model) {
     const suffix = ':user:' + account;
     // 网络不通时，当前账号尚未发出的阅读记录放在这个键下。换账号后不能继续使用上一位读者的队列。
     const queueKey = 'alexb.pending' + suffix;
+    // 以 row.item 为键建索引，后面可以直接查到某篇文章的某一种记录，无需每次遍历所有文章。
     const cloud = new Map(model.reader_state.map(row => [row.item, row]));
     const pending = () => stored(queueKey, {});
     /** 过期会话保留本地队列，下次打开页面继续同步。 */
@@ -61,6 +63,7 @@ export function prepareProgress(model) {
     /** 同一毫秒的连续操作仍按点击顺序写入。 */
     function save(item, data) {
         const queue = pending();
+        // 同一毫秒也可能连续操作。新记录的 changed 要比上一条大，才能判断哪次操作更新。
         const changed = Math.max(Date.now(), (queue[item]?.changed || cloud.get(item)?.changed || 0) + 1);
         const row = { item, changed, payload: JSON.stringify(data) };
         cloud.set(item, row);
@@ -84,6 +87,7 @@ export function prepareProgress(model) {
         void send(row);
     const records = new Map();
     for (const row of cloud.values()) {
+        // 比如 star:42 表示编号 42 的收藏状态。阅读位置、收藏和稍后读分开保存，在这里按文章编号重新合并。
         const [type, id] = row.item.split(':');
         if (!['read', 'star', 'later'].includes(type))
             continue;

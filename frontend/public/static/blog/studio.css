@@ -1,6 +1,7 @@
 /* 写作后台使用首页的纸色、宋体、印章与山水。仅为保留的日期和多选控件映射旧变量。
  * server/document.js 为后台加载本文件，登录、通用表单和侧栏共用布局规则。
  */
+/* 后台基础变量由下方各面板共享。只改某一处外观时优先找该面板的选择器，避免同名变量影响所有管理页面。 */
 :root {
   --studio-wrap: min(1200px, 90%);
   --studio-font: var(--sans);
@@ -209,6 +210,7 @@ a:hover { color: var(--seal); }
 }
 .studio-popover :is(a,button):hover { background: var(--subtle); color: var(--seal); }
 /* 窄屏仅在用户打开时呈现抽屉。遮罩与焦点限制由同一状态控制。 */
+/* 窄屏的展开状态由 studio-navigation.js 切换。查看手机菜单时要同时检查屏幕宽度和根元素上的状态类。 */
 @media (max-width: 1020px) {
   .studio-header { --toolbar-height: 60px; }
   .studio-topbar { gap: 8px; }
@@ -373,6 +375,7 @@ a:hover { color: var(--seal); }
 .studio-chart small, .studio-chart b { color: var(--muted); font: 500 11px/20px var(--sans); }
 .studio-chart b { grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-chart small { grid-row: 3; }
+/* @container 看的是外层容器的可用宽度，不是整个浏览器的宽度。宽屏里的小卡片也可能触发这段样式。 */
 @container (max-width: 465px) {
   .studio-chart small { font-size: 10px; grid-column: span 2; white-space: nowrap; }
   .studio-chart > div:nth-child(even) small { display: none; }
@@ -660,6 +663,7 @@ thead { background: var(--subtle); color: var(--accent); font-family: var(--seri
 .studio-popover { max-width: calc(100vw - 36px); overscroll-behavior: contain; max-height: 65dvh; overflow-y: auto; }
 .studio-popover :is(a,button):focus-visible { outline-offset: -2px; background: var(--wash); }
 .studio-utilities [data-menu][open] summary { color: var(--seal); }
+/* no-preference 下才播放菜单过渡，选择减少动态效果的用户仍能直接打开菜单。 */
 @media (prefers-reduced-motion: no-preference) {
   [data-menu] summary svg:last-child { transition: transform 180ms var(--ease-out); }
   [data-menu][open] .studio-popover {

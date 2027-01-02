@@ -4,6 +4,7 @@
 #changelist { background: transparent; border: none; padding: 0; }
 #changelist.filtered {
   display: grid;
+  /* 第一列放数据表，第二列给筛选器。minmax 让筛选栏有最小宽度，而表格可以利用剩余空间。 */
   grid-template-columns: minmax(0,1fr) minmax(170px,18%);
   align-items: start;
   gap: clamp(24px, 2.5vw, 38px);
@@ -114,6 +115,7 @@
   #changelist-filter .filter-controls { grid-column: 1 / -1; }
   #changelist-filter li a { min-height: 40px; }
 }
+/* 窄屏改的是同一批行和单元格的展示方式。字段内容或操作按钮不对时，仍应回到 admin-list.vue 检查。 */
 @media (max-width: 850px) {
   #result_list, #result_list :is(thead,tbody,tr) { display: block; }
   #result_list thead tr { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 7px; align-items: center; }

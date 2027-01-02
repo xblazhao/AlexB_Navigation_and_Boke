@@ -46,12 +46,14 @@ html:has(.post-header) { overflow-x: clip; }
 /* 宽屏两侧留给目录和阅读操作。阅读宽度仍由个人阅读设置决定。 */
 .post-wrap .reading-grid {
   display: grid;
+  /* 中间列宽度引用阅读设置，侧栏留给目录和工具。排查字号与宽度时要同时看 reading.js 写入的变量。 */
   grid-template-columns: minmax(132px, 170px) minmax(0, var(--read-width, 660px)) minmax(100px, 140px);
   align-items: start;
   justify-content: space-between;
   gap: clamp(24px,3vw,36px);
 }
 .reading-grid .toc, .reader-actions {
+  /* sticky 只在所属滚动区域内生效。目录随正文滚动到指定位置后停住，到父容器末端就不再继续跟随。 */
   position: sticky;
   top: 100px;
   padding: 8px 0;

@@ -29,6 +29,7 @@
   animation: none;
 }
 .ink-stage::after { content: none; }
+/* 选择器前加 .ink-stage 只调整水墨场景。min 取两个宽度中较小的那个，避免大屏上内容无限拉宽。 */
 .ink-stage .portal-center { width: min(46%, 720px); }
 .ink-poem {
   display: flex;
@@ -64,6 +65,7 @@
   box-shadow: none;
   transition: var(--control-transition);
 }
+/* 输入框或下拉框获得焦点时，外层搜索框也会匹配 :focus-within，整组控件因此可以共用一圈焦点提示。 */
 .ink-stage .portal-search:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
@@ -354,6 +356,7 @@
   :is(.portal-row, .portal-heading a):hover > svg:last-child { transform: translateX(2px); color: var(--seal); }
 }
 
+/* 候选词内容由 portal.js 提供，显示条件在 blog-home.vue。要调候选栏的边距或颜色才改下面的样式。 */
 /* 搜索候选栏沿用搜索框的纸色、描边和圆角：照片背景取搜索框的浅色玻璃，水墨版取纸面。 */
 .portal-search:has(.search-hints) { position: relative; }
 .search-hints {

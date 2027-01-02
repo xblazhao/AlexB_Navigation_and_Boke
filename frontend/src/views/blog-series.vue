@@ -2,6 +2,7 @@
 <!-- 公开专栏入口和含账号阅读进度的专栏详情页。
      ReadingMap 提供章节顺序，当前账号的订阅状态来自 ReaderSync。 -->
 <div class="wrap inner series-page">
+  <!-- 有 series_current 时展示某个专栏的章节和续读位置，否则走后面的 v-else 显示专栏目录。 -->
   <template v-if="series_current">
     <p><a class="text-button" href="/series/">← 全部专栏</a></p>
     <header class="series-heading panel">

@@ -10,6 +10,7 @@ export default defineConfig(({mode}) => {
     const testing = mode === 'component-test';
     const channel='public/static/alexnote/windows-x64';
     const release=existsSync(channel) ? checkRelease(channel) : null;
+    // 这些脚本由 HTML 或 src/assets.js 单独加载，所以除了 index.html，还要给它们各留一个打包入口。
     const scripts = ['theme','hero-background','motion','site','reading-list','editor','editorial'];
     const entries = Object.fromEntries(scripts.map(name => [name, 'src/interactions/' + name + '.js']));
     return {
@@ -24,6 +25,7 @@ export default defineConfig(({mode}) => {
                 }
             },
             configureServer(server) {
+                // 开发时 Vue 页面由 Vite 即时编译，固定地址的脚本却读自 dist。这就是 dev 命令先执行一次 build 的原因。
                 const legacy = sirv('dist', {dev: true});
                 server.middlewares.use((req, res, next) => {
                     if (req.url.startsWith('/assets/pdfjs/') ||
@@ -40,6 +42,7 @@ export default defineConfig(({mode}) => {
                 server.middlewares.use(gateway(() => html));
             }
         }],
+        // 组件测试只需要能在 Node 中渲染的模块。普通构建则从 HTML 入口出发，生成浏览器要下载的文件。
         build: testing ? {
             outDir: '../target/frontend-tests', emptyOutDir: true, copyPublicDir: false,
             lib: {entry:'test/component.js', formats:['es'], fileName: () => 'component.mjs'},

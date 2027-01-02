@@ -143,6 +143,7 @@ body:has(.screen-room) .site-header:not(.is-scrolled) {
 .watch-calendar { margin-bottom: 32px; }
 .week-list {
   display: grid;
+  /* 一周七天均分可用宽度。minmax 的下限是 0，单个日期的内容不会强制把这一列撑到比其他列更宽。 */
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 7px;
   margin-bottom: 18px;
@@ -264,6 +265,7 @@ body:has(.screen-room) .site-header:not(.is-scrolled) {
 @media (prefers-reduced-motion: no-preference) {
   .film h3, .film-image { transition: var(--control-transition); }
 }
+/* coarse 表示点击位置较难精确控制，常见于触屏设备。它检测的是输入方式，不是屏幕宽度。 */
 @media (pointer: coarse) {
   .screen-room .save-film { min-width: 40px; min-height: 40px; }
   .episode-tag { max-width: calc(100% - 58px); }
@@ -325,6 +327,7 @@ body:has(.screen-room) .site-header:not(.is-scrolled) {
   border: 1px solid var(--line-strong);
   border-radius: 5px;
 }
+/* ::backdrop 是原生模态对话框后面的遮罩，调它的透明度不会让播放器画面一起变淡。 */
 .watch-player::backdrop { background: #142b29a8; }
 .watch-player :is(header, footer) { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .watch-player header {

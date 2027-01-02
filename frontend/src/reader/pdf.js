@@ -24,6 +24,7 @@ export async function openPdf(url) {
         const current = turn;
         const page = await pdf.getPage(number);
         if (current !== turn) return;
+        // 先算纸张放进阅读区需要的比例，再叠加用户缩放。下方 ratio 控制画布像素密度，不是第二个阅读缩放按钮。
         const scale = width * zoom / page.getViewport({scale: 1}).width;
         const viewport = page.getViewport({scale});
         const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12000000 / (viewport.width * viewport.height)),
@@ -43,6 +44,7 @@ export async function openPdf(url) {
         target.style.height = viewport.height + 'px';
         target.replaceChildren(canvas, container);
         textLayer = new TextLayer({textContentSource: page.streamTextContent(), container, viewport});
+        // 画布负责显示页面图像，文字层负责选中和复制。因此扫描件能显示并不意味着一定能选中文字。
         try { await textLayer.render(); } catch { /* 扫描件或缺字 PDF 仍展示绘制结果。 */ }
         if (current === turn) page.cleanup();
     }
@@ -55,6 +57,7 @@ export async function openPdf(url) {
                     const dest = typeof node.dest === 'string' ? await pdf.getDestination(node.dest) : node.dest;
                     if (Array.isArray(dest)) {
                         const index = Number.isInteger(dest[0]) ? dest[0] : await pdf.getPageIndex(dest[0]);
+                        // PDF.js 的页索引从 0 计数，阅读器目录从第 1 页开始显示，转换只需在边界处加一。
                         items.push({title: node.title, ordinal: index + 1});
                     }
                 } catch { /* 忽略没有有效页码的目录项。 */ }

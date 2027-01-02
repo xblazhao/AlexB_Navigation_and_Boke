@@ -8,6 +8,7 @@
   <input type="hidden" name="profile" :value="profileText">
   <p v-for="error in errors" class="errornote" role="alert">{{ error }}</p>
   <p v-if="feedback" class="portal-message" role="status">{{ feedback }}</p>
+  <!-- disabled 作用在整组控件上。没有编辑权限时仍可查看原值，不能在这里修改；提交权限仍由后端确认。 -->
   <fieldset class="module aligned" :disabled="!editable">
     <h2>首页外观与搜索</h2>
     <div class="portal-fields">
@@ -22,6 +23,7 @@
     <h2>快捷导航与其他系统</h2>
     <p>每行可拖动排序，分组名称可自定。工作人员专用链接仅在工作人员的个人视图显示。健康地址选填，请填写自己系统允许跨域读取的状态接口。</p>
     <div data-link-rows>
+      <!-- row 是当前导航项，i 是从 0 开始的位置。编辑链接用 row，调整顺序时才需要位置。 -->
       <div class="portal-fields link-row" v-for="(row,i) in links" :key="i" data-link-row
            :draggable="editable" @dragstart="dragged=i" @dragover.prevent @drop.prevent="move(links,dragged,i)" @dragend="dragged=-1">
         <label>名称<input name="link_label" v-model="row.label" :maxlength="max_label"></label>
@@ -38,6 +40,7 @@
   </fieldset>
   <fieldset class="module aligned" :disabled="!editable">
     <h2>首页模块</h2>
+    <!-- 页面按 profile.modules 的顺序生成操作行。隐藏模块仍可从 hiddenModules 找到并重新加回。 -->
     <div class="portal-ops" v-for="(key,i) in profile.modules" :key="key"><strong>{{ moduleNames[key] }}</strong>
       <button type="button" @click="move(profile.modules,i,i-1)">上移</button><button type="button" @click="move(profile.modules,i,i+1)">下移</button>
       <button type="button" @click="profile.modules.splice(i,1)">隐藏</button>
@@ -52,6 +55,7 @@
         <label>地址标识<input v-model="s.slug" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="留空由系统生成"></label>
         <label class="series-introduction">专栏简介<textarea v-model="s.intro" maxlength="1000" rows="3"></textarea></label>
       </div>
+      <!-- $event 包含刚选中的文章，s 指向正在编辑的专栏。对应函数 chapter 在 interactions/home-tools-admin.js 中。 -->
       <select @change="chapter($event,s)"><option value="">选择公开文章添加章节</option><option v-for="post in post_options" :value="post.id">{{ post.title }}</option></select>
       <button type="button" @click="profile.series.splice(index,1)">移除专栏</button>
       <div class="portal-ops" v-for="(id,i) in s.posts"><strong>{{ i+1 }}. {{ postTitle(id) }}</strong>

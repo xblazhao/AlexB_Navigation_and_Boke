@@ -81,6 +81,7 @@ html[data-theme="dark"] {
   font-family: var(--studio-mono, var(--mono));
 }
 
+/* 字段对比按行列排版。若要改逐行正文差异的外观，请看后面的 .version-diff，而不是这张表。 */
 .version-compare {
   width: 100%;
   margin-bottom: 22px;

@@ -2,6 +2,7 @@
 <!-- 桌面侧栏和窄屏抽屉共用一份授权菜单。登录页仅显示字标和公共工具。
      菜单数据由 Studio 生成，studio-navigation.js 负责分组和抽屉交互。 -->
 <header id="header" class="studio-header">
+  <!-- v-if 决定是否创建遮罩节点。侧栏展开、点遮罩关闭等行为在 interactions/studio-navigation.js 里绑定。 -->
   <div v-if="has_permission" class="studio-scrim" aria-hidden="true"></div>
   <aside v-if="has_permission" class="studio-sidebar" id="studio-sidebar" aria-label="后台菜单">
     <div class="studio-signature">
@@ -17,6 +18,7 @@
       </div>
     </nav>
   </aside>
+  <!-- 顶栏和侧栏分开排版。面包屑中的 crumb_url 是上一级链接，当前页标题只用于标识位置。 -->
   <div class="studio-topbar">
     <button v-if="has_permission" type="button" class="sidebar-toggle" aria-controls="studio-sidebar" aria-label="切换后台菜单">
       <nav-icon name="PanelLeft" :size="21"/>

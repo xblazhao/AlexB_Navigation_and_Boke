@@ -48,6 +48,7 @@ export function shortcuts(Vue, model, key) {
     const dragged = ref('');
     const status = ref({});
     const failed = ref({});
+    // 先看 allLinks 如何拼出完整导航，再看 groups 和 filtered 如何筛选。切换分组只影响展示，不会删除其他分组。
     const allLinks = computed(() => {
         const merged = new Map();
         const hidden = new Set(prefs.value.hidden);
@@ -112,6 +113,7 @@ export function shortcuts(Vue, model, key) {
         feedback.value = '';
     }
     /** 个性化只保存三项差异，公共链接和服务状态仍由站长管理。 */
+    // 编辑前复制一份偏好作为候选值。把改动交给 commit 处理，就能把编辑中的数据和当前展示的数据区分开。
     function copyPrefs(source) {
         return { extra: [...source.extra], hidden: [...source.hidden], order: [...source.order] };
     }
@@ -134,6 +136,7 @@ export function shortcuts(Vue, model, key) {
             syncing.value = true;
             try {
                 const payload = { ...next, extra: next.extra.map(({ url, label, group }) => ({ url, label, group })) };
+                // 这里需要等待账号接口确认。网络失败和版本冲突的处理不同，出错时可以从下面的 catch 跟踪提示信息。
                 const result = await accountRequest(model, 'navigation', new URLSearchParams({
                     owner: account.owner, revision: revision.value, preferences: JSON.stringify(payload)
                 }));
@@ -252,6 +255,7 @@ export function shortcuts(Vue, model, key) {
         }
     }
     /** 鼠标拖放和窄屏上移下移共用完整顺序。 */
+    // 拖放时传的是网址而非屏幕上的下标。筛选分组后，可见列表的位置不一定等于完整列表中的位置。
     async function reorder(from, to) {
         dragged.value = '';
         if (!to || !from || from === to)
@@ -306,6 +310,7 @@ export function shortcuts(Vue, model, key) {
             if (file.size > 10 * 1024 * 1024)
                 throw Error('请选择小于 10 MB 的书签文件。');
             const doc = document.createElement('template');
+            // 浏览器把书签文件解析成节点，后续逐项提取链接。导入的是筛选后的导航数据，不是把整页书签显示在首页。
             doc.innerHTML = await file.text();
             const hidden = new Set(prefs.value.hidden);
             const existing = new Set([...links, ...prefs.value.extra].map(item => item.url));
@@ -394,6 +399,7 @@ export function shortcuts(Vue, model, key) {
     }
     const refresh = () => void loadNavigation();
     /** 其他标签页切换身份时重新获取首页，访客编辑与账号更新分别处理。 */
+    // 其他标签页也可能保存导航或切换账号。通过事件里的 key 判断改的是哪一项，避免无关设置触发更新。
     function updateFromStorage(event) {
         if (event.key === 'alexb.account.changed')
             location.reload();

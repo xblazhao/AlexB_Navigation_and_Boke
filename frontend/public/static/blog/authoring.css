@@ -9,6 +9,7 @@
   --author-input: var(--studio-input, var(--surface));
   --author-line: var(--studio-line, var(--fine));
   --author-tint: var(--studio-well, var(--subtle));
+  /* clamp 的三个值依次是下限、随屏幕变化的目标值和上限。编辑区的留白与高度都能伸缩，但不会无限增长。 */
   --author-gutter: clamp(14px, 2.6vw, 32px);
   --author-height: clamp(24rem, 58dvh, 42rem);
   --author-font: var(--sans);
@@ -170,6 +171,7 @@
 
 .authoring-page .editor-grid {
   display: grid;
+  /* 两个 1fr 平分编辑区和预览区。收起预览或进入下方窄屏断点时，再把网格改成单列。 */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 10px;

@@ -37,6 +37,7 @@ export function gateway(index, backend = process.env.BLOG_API || 'http://127.0.0
             reply.on('error', fail);
             // 只有普通页面请求才会走下面的 HTML 组装流程。下载、跳转和 JSON 必须保留各自的响应格式。
             if (api || !response['x-blog-view'] || req.method === 'HEAD') {
+                // pipe 把上游响应分块送到浏览器。下载大文件时不必先把整个文件放进一个字符串里。
                 res.writeHead(reply.statusCode, response);
                 reply.pipe(res);
                 return;
@@ -49,6 +50,7 @@ export function gateway(index, backend = process.env.BLOG_API || 'http://127.0.0
                 // 把首次显示所需的数据放进 HTML 的 view-data。浏览器端在 src/main.js 读取，省去第二次请求。
                 let html = documentFor(await index(req.url), model);
                 if (inspect) html = await inspect(html, model, req.url);
+                // JSON 已变成包含标题和脚本的 HTML，原来的字节数不再准确，交给 Node 重新处理长度。
                 delete response['content-length'];
                 response['content-type'] = 'text/html;charset=UTF-8';
                 res.writeHead(reply.statusCode, response);
@@ -62,6 +64,7 @@ export function gateway(index, backend = process.env.BLOG_API || 'http://127.0.0
         res.on('close', () => {
             if (!res.writableEnded) proxy.destroy();
         });
+        // 反方向的管道负责把浏览器提交的请求体送给 Java，例如表单字段或上传文件。
         req.pipe(proxy);
     };
 }

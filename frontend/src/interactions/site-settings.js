@@ -23,10 +23,12 @@ export function siteSettings(Vue, model) {
             ? 'id_' + name + '_add'
             : 'id_' + name + '_label_' + target)?.focus());
     }
+    // index 是当前行号，direction 决定向前还是向后移动。只调整指定分组的数据，Vue 会根据新顺序重排输入框。
     function moveSiteLink(name, index, direction) {
         move(siteLinks[name], index, index + direction);
         void Vue.nextTick(() => document.getElementById('id_' + name + '_label_' + (index + direction))?.focus());
     }
+    // 预览只请求简介的展示效果。要把修改保存成站点资料，还需要提交外层的后台表单。
     async function previewIntroduction() {
         const input = document.getElementById('id_introduction');
         if (!input || preview.busy)

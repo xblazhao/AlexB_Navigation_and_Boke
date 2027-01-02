@@ -10,6 +10,7 @@
     <div class="moyu-actions">
       <label class="moyu-search">
         <nav-icon name="Search" :size="18"/>
+        <!-- 输入值改变后，moyu.js 里的 visibleBoards 重新计算要展示的榜单。这里的搜索和重新获取榜单数据是不同操作。 -->
         <input type="search" placeholder="搜索平台或热点" aria-label="搜索平台或热点" v-model="keywords" maxlength="100">
       </label>
       <button class="moyu-refresh" type="button" @click="refreshBoards(true)" :disabled="busy">
@@ -25,6 +26,7 @@
     {{ busy?'正在获取各平台榜单…':'当前分类没有匹配的热点。' }}
     <button v-if="!busy" @click="keywords='';category='全部'">查看全部</button>
   </p>
+  <!-- 每个榜单有自己的内容和加载状态。一个平台请求失败时，在对应卡片里提示重试，其他卡片仍可阅读。 -->
   <div class="moyu-grid">
     <section class="trend-board" v-for="board in visibleBoards" :key="board.id" :data-board="board.id" :aria-busy="board.loading">
       <header>

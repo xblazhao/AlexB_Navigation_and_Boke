@@ -25,6 +25,7 @@
     <section class="studio-panel">
       <h2>校验与演练</h2>
       <p>校验文件清单、完整性、友链字段以及文章评论的关联。演练只读取上传包，建议定期在隔离环境启动完整备份。</p>
+      <!-- 上传演练要传文件本身，所以使用 multipart/form-data。它和上面的导出按钮分属不同表单，各自提交到自己的 action。 -->
       <form method="post" action="/admin/operations/backup/verify/" enctype="multipart/form-data">
         <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
         <label for="restore-archive">便携包（ZIP，48 MB 以内）</label>

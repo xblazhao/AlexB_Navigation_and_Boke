@@ -7,6 +7,7 @@ export function bindListFilters() {
         return;
     // 左侧导航展开时优先为表格保留空间，与 studio-list.css 的筛选断点保持一致。
     const narrow = matchMedia('(max-width: 1280px)');
+    // narrow 是媒体查询对象。首次按当前宽度决定是否展开，跨过断点时再由 change 事件调整，不必监听每一次缩放。
     const arrange = () => { filters.open = !narrow.matches; };
     arrange();
     narrow.addEventListener('change', arrange);

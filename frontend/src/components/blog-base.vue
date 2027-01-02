@@ -24,6 +24,7 @@
     </div>
   </div></header>
   <p v-if="public_notice" class="wrap site-notice" aria-label="站点公告">{{ public_notice }}</p>
+  <!-- 路由决定显示哪个页面。把地址和查询条件放进 key，翻页后 Vue 会重建列表组件，重新读取页面数据。 -->
   <main id="main" tabindex="-1"><router-view :key="$route.path + JSON.stringify($route.query)"></router-view></main>
   <footer class="site-footer wrap">
     <div><a class="footer-brand" :href="url('home')">{{ site?.name }}</a><p>{{ site?.footer }}</p></div>
@@ -33,6 +34,7 @@
     <a href="/privacy/">隐私说明</a>
     <button hidden type="button" class="command-opener text-button" data-command-open aria-keyshortcuts="Control+K Meta+K">快速跳转</button>
   </div>
+  <!-- data-command-panel 是 interactions/site.js 查找弹窗的标记。这里定义结构，快捷键和搜索结果由脚本处理。 -->
   <dialog class="command-panel panel" data-command-panel aria-labelledby="command-title">
     <form action="/search/" role="search">
       <header><h2 id="command-title">快速跳转</h2><button type="button" class="text-button" data-command-close>关闭</button></header>

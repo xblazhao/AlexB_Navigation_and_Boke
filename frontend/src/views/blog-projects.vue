@@ -4,6 +4,7 @@
 <div class="wrap inner">
   <div class="page-title"><h1>项目</h1><p>我正在做的和已经发布的项目。</p></div>
   <div class="project-grid">
+    <!-- 外层先处理项目数组为空的情况，再逐项生成卡片。仓库和演示入口按各自字段判断，不要求每个项目都具备两者。 -->
     <template v-if="truth(projects)"><template v-for="project in (projects)"><article class="panel project-card" :id="(&quot;project-&quot; + str(project?.pk))">
       <div class="project-head"><span class="repo-mark" aria-hidden="true">⌘</span><template v-if="truth(project?.github?.archived)"><span class="pill">已归档</span></template></div>
       <h2>{{ project?.name }}</h2><template v-if="truth(project?.display_description)"><p>{{ project?.display_description }}</p></template>

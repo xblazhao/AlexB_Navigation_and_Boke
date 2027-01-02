@@ -1,6 +1,7 @@
 /* 公共页面及后台共用的主题语义色，包括浅色和深色。
  * server/document.js 先加载色板，新增变量需同时提供明暗两套取值。
  */
+/* :root 指整个页面的根元素。这里定义的颜色变量会向下继承，正文和按钮用 var() 读取，无需重复写颜色值。 */
 :root {
   color-scheme: light;
   --ink: #1c302d;
@@ -33,6 +34,7 @@
   --canvas: var(--bg);
   --brand: var(--btn);
 }
+/* theme.js 将实际主题写到 data-theme。匹配 dark 后覆盖同名变量，使用这些变量的组件就会一起换色。 */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --ink: #e2ebe3;
@@ -49,6 +51,7 @@
 }
 
 /* 首页和后台共享同一套山水、字标、印章与明暗主题规则。 */
+/* @font-face 给字体文件取一个 CSS 中可用的名字。具体哪段文字使用它，还要看对应的 font 或 font-family 声明。 */
 @font-face {
   font-family: "Yunqi Latin";
   src: url("yunqi/cormorant.woff2") format("woff2");

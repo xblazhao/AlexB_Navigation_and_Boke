@@ -4,12 +4,14 @@
 <div class="wrap inner knowledge-map">
   <div class="page-title"><h1>知识图谱与专栏</h1><p>选一篇文章，查看它引用的内容和指向它的文章。</p></div>
   <div v-if="nodes.length" class="map-grid">
+    <!-- 输入框更新 term，reading.js 中的 graph 根据数据算出匹配项和邻居。模板不需要在每次输入后手动重画图形。 -->
     <aside><input type="search" v-model="term" placeholder="查找文章" aria-label="查找文章">
       <div class="map-options"><button v-for="item in matches" :key="item.id" @click="center=item" :aria-pressed="center.id===item.id">{{ item.title }}</button>
       <p v-if="!matches.length">未找到匹配的文章。</p></div>
     </aside>
     <section>
       <h2><a :href="center.url">{{ center.title }} ↗</a></h2>
+      <!-- SVG 在固定坐标系中画连线和节点。viewBox 描述内部坐标范围，不代表页面一定要占用这么多屏幕像素。 -->
       <svg v-if="spokes.length" viewBox="0 0 800 480" aria-label="文章关联图">
         <line v-for="item in spokes" x1="400" y1="240" :x2="item.x" :y2="item.y" :stroke-dasharray="item.relation==='同分类'?'6 6':null"/>
         <g v-for="item in spokes" :transform="'translate('+item.x+' '+item.y+')'" @click="center=item" tabindex="0" role="button" @keydown.enter="center=item">

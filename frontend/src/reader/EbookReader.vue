@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import './ebook.css';
+// script setup 中的顶层变量和函数能直接在下方模板使用，不需要像 vue-model.js 里的普通 setup 那样手动返回。
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue';
 import {persist, stored} from '../progress';
 import {progressKey} from './shelf';
@@ -83,6 +84,7 @@ async function sync() {
 function record() {
     if (loading.value || error.value || restoring || !screen.value || stopped) return;
     const view = screen.value;
+    // scrollHeight 是全部内容高度，clientHeight 是窗口能显示的部分，差值才是滚动条可移动的距离。
     const height = view.scrollHeight - view.clientHeight;
     fraction.value = height > 1 ? Math.min(10000, Math.max(0, Math.round(view.scrollTop / height * 10000))) : 0;
     latest = {chapter: number.value, fraction: fraction.value, total: count.value,
@@ -111,6 +113,7 @@ async function drawPdf() {
 async function load(target: number, position = 0) {
     if (stopped || !Number.isInteger(target) || target < 1 || target > count.value) return;
     const request = ++turn;
+    // 取消尚未结束的请求可以少做无用功。对于已经返回的结果，还要靠 turn 和 request 判断是否仍是当前页。
     active?.abort();
     active = new AbortController();
     pdf?.cancel();
@@ -134,6 +137,7 @@ async function load(target: number, position = 0) {
             section.value = data;
         }
         if (turn !== request || stopped) return;
+        // Vue 更新状态后不会立刻重建页面节点。等 nextTick 结束再找插图，拿到的才是这一章的新元素。
         await nextTick();
         const images = Array.from(content.value?.querySelectorAll<HTMLImageElement>('img[data-illustration]') || []);
         for (const img of images) {
@@ -159,6 +163,7 @@ async function load(target: number, position = 0) {
     }
 }
 
+// 初次打开先按格式准备解析器和目录，后面切换章节则共用 load，不需要每次翻页都重新打开文件。
 async function init() {
     error.value = '';
     loading.value = true;
@@ -217,6 +222,7 @@ function resize() {
 function visibility() {
     if (document.hidden) sync();
 }
+// 改字号或行距会让文字重新换行。先记住相对进度，布局更新后再按新高度恢复位置。
 watch(prefs, async value => {
     persist('alexb.ebook.layout', value);
     const position = fraction.value;
@@ -235,6 +241,7 @@ onMounted(() => {
     document.addEventListener('visibilitychange', visibility);
     init();
 });
+// 离开阅读器时，窗口仍可能继续发出缩放或键盘事件。这里撤销监听并释放当前书占用的资源。
 onBeforeUnmount(() => {
     stopped = true;
     turn++;
@@ -267,6 +274,7 @@ onBeforeUnmount(() => {
         <button type="button" @click="isPdf && !pdf || isKindle && !kindle ? init() : load(number, fraction)">重试</button>
         <a href="/library/">返回书架</a>
       </div>
+      <!-- PDF 需要实际的绘图容器，所以用 ref 交给脚本。文本章节则由下面的模板按 HTML 或纯文本两种方式展示。 -->
       <div v-if="isPdf" class="ebook-pdf" ref="paper" :class="{invisible:loading || error}"></div>
       <article v-else ref="content" class="ebook-page" :class="{invisible:loading || error}">
         <div class="ebook-running"><span>{{ book.author || book.format.toUpperCase() }}</span><span>第 {{ number }} 节</span></div>

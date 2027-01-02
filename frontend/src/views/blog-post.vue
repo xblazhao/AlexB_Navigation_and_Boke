@@ -27,6 +27,7 @@
     </div>
     <template v-if="truth(post?.tags?.all)"><div class="tags"><template v-if="truth(post?.tags?.all)"><template v-for="tag in (post?.tags?.all)"><a :href="url('tag', tag?.slug)"># {{ tag?.name }}</a></template></template></div></template>
   </header>
+  <!-- readerOpen 控制设置面板是否存在。调节字号会改动 readingStyle，reading.js 再把数值写成正文使用的 CSS 变量。 -->
   <section v-if="readerOpen" class="reader-settings panel">
     <label>字号 {{ readingStyle.font }} px<input type="range" min="14" max="30" v-model.number="readingStyle.font"></label>
     <label>行距 {{ readingStyle.line }}<input type="range" min="1.4" max="2.6" step="0.02" v-model.number="readingStyle.line"></label>
@@ -40,6 +41,7 @@
       <ol><li v-for="chapter in column.chapters"><a :href="chapter.url" :aria-current="chapter.id===post.id?'page':null">{{ chapter.title }}</a></li></ol>
     </details>
   </template>
+  <!-- 冒号绑定的 class 根据目录和阅读状态改变布局。检查正文宽度时，可以在浏览器元素面板查看实际生效的类名。 -->
   <div class="reading-grid" :class="{'no-toc':!truth(headings), 'wide-reading':readingStyle.width>760}">
     <template v-if="truth(headings)"><aside class="toc"><details open><summary>文章目录</summary><nav aria-label="文章目录"><template v-if="truth(headings)"><template v-for="[id, label, level] in (headings)"><a :class="(&quot;toc-&quot; + str(level))" :href="(&quot;#&quot; + str(id))">{{ label }}</a></template></template></nav></details></aside></template>
     <div class="reader-actions" v-if="!preview">
@@ -55,6 +57,7 @@
       <span class="sr" data-reading-controls :data-reading-id="str(post.pk)" :data-reading-title="post.title"
         :data-reading-path="post.get_absolute_url" role="status"></span>
     </div>
+    <!-- 正文是预先渲染的 HTML，不是 Vue 模板。代码块复制等交互需要在正文插入后由 interactions/site.js 绑定。 -->
     <article class="prose reading-body" v-html="html"></article>
   </div>
   <template v-if="!truth(preview)">
@@ -103,6 +106,7 @@
         <summary>我未公开的评论</summary>
         <div v-for="comment in own_hidden_comments" :key="comment.id" class="comment">
           <p>{{ comment.body }}</p>
+          <!-- #comments 是提交后浏览器要滚动到的位置，不属于服务器路径。回复哪条评论则由表单字段传递。 -->
           <form method="post" :action="str(post?.get_absolute_url) + '#comments'">
             <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
             <button class="text-button" type="submit" name="withdraw" :value="comment.id">删除我的评论</button>

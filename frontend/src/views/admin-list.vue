@@ -25,6 +25,7 @@
   </details>
   <div class="changelist-form-container">
     <div id="toolbar" v-if="searchable">
+      <!-- 搜索用 GET 改变显示的记录范围；下面两种 POST 表单才会请求修改记录。 -->
       <form id="changelist-search" method="get" role="search">
         <label for="searchbar"><nav-icon name="Search"/><span class="sr">搜索{{ singular }}</span></label>
         <input type="search" name="q" :value="query" id="searchbar" :placeholder="'搜索'+singular">
@@ -36,6 +37,7 @@
       <template v-for="item in hierarchy"><a v-if="item.url" :href="item.url" :class="{'date-back':item.back}">{{ item.label }}</a>
         <span v-else>{{ item.label }}</span></template>
     </nav>
+    <!-- 单行操作使用 quick-change，批量操作使用 changelist-form。排查某个按钮提交了什么，先看它属于哪个表单。 -->
     <form id="quick-change" method="post" @submit="quickSubmit">
       <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
       <input type="hidden" name="list_return" :value="list_return">
@@ -71,6 +73,7 @@
               <input type="checkbox" class="action-select" name="_selected_action" :value="row.id"
                      :checked="selected.has(row.id)" @click="toggleRow($event,index)" :aria-label="'选择 '+row.name">
             </td>
+            <!-- row 是一条记录，cell 是其中一列。列的具体显示方式由这段分支决定，勾选范围则在 interactions/studio-list.js 里计算。 -->
             <template v-for="(cell, i) in row.cells">
               <th v-if="i === 0" :class="'field-'+columns[i].key">
                 <a :href="row.url" v-html="cell"></a>

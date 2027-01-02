@@ -27,6 +27,7 @@ import {bindArticleLinks} from './article-links';
   // 自动保存只记录下面这些输入框。增加可恢复字段时要同时核对 PostDrafts 的字段限制和服务端恢复逻辑。
   const controls = ['title', 'slug', 'body', 'excerpt'].map(name => form.elements[name]);
   // 从当前输入提取可恢复的草稿字段。
+  // 先把每个控件整理成字段名和值组成的一对数据，Object.fromEntries 再将这些数据合成一份草稿对象。
   const draft = () => Object.fromEntries(controls.map(control => [control.name, control.value]));
   const initial = JSON.stringify(draft());
   let previous = null;
@@ -121,6 +122,7 @@ import {bindArticleLinks} from './article-links';
         remoteStatus.textContent = error instanceof SyntaxError ? '服务器草稿保存失败。' : error.message;
       }
     })();
+    // finally 无论成功还是失败都会执行。这里只在对应的任务结束后清理等待状态，避免把新的保存任务一起清掉。
     const tracked = task.finally(() => {
       syncing = false;
       if (pendingSave === tracked) pendingSave = null;
@@ -158,6 +160,7 @@ import {bindArticleLinks} from './article-links';
   // 合并短时间内的连续输入，延迟刷新预览。
   const schedule = () => {
     clearTimeout(timer);
+    // 两个计时器把输入分成快慢两条路径：先更新本地副本和预览，再等用户停笔久一些才请求保存远端草稿。
     timer = setTimeout(() => { store(); previewMarkdown(); }, 430);
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(saveRemote, 1300);
@@ -183,6 +186,7 @@ import {bindArticleLinks} from './article-links';
     if (pendingSave) {
       event.preventDefault();
       const submitter = event.submitter;
+      // 等草稿保存结束后再通过原按钮重新提交。requestSubmit 会保留浏览器的表单校验，也能区分用户点的是哪个按钮。
       pendingSave.finally(() => form.requestSubmit(submitter || undefined));
       return;
     }

@@ -4,6 +4,7 @@
 <div class="wrap inner">
   <div class="page-title"><h1>{{ title }}</h1><template v-if="truth(intro)"><p>{{ intro }}</p></template></div>
   <template v-if="truth(show_search)">
+  <!-- 搜索条件来自有 name 的控件。router/index.js 监听 .site-search，把这些值编码进网址，方便回退和分享。 -->
   <form class="site-search" :action="url('search')" role="search">
     <div class="search-form search-query-row">
       <label class="sr" for="search-query">搜索站内内容</label>
@@ -50,6 +51,7 @@
     </template>
   </nav>
   </template>
+  <!-- 搜索结果用 search-result 展示命中片段，普通列表用 blog-entry 展示文章。调整卡片样式前先确定当前是哪条分支。 -->
   <div class="list-items">
     <template v-if="truth(show_search)">
       <template v-if="truth(search_results)"><template v-for="result in (search_results)" :key="result.post.get_absolute_url">
@@ -64,9 +66,11 @@
         </div>
       </template>
     </template><template v-else>
+      <!-- page?.object_list 中的问号让 page 缺失时返回 undefined。遍历时每次把一篇 post 作为属性传入卡片。 -->
       <template v-if="truth(page?.object_list)"><template v-for="post in (page?.object_list)"><blog-entry :post="post"></blog-entry></template></template><template v-else><p class="empty panel">这里还没有公开的内容。</p></template>
     </template>
   </div>
+  <!-- 分页仍然写成真实链接。普通点击可由路由接管，右键复制地址或在新标签打开时浏览器也能直接使用 href。 -->
   <template v-if="truth(page?.has_other_pages)"><nav class="pagination" aria-label="分页">
     <template v-if="truth(page?.has_previous)"><a class="button frosted" :href="(&quot;?&quot; + (truth(params) ? (str(params) + &quot;&amp;&quot;) : &quot;&quot;) + &quot;page=&quot; + str(page?.previous_page_number))">← 上一页</a></template><span>第 {{ page?.number }} / {{ page?.paginator?.num_pages }} 页</span>
     <template v-if="truth(page?.has_next)"><a class="button frosted" :href="(&quot;?&quot; + (truth(params) ? (str(params) + &quot;&amp;&quot;) : &quot;&quot;) + &quot;page=&quot; + str(page?.next_page_number))">下一页 →</a></template>

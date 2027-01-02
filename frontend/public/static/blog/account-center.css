@@ -25,6 +25,7 @@
 .account-links a { padding-block: 4px; text-decoration: underline; text-underline-offset: .28em; }
 .account-section {
   display: grid;
+  /* 左右两栏按 fr 分配剩余宽度。右栏允许缩到 0，避免长邮箱或输入框撑开整页。 */
   grid-template-columns: minmax(160px, 1fr) minmax(0, 2.3fr);
   gap: 24px 36px;
   border-top: 1px solid var(--account-border);
@@ -138,6 +139,7 @@
 .account-devices a { text-decoration: underline; text-underline-offset: .25em; }
 .account-devices time { color: var(--account-quiet); font-size: .86em; }
 
+/* 宽度不超过 680px 时，标题和表单改为上下排列。这里改变的是网格布局，不需要复制一套手机表单。 */
 @media (max-width: 680px) {
   .account-section { grid-template-columns: minmax(0, 1fr); gap: 15px; }
   .account-heading h1 { font-size: clamp(30px, 7vw, 40px); }

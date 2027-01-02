@@ -2,6 +2,7 @@ import DOMPurify from 'dompurify';
 
 /** Kindle 文档只使用本地解析出的静态正文与插图，拒绝任意 URL、事件和样式。 */
 function safeChapter(html) {
+    // 电子书正文可能带有 HTML。先限制允许的标签和属性，再交给阅读页渲染，不能把整章原样放入页面。
     const fragment = DOMPurify.sanitize(html, {
         ALLOWED_TAGS: ['h1','h2','h3','h4','h5','h6','p','br','span','section','div','em','i','b','u','strong',
             'bdi','bdo','hr','sup','sub','pre','code','blockquote','ol','ul','li','table','tr','th','td','img',
@@ -37,6 +38,7 @@ export async function openKindle(url, signal) {
     }
     function request(payload, transfer = []) {
         if (closed) return Promise.reject(Error('请重新打开电子书。'));
+        // 把一次消息往返包装成 Promise。发出时登记编号和回调，收到 worker 回信时按同一编号找到等待者。
         return new Promise((resolve, reject) => {
             const id = ++serial;
             pending.set(id, {resolve, reject, timer: setTimeout(destroy, 30000)});
@@ -54,6 +56,7 @@ export async function openKindle(url, signal) {
     };
     try {
         signal.addEventListener('abort', destroy, {once: true});
+        // 第二个参数是转移列表。把文件缓冲区交给工作线程后，当前线程就不再持有这块数据，避免复制整本书。
         const directory = await request({bytes}, [bytes.buffer]);
         async function chapter(number) {
             const content = safeChapter(await request({number}));

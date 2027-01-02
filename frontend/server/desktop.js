@@ -27,6 +27,7 @@ if (check) options.push('--blog.command=check');
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java.exe') : 'java.exe';
 // 桌面模式只有本机的前端代理可以连接 API。
 process.env.BLOG_TRUSTED_PROXIES ??= '127.0.0.1';
+// spawn 启动独立的 Java 进程。这里的 Node 程序负责启动和转发，页面数据仍由 Java 提供。
 const backend = spawn(java, ['--enable-native-access=ALL-UNNAMED', '-jar', 'target/alexb-blog.jar',
     '--blog.multiple-listeners=' + multiple, '--server.port=8199', '--server.address=127.0.0.1', ...options],
     {stdio:['inherit','pipe','inherit'], windowsHide:true});
@@ -38,6 +39,7 @@ const log = createInterface({input:backend.stdout});
 log.on('line', line => {
     console.log(line);
     if (check) return;
+    // 等后端报告启动完成再监听前端端口，否则用户刚打开页面就可能遇到网关错误。
     if (line.includes('Started BlogApplication in ') && !servers.length) {
         servers.push(serve({host:'127.0.0.1',port:8198,api}));
         if (multiple) servers.push(serve({host:'127.0.0.1',port:8197,api:'http://127.0.0.1:8196'}));

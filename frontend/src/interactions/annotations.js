@@ -12,6 +12,7 @@ export function bindAnnotations(root) {
         return () => { };
     // 在根元素所属的文档中创建样式，例如挂载容器位于 iframe 内时使用 iframe 的文档。
     const style = root.ownerDocument.createElement('style');
+    // ::selection 是浏览器给正在选中的文字提供的伪元素，因此这里只需写样式，不必把正文切开再插入标签。
     style.textContent = `
     /* 分别覆盖根元素自身和后代元素的原生选区，不影响未选中的文字。 */
     [${attribute}]::selection,

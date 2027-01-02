@@ -35,6 +35,7 @@
     let current = null;
     for (const {heading} of contents) {
       if (!heading) continue;
+      // getBoundingClientRect 返回相对窗口的位置。标题还没进入顶部这段范围时停止查找，上一项就是当前章节。
       if (heading.getBoundingClientRect().top > 130) break;
       current = heading;
     }
@@ -64,6 +65,7 @@
     if (Math.abs(y - lastY) > 12) lastY = y;
   };
   const schedule = () => {
+    // 一帧内可能发生很多次滚动事件。ticking 让它们共用一次绘制前的更新，减少重复读取布局的次数。
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(refresh);
@@ -79,6 +81,7 @@
   const cards = [...document.querySelectorAll('.entry, .index-card, .project-card, .library-card')];
   const belowFold = cards.filter(card => card.getBoundingClientRect().top >= innerHeight);
   if (!belowFold.length) return;
+  // IntersectionObserver 在卡片进入或离开可见区域时通知回调，isIntersecting 用来区分当前是否可见。
   const observer = new IntersectionObserver(entries => {
     for (const {isIntersecting, target} of entries) {
       if (!isIntersecting) continue;

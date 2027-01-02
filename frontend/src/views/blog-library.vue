@@ -24,6 +24,7 @@
     <div class="shelf-tools">
       <h2 id="library-books">书架</h2>
       <label class="shelf-search"><nav-icon name="Search" :size="17"/>
+        <!-- 两个筛选控件通过 v-model 修改条件。reader/shelf.js 在浏览器中算出 shelf，下面的书卡随之更新，不用再次请求。 -->
         <input v-model="shelfQuery" type="search" aria-label="搜索书名或作者" placeholder="搜索书名或作者">
       </label>
       <select v-if="formats.length>1" v-model="shelfFormat" aria-label="电子书格式">
@@ -50,6 +51,7 @@
     </div>
     <p v-else class="empty" role="status">没有找到匹配的书。<button class="text-button" @click="shelfQuery='';shelfFormat=''">清除筛选</button></p>
   </section>
+  <!-- 这里开始显示馆藏文章，使用分页对象 page。它与上面的书架 shelf 不是同一份列表。 -->
   <section v-if="page.object_list.length || (!book && !books.length) || (book && !book.format)" class="library-section" aria-labelledby="library-articles">
     <div class="section-title"><h2 id="library-articles"><template v-if="truth(book)">相关馆藏文章</template><template v-else>馆藏文章</template></h2></div>
     <template v-if="truth(page?.object_list)">

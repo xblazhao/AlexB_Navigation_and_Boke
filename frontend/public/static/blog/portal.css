@@ -1,6 +1,7 @@
 /* 摄影背景和水墨版共用主题、内容模块与个人工具。
  * 首页、正文和文章图谱共用。server/document.js 在云起主题之前加载本文件。
  */
+/* .portal 上的变量供首页子元素继承。换背景后某些颜色会被下面带 data-scene 的更具体规则覆盖。 */
 .portal{--space:clamp(20px,4.2vw,84px);--p-accent:var(--accent);--p-line:var(--fine);--p-dim:var(--muted);--p-bg:var(--canvas);--p-fg:var(--ink);color:var(--p-fg);background:var(--p-bg)}
 :root[data-scene=misty-evergreen] .portal{--scene-hue:190}
 .portal svg{flex:none;display:inline-block;vertical-align:middle}
@@ -18,6 +19,7 @@
 .layout-B .site-header .brand,.layout-C .site-header .brand{background:#e8f5f2;color:#142e36}
 .portal.layout-B .site-header .tool,.portal.layout-C .site-header .tool,.portal .wordmark:hover{color:inherit}
 .portal .site-header.is-tucked{transform:none}
+/* 这是背景图和前景内容共同的定位区域。isolation 把内部层叠顺序限制在这里，避免背景层混到其他模块后面。 */
 .portal-stage{position:relative;isolation:isolate;display:grid;align-items:center;justify-items:center;color:white;min-height:clamp(580px,65svh,800px);padding:111px 0 102px;background:#112432;--accent:#caf5fa}
 .portal-wall,.portal-stage:after{position:absolute;inset:0;height:100%;width:100%;z-index:-2;object-fit:cover;object-position:center 41%;pointer-events:none}
 .portal-stage:after{content:'';z-index:-1;background:linear-gradient(180deg,#07161dae,transparent 25%,#0c1e273b 55%,#09181eca 100%),linear-gradient(92deg,#0b21282e 4%,#0a202783 53%,#0b202557 100%)}
@@ -58,6 +60,7 @@
 .stage-control button,.portal-more{display:flex;align-items:center;justify-content:center;border:1px solid #e1fffe55;border-radius:4px;min-height:37px;min-width:37px;background:#061b2248;padding:0 13px;gap:8px}
 .stage-control button:last-child{padding:0}
 .stage-control button:hover{background:#061b2299}
+/* 桌面内容区用网格分配各栏宽度。模块是否出现、先后顺序由 blog-home.vue 决定，CSS 负责把它们排进各栏。 */
 .portal-content{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:42px clamp(30px,5.2vw,90px);padding:38px 0 65px;--accent:var(--p-accent)}
 .portal-content section{min-width:0}
 .portal-projects-group{display:grid;align-content:start;gap:clamp(24px,3vw,42px);min-width:0}
@@ -135,6 +138,7 @@
 }
 /* 个人工具面板以原生 dialog 实现焦点限制，宽度和高度为手机键盘保留空间。 */
 .portal-dialog{position:fixed;width:min(630px,94vw);max-height:88dvh;overscroll-behavior:contain;padding:24px 28px;border-radius:10px;border:1px solid var(--p-line);background:var(--p-bg);color:var(--p-fg);box-shadow:0 26px 80px #0004}
+/* 遮罩属于原生 dialog 的伪元素。改这里影响面板外的背景，改 .portal-dialog 才影响面板本身。 */
 .portal-dialog::backdrop{background:#06151eb8;backdrop-filter:blur(5px)}
 .dialog-title{justify-content:space-between;gap:12px;margin-bottom:20px}
 .dialog-title h2{font-size:21px;line-height:1.4}

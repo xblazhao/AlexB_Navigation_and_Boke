@@ -3,6 +3,7 @@
  */
 .reading-shelves {
   display: grid;
+  /* repeat 把三个分区排成等宽列。模板和脚本决定每列有哪些文章，列的间距与折行方式由样式控制。 */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
   gap: clamp(1.5rem, 4vw, 3rem);

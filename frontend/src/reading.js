@@ -11,6 +11,7 @@ export function readingMode(Vue) {
         if (!page)
             return;
         const prefs = style.value;
+        // setProperty 写入 CSS 自定义属性，样式表再用 var() 取值。字号要带 px，行高是相对字号的倍数。
         page.style.setProperty('--read-font', Math.min(30, Math.max(14, Number(prefs.font))) + 'px');
         page.style.setProperty('--read-line', String(Math.min(2.6, Math.max(1.4, Number(prefs.line)))));
         page.style.setProperty('--read-width', Math.min(1100, Math.max(480, Number(prefs.width))) + 'px');
@@ -25,6 +26,7 @@ export function readingMode(Vue) {
     });
     return { readerOpen, readingStyle: style, resetReader: () => { style.value = { ...initial }; } };
 }
+// 图谱与正文排版是两个独立功能。只有 blog-map 页面才会通过 vue-model.js 拿到这里返回的图谱数据。
 export function graph(Vue, model) {
     const nodes = model.nodes;
     const edges = model.edges;

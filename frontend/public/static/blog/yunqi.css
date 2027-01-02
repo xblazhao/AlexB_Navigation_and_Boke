@@ -96,6 +96,7 @@ body { line-height: 1.6; }
   .layout-C .site-header #navigation { justify-content: stretch; gap: 4px; overflow: visible; }
   .layout-C .site-header #navigation a { padding-inline: 18px; }
 }
+/* 手机菜单需要同时满足宽度条件和脚本设置的展开状态。只调整桌面链接样式不会改变折叠菜单行为。 */
 @media (max-width: 1020px) {
   .site-header .wrap.header-inner { display: flex; justify-content: space-between; gap: 8px; }
   .site-header #navigation.open {
@@ -150,6 +151,7 @@ body { line-height: 1.6; }
   min-width: 0;
   min-height: 114px;
 }
+/* 大于号只匹配直接子元素，:is 则把多种标题选择器写在一起，避免规则误伤正文深处的同名元素。 */
 .inner > :is(.page-title, .library-header)::before {
   content: "";
   position: absolute;

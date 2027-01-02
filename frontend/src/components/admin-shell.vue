@@ -10,6 +10,7 @@
     </ul>
     <div id="content">
       <h1 v-if="display_title && title">{{ title }}</h1>
+      <!-- router-view 是页面插槽：访问后台列表或编辑页时，这里分别渲染 admin-list 或 admin-form，外层框架保持相同。 -->
       <router-view></router-view>
     </div>
   </main>

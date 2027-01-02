@@ -12,6 +12,7 @@
   <section class="panel friend-apply" aria-labelledby="friend-apply-title">
     <h2 id="friend-apply-title">申请交换友链</h2>
     <p>请通过页脚公布的社交联系方式联系站长，并附上站点名称、网址与简介。审核通过后会按站点排序展示。</p>
+    <!-- site.social 是本站联系方式，links 才是交换友链的网站列表。两处都生成链接，数据来源却不同。 -->
     <nav v-if="truth(site?.social)" aria-label="联系站长"><a v-for="item in site?.social" :href="str(item?.url)" rel="noopener noreferrer">{{ item?.label }} ↗</a></nav>
   </section>
   <h2 class="friend-heading">交换友链</h2>

@@ -1,6 +1,7 @@
 <template>
 <!-- 首页各布局共用搜索、导航、个人工具和阅读模块。待办同步需登录并主动开启。
      初始模型来自 CatalogPages，portal.js 管理浏览器状态和交互。 -->
+<!-- 首页入口：固定类 portal-stage 始终存在，:class 只在 inkScene 为真时追加 ink-stage，对应 yunqi-home.css 的水墨布局。 -->
 <div class="portal-stage" :class="{'ink-stage':inkScene}">
   <img class="portal-wall" :key="scene.id" :srcset="scene.id==='yunqi'?inkSources:undefined" :src="scene.src" alt="" fetchpriority="high" data-scene-image>
   <div class="portal-center">
@@ -15,6 +16,7 @@
     <!-- 保留旧的搜索地址和禁用规则。站内直接使用原检索页。 -->
     <form v-if="web_search_engines.length" class="portal-search" action="/web-search/" target="_blank" rel="noopener noreferrer"
         role="search" aria-label="网页搜索" @submit="remember">
+      <!-- v-model 把选中的引擎写回 engine；name 则负责提交时的参数名。输入框同理，页面变量叫 query，网址参数却叫 q。 -->
       <select id="web-search-engine" aria-label="搜索引擎" name="engine" v-model="engine">
         <option v-for="e in web_search_engines" :value="e.key">{{ e.label }}</option>
       </select>
@@ -25,6 +27,7 @@
         :aria-activedescendant="hintsOpen&&activeHint>=0?'search-hint-'+activeHint:null"
         @focus="openHints" @input="openHints" @keydown="searchKey" @blur="leaveHints">
       <!-- 候选栏由百度联想和本机搜索历史组成，样式随搜索框，不使用浏览器原生的候选弹层。 -->
+      <!-- 点击候选项时先发生 mousedown，再发生 click。阻止默认按下行为能让输入框保持焦点，避免列表提前收起。 -->
       <ul v-if="hintsOpen&&hints.length" id="search-hints" class="search-hints" role="listbox" aria-label="搜索候选" @mousedown.prevent>
         <li v-for="(item,i) in hints" :id="'search-hint-'+i" :key="item.text" role="option" :aria-selected="i===activeHint" :class="{'is-active':i===activeHint}"
             @mouseenter="activeHint=i" @click="chooseHint(i)"><nav-icon :name="item.history?'Clock3':'Search'" :size="15"/><span>{{ item.text }}</span><small v-if="item.history">历史</small></li>
@@ -38,6 +41,7 @@
       <div class="dock-heading" v-if="layout==='C'&&!focus"><strong>快捷导航</strong><button @click="openPanel('导航')" aria-label="管理导航"><nav-icon name="Settings2"/></button></div>
       <div class="dock-tabs" v-if="groups.length>1"><button v-for="g in groups" :aria-pressed="g===(group||groups[0])" @click="group=g">{{ g }}</button></div>
       <div class="portal-apps">
+        <!-- visible 是当前要展示的站点，i 是显示顺序。拖放时记录网址作为身份，真正调整顺序的 reorder 在 shortcuts.js。 -->
         <div v-for="(item,i) in visible" class="quick-app" :key="item.url" @dragover.prevent @drop.prevent="reorder(dragged,item.url)">
           <a :href="item.url" :title="item.label+' · Alt+'+(i+1)+(status[item.url]?' · '+status[item.url]:'')" target="_blank" rel="noopener noreferrer"
             draggable="true" @dragstart="dragged=item.url" @dragend="dragged=''" @click="visit(item)">
@@ -80,6 +84,7 @@
   <a href="/?mode=guest">访客视图</a>
 </nav>
 <div class="portal-content" v-if="!focus">
+  <!-- template 用来分组，不额外生成一层元素。modules 的顺序决定下方模块的排列，key 帮 Vue 识别移动前后的同一项。 -->
   <template v-for="key in modules" :key="key">
     <!-- 项目与友链共占一个布局位置。切换布局或调整项目模块顺序时，友链仍在项目下方。 -->
     <div v-if="key==='projects'" class="portal-projects-group">
@@ -165,6 +170,7 @@
   <p v-if="authError" role="alert" class="account-error">{{ authError }}</p>
   <template v-if="panel==='登录'||panel==='注册'">
     <p>登录后，常用网站会在你的设备间同步。</p>
+    <!-- .prevent 阻止默认提交，改由 account.js 处理。切换登录和注册时 panel 改变，新的 key 会让 Vue 重建表单。 -->
     <form class="account-form" :key="panel" method="post" @submit.prevent="submitAccount(panel==='登录'?'login':'register',$event)">
       <label>用户名<input name="username" v-model.trim="username" required :maxlength="panel==='登录'?150:32" autocomplete="username" :placeholder="panel==='登录'?'请输入用户名':'2～32 位，支持中文、字母和数字'"></label>
       <div class="account-field">
@@ -216,6 +222,7 @@
         <button v-if="hasGuestLinks" @click="importGuestLinks" :disabled="syncing||conflict">导入访客导航</button></template>
       <template v-else>访客设置仅保存在此浏览器。<button v-if="!has_permission" @click="openPanel('登录')">登录后跨设备同步</button></template>
     </div>
+    <!-- 保存导航时先看 shortcuts.js 里的 saveLink，再跟进 commit，区分浏览器本地偏好和登录账号的保存路径。 -->
     <form class="panel-form" @submit.prevent="saveLink">
       <label>名称<input v-model="editing.label" maxlength="40" placeholder="站点名称" required></label>
       <label>分组<input v-model="editing.group" maxlength="24" list="group-list"><datalist id="group-list"><option v-for="g in groups">{{ g }}</option></datalist></label>
@@ -257,6 +264,7 @@
     <article v-else-if="note.trim()" class="tool-note-preview" aria-label="便签预览">
       <component v-for="(line,i) in noteLines" :key="i"
         :is="line.kind==='quote'?'blockquote':line.kind==='bullet'?'p':line.kind" :class="{'note-bullet':line.kind==='bullet'}">
+        <!-- 预览按行、再按文字片段遍历。粗体和代码等类型来自 portal-tools.js 的 previewNote，便签原文仍保留在输入框里。 -->
         <template v-for="(part,j) in line.spans" :key="j">
           <strong v-if="part.style==='strong'">{{ part.text }}</strong>
           <em v-else-if="part.style==='em'">{{ part.text }}</em>
@@ -269,6 +277,7 @@
     <p>仅保存在此浏览器。预览支持标题、列表、引用、强调与行内代码。</p>
   </template>
   <template v-else-if="panel==='待办'">
+    <!-- 添加待办先由 portal-tools.js 修改本地数组。是否继续同步到账号取决于用户开关，不由这个提交按钮直接决定。 -->
     <form class="panel-form" @submit.prevent="addTask">
       <label>任务<input required maxlength="200" v-model="task"></label>
       <label>截止日期<input type="date" v-model="due"></label>

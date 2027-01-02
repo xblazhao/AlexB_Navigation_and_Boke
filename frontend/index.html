@@ -4,10 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/png" href="/static/blog/yunqi/favicon.png">
+  <!-- 主题脚本先于正文执行，避免页面先显示默认配色，再跳到用户选择的深色模式。 -->
   <script vite-ignore src="/static/blog/theme.js"></script>
+  <!-- page-head 和下方的 page-model 是 server/document.js 精确替换的标记，分别放标题、样式和页面数据。 -->
   <!--page-head-->
 </head>
 <body>
+  <!-- 这里是 Vue 的挂载点。要改首页内容，请看 src/views/blog-home.vue，不用往空 div 里填文字。 -->
   <div id="vue-root" style="display:contents"></div>
   <!--page-model-->
   <script type="module" src="/src/main.js"></script>

@@ -1,6 +1,7 @@
 <template>
 <!-- 按用途显示内容导入或馆藏上传，馆藏上传允许选择所属书目。
      来源解析和书目校验在 EditorialPages。新增来源类型时核对两种上传表单的参数。 -->
+<!-- upload_form 决定给用户看哪种导入说明。下面共用文件上传表单，上传完成得到草稿，不会在这里直接发布。 -->
 <template v-if="truth(upload_form)">
 <p v-if="perms.blog.add_librarybook"><a class="studio-button" href="/admin/library/upload/">上传可直接阅读的电子书</a></p>
 <p>上传 UTF-8 编码的 Markdown 或纯文本文件。系统会创建一篇馆藏草稿，确认内容后在编辑页发布。</p>

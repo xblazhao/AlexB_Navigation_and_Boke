@@ -35,6 +35,7 @@ async function postJson(url, body, model) {
 }
 
 /** 拉取同步状态或令牌列表。 */
+// 顶栏只关心设备与同步状态，管理页还要列出配对记录。用同一函数的参数控制需要哪种响应。
 async function fetchStatus(includeTokens) {
     const response = await fetch(ENDPOINTS.status + (includeTokens ? '' : '?includeTokens=false'), {
         credentials: 'same-origin',
@@ -156,6 +157,7 @@ export function notebookSync(Vue, model, options = {}) {
         return '正在连接实时推送…';
     });
 
+    // 刷新状态只读取服务器已有的信息。要让设备真正开始同步，入口是下方的 requestSync。
     async function refreshStatus() {
         const current = ++statusRequest;
         try {
@@ -202,6 +204,7 @@ export function notebookSync(Vue, model, options = {}) {
             body.targetDeviceId = targetDeviceId;
         const knownOnline = nbDevices.value.filter(device => device.online).map(device => device.deviceId);
         try {
+            // 请求成功只代表服务器收到了指令，不代表电脑上已经出现文件。后续还要等目标设备回报处理结果。
             const result = await postJson(ENDPOINTS.request, body, model);
             if (disposed)
                 return;
@@ -245,6 +248,7 @@ export function notebookSync(Vue, model, options = {}) {
             }
             currentRequest = targetSeq;
             confirmPoll = setInterval(checkConfirmation, 1500);
+            // 到点后再核对一次状态。超时表示网页还没收到确认，不能据此断言设备已经执行完毕。
             confirmTimer = setTimeout(() => checkConfirmation(true), 20000);
             await checkConfirmation();
         } catch (error) {
@@ -279,6 +283,7 @@ export function notebookSync(Vue, model, options = {}) {
         }, pollMs);
         if (typeof window !== 'undefined' && typeof window.EventSource === 'function') {
             try {
+                // EventSource 允许服务器主动通知页面。这里收到事件后重新读取状态，事件本身不用携带整份设备列表。
                 source = new window.EventSource(ENDPOINTS.events, { withCredentials: true });
                 nbSseState.value = 'connecting';
                 source.onopen = () => { nbSseState.value = 'live'; scheduleRefresh(); };
@@ -296,6 +301,7 @@ export function notebookSync(Vue, model, options = {}) {
         document.addEventListener('keydown', onDocumentKeydown);
     });
 
+    // 组件离开页面后应停止监听并清理定时器，否则再次打开面板时可能有多个回调同时更新状态。
     Vue.onUnmounted(() => {
         disposed = true;
         clearConfirmTimers();
@@ -327,6 +333,7 @@ export function notebookSync(Vue, model, options = {}) {
 }
 
 /** 后台“本地笔记本同步”页面的设备状态、令牌签发与撤销交互。 */
+// 管理页复用上方的同步功能，并在此基础上增加创建、展示和撤销配对凭据的操作。
 export function notebookSyncAdmin(Vue, model) {
     const { ref, computed } = Vue;
     const shared = notebookSync(Vue, model, { pollInterval: 8000, includeTokens: true });
@@ -435,6 +442,7 @@ export function notebookSyncAdmin(Vue, model) {
             document.body.appendChild(link);
             link.click();
             link.remove();
+            // 下载链接用的是浏览器生成的临时地址。给下载留出启动时间后再释放，避免反复下载时占用内存。
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) {
             tokenError.value = '下载配对文件失败：' + (error?.message || '浏览器不支持自动下载');

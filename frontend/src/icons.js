@@ -17,6 +17,7 @@ const icons = {
 export function navigationIcon(Vue) {
     return Vue.defineComponent({
         props: { name: { type: String, required: true }, size: Number },
+        // setup 在这里返回绘制函数。Vue.h 用标签名、属性和子节点创建 SVG，作用相当于在模板里写图标标签。
         setup: props => () => {
             const [, attrs, children] = icons[props.name] || LayoutGrid;
             const size = props.size || 19;

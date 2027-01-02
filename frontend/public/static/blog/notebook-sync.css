@@ -55,6 +55,7 @@
   background: #8a938e;
   vertical-align: middle;
 }
+/* 同一个状态点通过附加类切换颜色。例如 .nb-sync-dot.is-online 要求两个类都在同一个元素上。 */
 .nb-sync-dot.is-online { background: #2f8f5b; box-shadow: 0 0 0 3px rgb(47 143 91 / 16%); }
 .nb-sync-dot.is-offline { background: #8a938e; }
 .nb-sync-dot.is-syncing { background: #2f6fd0; animation: nb-sync-pulse 1.2s ease-in-out infinite; }
@@ -139,6 +140,7 @@
 .nb-sync-section p { margin: 6px 0 10px; }
 .nb-sync-cards {
   display: grid;
+  /* auto-fit 会收起空列，现有设备卡片均分剩余空间。即使只连接一台设备，也不用为它单独写宽度。 */
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
   margin: 12px 0 18px;

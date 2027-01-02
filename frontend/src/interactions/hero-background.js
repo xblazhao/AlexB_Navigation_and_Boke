@@ -5,6 +5,7 @@
   const root = document.documentElement;
   try {
     const saved = localStorage.getItem('alexb-home-scene');
+    // dataset.scene 对应根元素上的 data-scene 属性。hero-background.css 靠这个属性选择色板，无需脚本逐个设置颜色。
     root.dataset.scene = saved && saved !== 'custom' ? saved : 'yunqi';
   } catch { root.dataset.scene = 'yunqi'; }
 })();

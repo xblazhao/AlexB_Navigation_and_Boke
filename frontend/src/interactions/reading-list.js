@@ -26,6 +26,7 @@
     }
   }
 
+  // 更新某一项时按文章编号找旧记录。这样点击收藏只需提供变化的字段，不必同时知道上次读到了哪里。
   function updateRecord(id, changes) {
     const records = readRecords();
     if (!records) return null;
@@ -96,6 +97,7 @@
       catch { unavailable.hidden = false; resumeSetting.checked = autoResume(); }
     });
 
+    // 筛选条件或记录改变后重新生成列表。模板里只预留容器，排查每条记录的按钮要从这个函数往下找。
     function render() {
       const records = readRecords();
       unavailable.hidden = records !== null;
@@ -171,6 +173,7 @@
   }
 
   function setupArticle(root) {
+    // HTML 里的 data-reading-id 在脚本里写成 dataset.readingId。这里把文章页的标记转换成保存记录需要的字段。
     const id = root.dataset.readingId;
     const title = root.dataset.readingTitle;
     const path = root.dataset.readingPath;
@@ -199,6 +202,7 @@
       const position = record.position;
       const block = blocks[Math.min(position.index, blocks.length - 1)];
       const rect = block.getBoundingClientRect();
+      // 根据当前正文高度还原相对位置。手机和电脑的文字换行不同，直接照搬上一次的像素值容易跳错段落。
       window.scrollBy({top: rect.top + rect.height * position.fraction - readingLine, behavior: 'instant'});
     }
 
@@ -242,6 +246,7 @@
       clearTimeout(scrollTimer);
       scrollTimer = setTimeout(savePosition, positionDelay);
     }, {passive: true});
+    // 离开页面时再记录一次位置，覆盖用户刚滚动完就关闭页面、延迟保存尚未执行的情况。
     window.addEventListener('pagehide', () => {
       if (scrollTimer !== undefined) {
         clearTimeout(scrollTimer);

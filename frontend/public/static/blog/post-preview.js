@@ -4,6 +4,7 @@
 (async () => {
   const form = document.getElementById('preview-unlock');
   const status = document.getElementById('preview-status');
+  // hash 包含开头的井号。取出后先检查格式再提交，打开链接时浏览器不会自动把这段内容附在请求路径上。
   const token = window.location.hash.slice(1);
   window.history.replaceState(null, '', window.location.pathname);
   if (!form || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
@@ -17,6 +18,7 @@
       status.textContent = '预览链接已失效，请向作者获取新的分享地址。';
       return;
     }
+    // 响应正文是下一步的站内路径，不是文章 HTML。先确认符合预览页的路径格式，再让浏览器跳转。
     const next = await response.text();
     if (!/^\/preview\/post\/view\/[a-f0-9-]{36}\/$/.test(next)) throw new Error();
     window.location.replace(next);

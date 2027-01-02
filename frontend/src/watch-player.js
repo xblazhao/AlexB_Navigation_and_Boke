@@ -44,6 +44,7 @@ window.playWatchStream = (video, manifest, mp4, onError) => {
     video.addEventListener('play', checkStartup);
     video.addEventListener('timeupdate', playbackAdvanced);
     video.addEventListener('error', videoError);
+    // HLS 用清单描述许多小视频片段。优先用 hls.js 加载，其次尝试浏览器原生支持，最后才直接播放 MP4。
     if (Hls.isSupported()) {
         checkStartup();
         stream = new Hls({ capLevelToPlayerSize: true, startLevel: 0, maxBufferLength: 18 });
@@ -62,6 +63,7 @@ window.playWatchStream = (video, manifest, mp4, onError) => {
     else {
         playFallback();
     }
+    // 返回的是函数而非播放结果。kanju.js 在切换视频时调用它，防止前一个视频在后台继续占用资源。
     return () => {
         stopStartupCheck();
         video.removeEventListener('play', checkStartup);

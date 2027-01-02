@@ -2,6 +2,7 @@
 <!-- 通用后台编辑表单。字段只读、编辑按钮和历史操作由页面权限决定。
      通用模型使用 StudioModels，文章使用 EditorialPages。脚本依赖表单字段名和写作区标记。 -->
 <nav class="object-tools" v-if="tools.length" aria-label="当前记录操作">
+  <!-- 查看工具的 method：普通链接用于跳转，有修改动作的按钮则通过独立表单提交，避免顺带保存下面的编辑内容。 -->
   <template v-for="tool in tools" :key="tool.url">
     <form v-if="tool.method==='post'" :action="tool.url" method="post" class="object-tool-form">
       <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
@@ -17,6 +18,7 @@
 </nav>
 <div id="content-main">
   <p v-if="reply_disabled_reason" class="help" role="status">{{ reply_disabled_reason }}</p>
+  <!-- 冒号让 enctype 根据是否上传文件动态选择。@submit 监听提交，$event 是浏览器给出的事件，送给 sendBook 做上传检查。 -->
   <form method="post" :id="form_id" :enctype="upload ? 'multipart/form-data' : null" novalidate
         @submit="form_id==='librarybook_form' && sendBook($event)">
     <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
@@ -26,6 +28,7 @@
       <input type="hidden" name="base_updated" :value="draft_base_updated">
       <input type="hidden" name="draft_revision" :value="draft_revision">
       <input type="hidden" name="draft_post" :value="draft_post || post_id || 0">
+      <!-- 保存时若发现别人也改过这条记录，先展示差异。这里用的是服务端返回的比较结果，而不是本地编辑器的撤销记录。 -->
       <section v-if="edit_conflict" class="editorial-check" aria-labelledby="edit-conflict-title">
         <h2 id="edit-conflict-title">编辑冲突</h2>
         <p role="alert">{{ edit_conflict.message }}</p>
@@ -44,6 +47,7 @@
     </template>
     <p v-if="Object.keys(errors).length" role="alert" class="errornote">请更正下面的错误。</p>
     <div>
+      <!-- 从这里开始读表单主体：先循环字段组，再循环组内字段，最后看 field.type 选择复选框、只读内容或其他输入控件。 -->
       <fieldset v-for="(section,index) in fieldsets" class="module aligned" :aria-labelledby="section.title ? 'fieldset-0-'+index+'-heading' : null">
         <h2 v-if="section.title" class="fieldset-heading" :id="'fieldset-0-'+index+'-heading'">{{ section.title }}</h2>
         <div v-for="field in section.fields" :class="['form-row','field-'+field.name, errors[field.name] ? 'errors' : '']">
@@ -58,6 +62,7 @@
             <div v-else-if="field.type==='readonly'" class="readonly" v-html="field.value"></div>
             <div v-else-if="field.type==='link-rows'" class="site-link-editor" role="group" :aria-labelledby="'id_'+field.name+'_heading'">
               <input v-if="editable" type="hidden" :name="field.name+'_rows'" value="1">
+              <!-- v-model 使界面和当前行的数据同步；:name 则决定浏览器提交表单时使用的字段名。两者用途不同。 -->
               <div v-for="(row,index) in siteLinks[field.name]" :key="index" class="site-link-row">
                 <input v-model="row.label" :id="'id_'+field.name+'_label_'+index" :name="field.name+'_label'"
                        :aria-label="field.label+'第 '+(index+1)+' 项名称'" :readonly="!editable" maxlength="30" placeholder="名称">
@@ -116,6 +121,7 @@
       </fieldset>
       <template v-if="authoring">
         <span v-if="editable" hidden data-native="editor"></span>
+        <!-- 编辑检查的提示区由 interactions/editorial.js 更新。定位检查按钮时，可以同时搜索这里的 id 和脚本里的选择器。 -->
         <section id="editorial-check" class="editorial-check" aria-labelledby="editorial-title"
          data-check-url="/admin/editor/check/" :data-post-id="post_id || ''" v-if="editable" hidden>
   <h2 id="editorial-title">发布前检查</h2>

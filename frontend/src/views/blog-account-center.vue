@@ -27,6 +27,7 @@
           <img v-if="profile.avatar" src="/account/center/avatar/" width="74" height="74" alt="当前头像">
           <div v-else class="account-avatar-placeholder" aria-hidden="true">{{ profile.username.slice(0, 1) }}</div>
           <div class="account-avatar-actions">
+            <!-- 头像上传要携带文件内容，和修改昵称等普通字段分开提交。选择文件并不会同时保存下方的个人资料。 -->
             <form action="/account/center/avatar/" method="post" enctype="multipart/form-data" class="account-form">
               <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
               <label for="account-avatar">账号头像</label>
@@ -55,6 +56,7 @@
           <input id="account-email-password" type="password" name="password" autocomplete="current-password">
           <button type="submit" class="account-button">保存资料</button>
         </form>
+        <!-- 三个条件都满足才显示验证入口：站点能发邮件、用户已填邮箱、该邮箱尚未验证。 -->
         <form v-if="mailEnabled && profile.email && !verified" action="/account/center/email/" method="post" class="account-verify-form">
           <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
           <button type="submit" class="account-button is-secondary">发送验证邮件</button>
@@ -94,6 +96,7 @@
               <p>登录于 <time :datetime="date(device.created, 'c')">{{ date(device.created, 'Y.m.d H:i') }}</time></p>
               <p>最近使用 <time :datetime="date(device.seen, 'c')">{{ date(device.seen, 'Y.m.d H:i') }}</time></p>
             </div>
+            <!-- 每行都用独立的提交表单，这样操作某台设备时只会带上这一行的设备信息。 -->
             <form action="/account/center/devices/revoke/" method="post">
               <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
               <input type="hidden" name="device" :value="device.id">
@@ -105,6 +108,7 @@
       </div>
     </section>
 
+    <!-- closeAllowed 决定是否显示注销区。v-if 只控制界面，服务器收到请求时仍需判断能否执行。 -->
     <section v-if="closeAllowed" id="close-account" class="account-section" aria-labelledby="close-account-title">
       <div class="account-section-heading">
         <h2 id="close-account-title">注销账号</h2>

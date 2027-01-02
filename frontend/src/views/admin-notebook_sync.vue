@@ -49,6 +49,7 @@
 
     <h3>设备列表（自动刷新）</h3>
     <div class="nb-sync-table-wrap">
+      <!-- 一台设备对应一行。在线状态、最近同步结果和请求状态含义不同，显示文字由 notebook-sync.js 的几个 device 函数生成。 -->
       <table class="nb-sync-table">
         <thead>
           <tr><th>设备</th><th>连接</th><th>同步状态</th><th>待同步</th><th>冲突</th><th>最后同步</th><th>最近心跳</th><th>请求回执</th><th>操作</th></tr>
@@ -80,6 +81,7 @@
   <section class="studio-panel nb-sync-section" aria-labelledby="nb-pair-title">
     <h2 id="nb-pair-title">配对新的本地笔记本</h2>
     <p>创建一枚同步令牌并下载配对文件，在本地笔记本中导入即可完成绑定。令牌等同于同步密码，请勿分享给他人。</p>
+    <!-- @submit.prevent 先阻止浏览器刷新页面，再调用 createToken。这样请求结束后可以原地展示配对信息。 -->
     <form class="nb-sync-pair-form" @submit.prevent="createToken">
       <label>设备 / 令牌名称
         <input type="text" v-model="tokenName" maxlength="80" placeholder="我的本地笔记本">
@@ -116,6 +118,7 @@
     </ol>
   </section>
 
+  <!-- 这里是已签发的配对记录，和上面刚创建时显示的配对内容分开管理。撤销后要等服务端确认再刷新列表。 -->
   <section class="studio-panel nb-sync-section" aria-labelledby="nb-tokens-title">
     <h2 id="nb-tokens-title">已有令牌</h2>
     <p>列表只显示令牌指纹提示与使用状态，不保存也不展示令牌摘要或明文。撤销后对应设备需重新配对。</p>

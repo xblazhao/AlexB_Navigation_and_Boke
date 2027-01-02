@@ -9,6 +9,7 @@
       <p>{{ comment_parent.body }}</p>
     </div>
   </div>
+  <!-- 上方显示的是回复对象，只有这个 form 里的具名控件会随 POST 发出。父评论的正文不需要再输入一遍。 -->
   <form method="post" class="module aligned">
     <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
     <div class="form-row" :class="reply_error ? 'errors' : ''">

@@ -10,6 +10,7 @@ export function normalizeTasks(rows) {
             throw Error('请填写 1 到 200 字的任务。');
         if (typeof due !== 'string' || (due && (!/^\d{4}-\d\d-\d\d$/.test(due) ||
                 due.startsWith('0000') || !Number.isFinite(Date.parse(due)) ||
+                // 只检查年月日的外形还不够。有些无效日期会被自动顺延到下个月，所以转回字符串后还要和输入比较。
                 new Date(due).toISOString().slice(0,10) !== due))) throw Error('请检查截止日期。');
         if (typeof done !== 'boolean' || !['high','normal','low'].includes(priority)) throw Error('请检查完成状态和优先级。');
         ids.add(id);
@@ -53,6 +54,7 @@ export async function exchangeTasks(owner, base, local, request, writable = true
             throw Error('待办账号已变更，请核对登录状态。');
         const remote = normalizeTasks(snapshot.items);
         const merged = mergeTasks(base,local,remote);
+        // 合并结果和远端相同时无需再写。若只允许读取，则把合并结果和远端基准分别返回，不能把本机改动当成已上传。
         if (!writable || sameTasks(remote,merged)) return {items:merged,base:remote};
         try {
             const ack = await request({owner:String(owner),revision:snapshot.revision,items:merged});

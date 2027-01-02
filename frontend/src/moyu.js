@@ -25,6 +25,7 @@ export function moyu(Vue, model) {
     const now = ref(0);
     const hint = ref('');
     const busy = computed(() => boards.value.some(b => b.loading));
+    // 展示顺序从原始榜单和个人选择算出。改排序时看这个计算属性，排查榜单内容则看 fetchBoard 的返回值。
     const visibleBoards = computed(() => {
         const needle = keywords.value.trim().toLocaleLowerCase();
         return boards.value.filter(b => category.value === '全部' || b.category === category.value)
@@ -72,6 +73,7 @@ export function moyu(Vue, model) {
     async function fetchBoard(board) {
         board.loading = true;
         try {
+            // await 只暂停当前异步函数；等待某一个榜单时，浏览器仍可以响应其他按钮的点击。
             const response = await fetch('/moyu/boards/' + encodeURIComponent(board.id) + '/', {
                 cache: 'no-store', signal: AbortSignal.timeout(18000)
             });
@@ -112,6 +114,7 @@ export function moyu(Vue, model) {
         for (const board of queue)
             board.loading = true;
         // 每批并行请求五个平台，先更新已置顶的榜单。
+        // 这里的 worker 是普通异步函数，不是独立线程。多次调用它可以让几项网络请求同时等待响应。
         async function worker() {
             while (queue.length) {
                 const item = queue.shift();

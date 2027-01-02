@@ -15,6 +15,7 @@ export function studioList(Vue, model) {
     }
     function toggleRow(event, index) {
         const next = new Set(selected.value);
+        // 普通点击只改当前行；按住 Shift 时从上次勾选位置开始，沿表格顺序选中或取消一整段。
         const start = event.shiftKey && last !== -1 ? last : index;
         for (let i = Math.min(index, start); i <= Math.max(index, start); i++) {
             const id = model.rows[i].id;

@@ -1,6 +1,7 @@
 <template>
 <!-- 工作人员顶部同步按钮：点击展开本地状态面板，仅通过服务端接口通知本地客户端。
      交互状态由 vue-model.js 注入 notebookSync()，SSR 初始 HTML 不依赖 window。 -->
+<!-- ref 让 notebook-sync.js 能找到整个按钮区域，判断用户点击的是面板内部还是外面。compact 只控制紧凑外观。 -->
 <div ref="nbRoot" class="nb-sync" :class="{ 'is-compact': compact }">
   <button type="button" class="nb-sync-trigger"
       aria-label="同步笔记本，打开本地笔记本状态面板" :aria-expanded="nbOpen ? 'true' : 'false'"
@@ -8,6 +9,7 @@
     <span class="nb-sync-dot" :class="nbDotClass" aria-hidden="true"></span>
     <span class="nb-sync-label">同步笔记本</span>
   </button>
+  <!-- nbOpen 为真时才创建面板。面板关闭时节点会消失，同步进度仍由组件里的状态保存。 -->
   <div v-if="nbOpen" :id="nbPanelId" class="nb-sync-popover" role="dialog" aria-label="本地笔记本同步状态">
     <div class="nb-sync-popover-head">
       <strong>{{ nbOnlineTitle }}</strong>

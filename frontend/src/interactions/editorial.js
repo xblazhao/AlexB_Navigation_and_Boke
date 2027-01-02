@@ -60,6 +60,7 @@
   async function check(submission = null) {
     const currentTurn = ++turn;
     const data = values();
+    // 保存的是本次检查开始时的内容快照。等待接口的过程中仍可以打字，所以不能把旧结论直接套到新正文上。
     const checkedState = JSON.stringify(data);
     pendingSave = null;
     continueButton.hidden = true;
@@ -123,6 +124,7 @@
     statusLine.textContent = '内容已修改，请重新检查。';
     showIssues([]);
   });
+  // 从这里追踪发布按钮：先看文章状态是否需要检查，再看当前输入是否与之前检查过的内容一致。
   form.addEventListener('submit', event => {
     if (!['published', 'scheduled'].includes(form.elements.status?.value)) return;
     const checkedState = state();

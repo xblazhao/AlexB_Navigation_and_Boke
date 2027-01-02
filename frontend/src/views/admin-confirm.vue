@@ -4,6 +4,7 @@
 <div :class="{'post-delete-confirm':post_token}">
   <p>{{ message }}</p>
   <ul v-if="objects.length"><li v-for="object in objects">{{ object }}</li></ul>
+  <!-- 未写 action 时，浏览器把确认结果交回当前地址。隐藏字段不显示在页面上，但会跟随表单一起提交。 -->
   <form method="post">
     <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
     <input type="hidden" name="post" value="yes">

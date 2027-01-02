@@ -20,6 +20,7 @@
     <nav class="account-sections" aria-label="账号页面"><a href="/account/center/">返回用户中心</a></nav>
     <p v-if="error" class="account-message is-error" role="alert">{{ error }}</p>
     <p v-if="saved" class="account-message" role="status">订阅设置已更新。</p>
+    <!-- 通知设置和退订确认走不同表单。下面两个列表还要分别检查收件箱和对应通知类型是否启用。 -->
     <section class="account-section" aria-labelledby="sub-settings">
       <div class="account-section-heading"><h2 id="sub-settings">接收设置</h2></div>
       <form method="post" class="account-form account-section-body subscription-settings" action="/account/subscriptions/">

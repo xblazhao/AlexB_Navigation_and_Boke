@@ -11,12 +11,14 @@ export function styles(model) {
         files.push('blog/notebook-sync');
         return files;
     }
+    // 样式名不含扩展名。例如 blog/site 最终会变成 /static/blog/site.css，对应 frontend/public 下的文件。
     const files = ['blog/palette','blog/site','blog/hero-background','blog/motion'];
     if (model.has_permission) files.push('blog/notebook-sync');
     if (['blog-home','blog-post','blog-map'].includes(view)) files.push('blog/portal');
     if (view === 'blog-library' || view === 'blog-ebook') files.push('blog/library');
     if (view === 'blog-reading_list') files.push('blog/reading-list');
     if (view === 'blog-list' && search) files.push('blog/search');
+    // 这些主题规则排在基础样式之后。选择器优先级相同时，后加载的声明可以盖过前面的同名属性。
     files.push('blog/yunqi');
     if (view.startsWith('blog-account-')) files.push('blog/account-center');
     const custom = {'blog-moyu':'moyu','blog-kanju':'kanju','blog-home':'yunqi-home','blog-post':'yunqi-reader'};
@@ -67,6 +69,7 @@ export function pageHead(model) {
 /** 原生表单校验失败时携带同一次 POST 返回的模型，保留错误和用户输入。 */
 export function documentFor(index, model) {
     const classes = (model.body_class || '') + (model.popup ? ' popup' : '');
+    // 用函数返回替换内容，避免把文章中的美元符号组合当成 replace 的特殊占位符。
     return index.replace('<body>', () => '<body class="' + escapeText(classes) + '">')
         .replace('<!--page-head-->', () => pageHead(model))
         .replace('<!--page-model-->', () => '<script id="view-data" type="application/json">' + json(model) + '</script>');

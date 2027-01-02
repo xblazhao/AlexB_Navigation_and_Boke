@@ -28,6 +28,7 @@ export function bindArticleLinks(body, preview) {
         body.setRangeText(link, body.selectionStart, body.selectionEnd, 'end');
         picker.close();
         body.focus();
+        // 代码直接改输入框的值不会自动触发 input。手动派发一次，让草稿和预览逻辑也知道正文变了。
         body.dispatchEvent(new Event('input', { bubbles: true }));
     }
     /** 快速输入时只显示最后一次查询的结果。 */
@@ -63,6 +64,7 @@ export function bindArticleLinks(body, preview) {
     }
     function refresh(delay) {
         clearTimeout(timer);
+        // 清定时器只能阻止还没开始的检索。已经发出的请求用 abort 取消，避免旧关键词的结果覆盖新列表。
         pending?.abort();
         list.replaceChildren();
         status.textContent = '正在查询…';

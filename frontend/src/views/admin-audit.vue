@@ -7,6 +7,7 @@
     <a class="studio-button" href="/admin/operations/backup/">备份与恢复演练</a>
   </section>
   <section class="studio-panel">
+    <!-- GET 会把筛选条件写到网址的问号后面，复制这个地址就能带上查询条件，不会提交修改操作。 -->
     <form method="get" action="/admin/operations/audit/" class="studio-toolbar">
       <label for="audit-subject">操作对象</label>
       <select id="audit-subject" name="subject">
@@ -25,6 +26,7 @@
       <table>
         <thead><tr><th scope="col">时间（{{ zone }}）</th><th scope="col">操作者</th><th scope="col">对象</th><th scope="col">操作</th><th scope="col">详情</th></tr></thead>
         <tbody>
+          <!-- 一条 event 对应表格中的一行。要新增审计字段，需要让表头与循环中的单元格顺序一致。 -->
           <tr v-for="event in events">
             <td>{{ date(event.occurred_at, 'Y-m-d H:i:s') }}<span class="audit-zone">（{{ zone }}）</span></td>
             <td data-label="操作者">{{ event.actor || '访客' }}</td>

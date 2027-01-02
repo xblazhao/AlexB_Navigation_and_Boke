@@ -35,6 +35,7 @@
         catch { }
         const night = from > to ? hour >= from || hour < to : hour >= from && hour < to;
         const dark = mode === 'timed' ? night : mode === 'system' ? system.matches : mode === 'dark';
+        // theme 是实际显示的亮色或暗色，mode 是选择方式。选择跟随系统时，系统配色变化也会改变实际主题。
         root.dataset.theme = dark ? 'dark' : 'light';
         root.dataset.mode = mode;
         try {
@@ -69,6 +70,7 @@
         previous?.skipTransition();
     };
     render();
+    // 媒体查询的 change 在系统偏好变化时触发，页面不必刷新就能重新计算主题和动效。
     system.addEventListener('change', render);
     calm.addEventListener('change', () => {
         if (calm.matches && activeTransition) {
@@ -135,6 +137,7 @@
             }
         });
     };
+    // 配色要在首屏绘制前确定，但按钮此时还不存在。等 main.js 发出挂载事件再找按钮，once 表示只处理一次。
     document.addEventListener('blog-mounted', bindTheme, {once: true});
     document.addEventListener('DOMContentLoaded', () => {
         if (!document.getElementById('vue-root')) bindTheme();

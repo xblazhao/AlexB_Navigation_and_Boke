@@ -22,6 +22,7 @@ a:hover { color: var(--accent); }
 img { max-width: 100%; }
 h1, h2, h3, p, figure { margin: 0; }
 strong, h1, h2, h3 { overflow-wrap: anywhere; }
+/* 页内链接按 id 定位时预留顶部距离，否则被跳转到的标题可能刚好藏在吸顶导航下面。 */
 [id] { scroll-margin-top: 90px; }
 .wrap { width: min(1440px, calc(100% - clamp(32px, 7vw, 108px))); margin-inline: auto; }
 .sr, .skip:not(:focus) {
@@ -33,6 +34,7 @@ strong, h1, h2, h3 { overflow-wrap: anywhere; }
   white-space: nowrap;
 }
 .skip:focus { position: fixed; top: 6px; left: 8px; z-index: 30; background: var(--surface); padding: 10px; }
+/* sticky 让页头先参与正常排版，滚动到 top 指定的位置后再贴住窗口上沿。它仍占据原来的布局空间。 */
 .site-header { position: sticky; top: 0; z-index: 10; background: var(--nav); border-bottom: 1px solid var(--fine); }
 .header-inner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px; min-height: 64px; }
 .wordmark { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 800; line-height: 1.2; width: fit-content; }
@@ -195,6 +197,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .post-header h1 { max-width: 19ch; margin-top: 9px; font-size: clamp(33px, 5.5vw, 76px); }
 .post-meta { margin-top: 15px; }
 .post-cover { display: block; margin: 0 0 26px; max-height: 410px; width: 100%; object-fit: cover; }
+/* 这是正文的基础网格。文章详情还会加载 yunqi-reader.css，排查最终栏宽时要一并看后加载的同名选择器。 */
 .reading-grid { display: grid; grid-template-columns: minmax(0, 790px) minmax(156px, 247px); gap: clamp(24px, 4vw, 57px); align-items: start; }
 .reading-grid.no-toc { display: block; }
 .reading-body { grid-row: 1; min-width: 0; max-width: 790px; }
@@ -294,6 +297,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+/* 打印预览也会启用这组规则。屏幕上的导航、操作控件不一定需要出现在打印稿中。 */
 @media print {
   body { background: white; color: black; }
   .site-header, .site-footer, .toc, .post-nav, .related, .comment-section, .text-button, .code-copy, [data-reading-controls], .home-web-search { display: none !important; }

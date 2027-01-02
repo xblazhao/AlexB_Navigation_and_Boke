@@ -33,6 +33,7 @@
 
   <div class="studio-grid dashboard-columns">
     <template v-if="truth(post_counts)">
+    <!-- 标题和列表使用同一个判断：有草稿时优先显示草稿，否则展示最近更新。改文案时两处条件要对应。 -->
     <section class="studio-panel">
       <div class="studio-section-head">
         <h2>{{ recent_drafts.length ? '最近草稿' : '最近更新' }}</h2>
@@ -68,6 +69,7 @@
     <template v-if="truth(post_counts)"><section class="studio-panel studio-analytics">
       <div class="studio-section-head"><h2>近 14 天浏览趋势</h2><template v-if="!truth(analytics_state)"><span>累计 {{ views_total }} 次</span></template></div>
       <template v-if="truth(analytics_state)"><p>{{ analytics_state }}</p></template><template v-else>
+        <!-- 图表给出每日整体趋势，下方列表再按标题展示热门内容。这里的 role 和 aria-label 给读屏工具提供图表说明。 -->
         <div class="studio-chart" role="img" aria-label="近 14 天每日文章浏览量"><template v-if="truth(trend)"><template v-for="[day, count, percent] in (trend)"><div :title="(str(date(day, 'Y-m-d')) + &quot; · &quot; + str(count) + &quot; 次&quot;)"><b>{{ count }}</b><span :style="(&quot;--height:&quot; + str(percent) + &quot;%&quot;)"></span><small>{{ date(day, 'm/d') }}</small></div></template></template></div>
         <details v-if="truth(popular)">
           <summary>浏览最多的文章</summary>
@@ -79,6 +81,7 @@
     </section></template>
 
     <template v-if="truth(operations)">
+      <!-- 数据源和运行信息是独立面板。如果页面上整个区块都没出现，先看外层权限条件，再检查接口数据。 -->
       <section class="studio-panel" aria-labelledby="studio-sources-title">
         <div class="studio-section-head"><h2 id="studio-sources-title">外部数据源</h2></div>
         <dl class="studio-status">

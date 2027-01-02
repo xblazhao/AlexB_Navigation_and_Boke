@@ -3,6 +3,7 @@
  */
 #home-tools-form .module{padding:18px;margin-bottom:22px}
 #home-tools-form .module h2{padding:0 0 12px;margin:0 0 18px}
+/* 前面的表单 id 把网格规则限制在首页配置区域。同样叫 portal-fields 的元素放到其他表单时不会自动匹配。 */
 #home-tools-form .portal-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:18px 16px;align-items:end}
 #home-tools-form .portal-fields label{display:grid;gap:6px;width:auto;float:none;min-width:0;padding:0}
 #home-tools-form :is(select,input:not([type=submit])){max-width:100%;min-width:0;width:auto;box-sizing:border-box}
@@ -27,6 +28,7 @@
 #home-tools-form .series-introduction{grid-column:1/-1}
 #home-tools-form .series-introduction textarea{box-sizing:border-box;width:100%}
 @media (max-width: 660px) {
+  /* :has 检查当前操作区是否直接包含 strong 元素。这里据此区分带标题的操作行，而不用脚本额外加类名。 */
   #home-tools-form .portal-ops:has(>strong) { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,auto); gap:5px; }
   #home-tools-form .portal-ops strong { min-width:0; }
   #home-tools-form .portal-ops button { padding:8px; }

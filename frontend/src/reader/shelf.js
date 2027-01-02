@@ -6,6 +6,7 @@ export const progressKey = (owner, revision) => 'alexb.book.' + owner + '.' + re
 export function recentBooks(model) {
     return (model.book_index || []).flatMap(book => {
         const local = stored(progressKey(model.book_owner, book.revision), {});
+        // 看最后修改时间而非最大章号。读者可能在手机上翻回第一章，较新的记录才代表这次想继续的位置。
         const last = Number(local.changed) > Number(book.changed || 0) ? local : book;
         if (!last.changed || !Number.isInteger(last.chapter) || last.chapter < 1) return [];
         const total = book.pages || last.total;
@@ -26,6 +27,7 @@ export function libraryShelf(Vue, model) {
     const refresh = () => { recentShelf.value = recentBooks(model); };
     Vue.onMounted(() => {
         refresh();
+        // 从阅读器后退和在另一个标签页阅读都可能改变进度。前者由 pageshow 更新，后者由 storage 通知。
         window.addEventListener('pageshow', refresh);
         window.addEventListener('storage', refresh);
     });

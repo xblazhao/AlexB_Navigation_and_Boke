@@ -55,6 +55,7 @@ export function bindStudioSidebar() {
     const nav = sidebar.querySelector('#navigation');
     const current = nav.querySelector('[aria-current="page"]');
     const close = sidebar.querySelector('.sidebar-close');
+    // 同一份菜单在宽屏是可折叠侧栏，窄屏是盖在正文上的抽屉。两种模式需要切换的根元素样式类不同。
     const update = (open) => {
         const modal = narrow.matches && open;
         root.classList.toggle('studio-drawer-open', modal);
@@ -108,6 +109,7 @@ export function bindStudioSidebar() {
     });
     close.addEventListener('click', dismiss);
     document.querySelector('.studio-scrim')?.addEventListener('click', dismiss);
+    // 键盘在抽屉里移动到边界时，把焦点送到另一端，避免 Tab 跳到被遮罩挡住的正文控件。
     sidebar.addEventListener('keydown', event => {
         if (!narrow.matches)
             return;

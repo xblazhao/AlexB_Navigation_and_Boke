@@ -48,6 +48,7 @@ export function createBlogApp(Vue, model, history) {
             return chars.length <= length ? chars.join('') : chars.slice(0, length - 1).join('') + '…';
         },
         truth: (value) => Array.isArray(value) ? value.length > 0 : Boolean(value),
+        // 例如 url('tag', 'Vue 3') 会把第一个实参填到 {0}，空格编码后得到 /tags/Vue%203/。
         url: (name, ...args) => (routes[name] || '').replace(/\{(\d+)\}/g, (_, index) => encodeURIComponent(args[Number(index)] ?? '')),
         date(value, format) {
             if (!value)
@@ -73,6 +74,7 @@ export function createBlogApp(Vue, model, history) {
         }
     };
     // 页面数据只在导航时由 Java 重算，避免 Vue 深度代理大篇幅文章与目录。
+    // Object.assign 先放默认值，再用本次页面数据覆盖同名字段。markRaw 让这份快照不被 Vue 转成响应式代理。
     const state = Vue.markRaw(Object.assign({
         public_notice: '', exports: [], feed_query: '', operations: null, reply_disabled_reason: '', list_return: '',
         title: '', description: '', previous: null, next: null, post: null, preview: false,
@@ -121,6 +123,7 @@ export function createBlogApp(Vue, model, history) {
                 const sections = { article: '/articles/', note: '/notes/', library: '/library/' };
                 data.postSection = sections[model.post?.kind || ''] || null;
             }
+            // 把父组件传来的值按名字交给模板。若与页面字段重名，循环中当前这一项的值优先。
             for (const key of props)
                 data[key] = parameters[key];
             return data;

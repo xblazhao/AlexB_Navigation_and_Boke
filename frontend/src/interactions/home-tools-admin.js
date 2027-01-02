@@ -9,6 +9,7 @@ export function adminTools(Vue, model) {
     const defaultEngine = ref(String(model.default_engine));
     const feedback = ref('');
     const dragged = ref(-1);
+    // 可添加的模块来自全部模块减去已启用项。computed 会跟随 profile 变化，不需要再维护第二份可编辑列表。
     const hiddenModules = computed(() => model.module_keys.filter(key => !profile.value.modules.includes(key)));
     const profileText = computed(() => JSON.stringify(profile.value));
     /** 将布局和导航设置保存到本机。 */
@@ -23,6 +24,7 @@ export function adminTools(Vue, model) {
         if (!file)
             return;
         try {
+            // JSON.parse 只负责把文本变成对象。字段类型、链接地址和数量是否符合首页规则，还要逐项验证。
             const data = JSON.parse(await file.text());
             const options = data.profile;
             const modes = {
@@ -84,6 +86,7 @@ export function adminTools(Vue, model) {
         input.value = '';
     }
     /** 按所选文章追加章节，同一专栏不重复添加。 */
+    // 选择框的 change 事件携带所选文章，series 表示目标专栏。修改的是当前专栏的文章顺序，不是文章本身。
     function chapter(event, series) {
         const select = event.target;
         const id = Number(select.value);

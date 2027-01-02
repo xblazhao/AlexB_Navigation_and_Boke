@@ -1,6 +1,7 @@
 <template>
 <!-- 公开文章、独立页和项目复用的搜索卡片，突出命中的标题、路径和正文片段。
      CatalogPages 统一准备三类结果，命中内容交给搜索片段子组件显示。 -->
+<!-- result 是父页面传入的一条搜索结果。标题或摘要里具体哪几个字要高亮，交给 search-fragments 子组件处理。 -->
 <article class="entry panel search-result">
   <div>
     <div class="entry-meta">

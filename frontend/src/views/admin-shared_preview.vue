@@ -5,6 +5,7 @@
   <section class="editorial-check" aria-labelledby="share-preview-article">
     <h2 id="share-preview-article">{{ article_title }}</h2>
     <p>链接展示生成时已保存的内容。持有链接的人可在有效期内浏览。</p>
+    <!-- 创建预览与下方管理现有链接分成不同表单。同一页有多个提交按钮时，只有所属表单的字段会一起提交。 -->
     <form method="post">
       <input type="hidden" name="csrfmiddlewaretoken" :value="csrf">
       <label for="preview-duration">有效期</label>

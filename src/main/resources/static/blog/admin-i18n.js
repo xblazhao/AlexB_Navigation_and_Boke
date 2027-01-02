@@ -22,6 +22,7 @@
 
   django.catalog = django.catalog || {};
   
+  // 字典左边是旧控件查找的原文，右边才是界面显示的译文。调整按钮文案时要保留原文键和格式占位符。
   const newcatalog = {
     "Choose %s by selecting them and then select the \"Choose\" arrow button.": "选中%s后，点击箭头添加。",
     "Remove %s by selecting them and then select the \"Remove\" arrow button.": "选中%s后，点击箭头移出。",
@@ -118,6 +119,7 @@
     "one letter Tuesday\u0004T": "T",
     "one letter Wednesday\u0004W": "W"
   };
+  // 逐项合并到共享词典，已有控件仍能使用同一个 django 对象查询文字，无需各自维护一份翻译。
   for (const key in newcatalog) {
     django.catalog[key] = newcatalog[key];
   }

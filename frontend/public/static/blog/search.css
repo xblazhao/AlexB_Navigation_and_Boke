@@ -3,6 +3,7 @@
  */
 .search-form.search-query-row {
   display: grid;
+  /* 搜索框占用按钮之外的剩余空间。允许第一列缩到 0，避免很长的关键词挤走提交按钮。 */
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1px;
   padding: 1px;

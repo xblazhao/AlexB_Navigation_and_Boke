@@ -1,6 +1,7 @@
 <template>
 <!-- 访客找回密码、链接验证和重置密码共用的账户页面。
      AccountRecovery 根据请求阶段准备表单和提示，变更字段名时检查对应提交入口。 -->
+<!-- 按 mode 先找到当前步骤，再看该步骤下的 action。申请邮件、验证链接和修改密码共用页面布局，但提交目标不同。 -->
 <div class="wrap inner account-sheet account-recovery">
   <header class="page-title account-heading">
     <h1>{{ mode === 'verify' ? '验证邮箱' : (mode === 'reset' ? '设置新密码' : title) }}</h1>

@@ -35,6 +35,7 @@ export function utilities(Vue, key, model = {}) {
     const storageWarning = ref('');
     const note = ref('');
     const notePreview = ref(false);
+    // ref 在脚本里用 .value 读写。只有打开预览时，计算属性才会把便签拆成行和行内样式片段。
     const noteLines = computed(() => notePreview.value ? previewNote(note.value) : []);
     const tasks = ref([]);
     const taskCloud = ref(false);
@@ -44,11 +45,13 @@ export function utilities(Vue, key, model = {}) {
     let taskTimer, poll, stopped = false;
     let taskBase = [];
     function later() {
+        // 这是防抖：每改一次任务就取消上次倒计时，停下来半秒后再同步，避免连续输入时频繁发请求。
         clearTimeout(taskTimer);
         if (taskCloud.value && !stopped) taskTimer = setTimeout(syncPersonalTasks, 500);
     }
     async function taskRequest(body) {
         if (!taskCloud.value || stopped) throw Error('待办同步已暂停。');
+        // 同一个地址既能读也能写。不传 body 时用 GET 取清单，传入清单时用 POST 提交 JSON。
         const response = await fetch('/account/tasks/', {
             method:body ? 'POST' : 'GET', credentials:'same-origin', redirect:'error', cache:'no-store',
             headers:body ? {'Content-Type':'application/json','X-CSRFToken':String(model.csrf)} : {},
@@ -112,6 +115,7 @@ export function utilities(Vue, key, model = {}) {
     const color = ref('#addfda');
     const rgb = computed(() => [1, 3, 5].map(start => parseInt(color.value.slice(start, start + 2), 16)).join(', '));
     /** 以截止毫秒数换算，后台标签页暂停也不丢失计时。 */
+    // 用结束时刻减去当前时间，而不是每次定时器响就减一秒。后台标签页即使少执行几次也能重新对准时间。
     const remaining = computed(() => timer.value.end ? Math.max(0, Math.ceil((timer.value.end - now.value) / 1000)) : timer.value.remaining);
     const clockText = computed(() => [Math.floor(remaining.value / 60), remaining.value % 60].map(x => String(x).padStart(2, '0')).join(':'));
     const today = computed(() => now.value ? new Date(now.value).toLocaleDateString('sv-SE') : '');
@@ -288,6 +292,7 @@ export function utilities(Vue, key, model = {}) {
         reminders.value = desktop.value ? '已开启桌面提醒。' : '当前仅使用页面内提醒。';
     }
     /** 跟随同账号的其他首页标签页，忽略不同账号的存储变更。 */
+    // storage 事件由其他同源页面的存储改动触发。当前标签页自己的输入则由下方 watch 负责写入。
     function syncStorage(event) {
         if (event.key === key+'taskCloud') taskCloud.value = Boolean(owner && stored(key+'taskCloud',false));
         if (event.key === key+'tasks' && event.newValue !== null) {
@@ -327,6 +332,7 @@ export function utilities(Vue, key, model = {}) {
         }
         if (existing.some(item => !item?.id || !item?.priority))
             write('tasks', tasks.value);
+        // watch 适合保存数据这样的附带操作；只想根据输入显示预览时，用上方 noteLines 的 computed 即可。
         watch(note, value => write('note', value));
         taskCloud.value = Boolean(owner && stored(key+'taskCloud',false));
         taskBase = Array.isArray(rawTasks) ? stored(key+'taskBase',[]) : [];

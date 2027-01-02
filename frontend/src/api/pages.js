@@ -4,6 +4,7 @@ export async function loadPage(route, signal) {
     const result = await fetch('/api' + route.split('#')[0], {
         signal, credentials: 'same-origin', headers: {Accept: 'application/json'}
     });
+    // fetch 收到响应不代表拿到了页面模型。比如登录跳转后的 HTML 不能当成 JSON，调用方会处理这个失败。
     if (result.redirected || !result.headers.has('X-Blog-View')) {
         throw new Error('无法加载页面数据');
     }

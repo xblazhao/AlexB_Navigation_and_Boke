@@ -10,6 +10,7 @@ export function blankLink() {
 /** 将配置或书签写入本机，使用后释放下载对象。 */
 export function download(name, content, type = 'application/json') {
     const a = document.createElement('a');
+    // Blob 把导出内容包装成文件数据；临时地址交给下载链接，不需要先把书签上传到服务器。
     a.href = URL.createObjectURL(new Blob([content], { type }));
     a.download = name;
     a.click();
@@ -18,5 +19,6 @@ export function download(name, content, type = 'application/json') {
 /** 头尾移动时维持数组边界，供按钮和拖放排序共用。 */
 export function move(items, from, to) {
     if (from >= 0 && from < items.length && to >= 0 && to < items.length)
+        // 先用内层 splice 取出原位置的元素，再展开到外层 splice 插入目标位置。原数组会直接改变。
         items.splice(to, 0, ...items.splice(from, 1));
 }
